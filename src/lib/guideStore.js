@@ -14,7 +14,7 @@ import { PANEL_PRIMARY_KEYS, themeToElementName, WEAPON_ORDER } from './guideCon
 
 const BASE = import.meta.env.BASE_URL
 const SAVE_DIR = `${BASE}saves/characters/`
-const ELEMENT_DIR = `${BASE}images/element/`
+const ELEMENT_DIR = `${BASE}images/gi/elements/`
 
 /* 名字 + 当前元素色 → 该拿去字典里查的名字。
    旅行者一家在字典里按元素分项（旅行者 / 旅行者·冰），角色名写「旅行者」时要取

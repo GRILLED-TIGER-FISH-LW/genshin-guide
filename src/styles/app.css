@@ -168,3 +168,21 @@ html.dark {
 .el-button + .el-button {
   margin-left: 0;
 }
+
+/* 上面那条把 EP 自带的 12px 间距归零了，弹窗底部没有 gap 就会贴在一起。
+   ElMessageBox 和 el-dialog 是两套 DOM（后者的 footer 规则在下面），各补一条。 */
+.el-message-box__btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+/* 圆形 / 圆角正方形的独立按钮：EP 进 loading 时会在内容前插一个加载圈，
+   而这类按钮宽度是固定的（circle 是 32px），圈 + 原图标挤在一个框里就溢出去了。
+   统一：加载时只留加载圈，原图标藏起来，并裁掉任何溢出。 */
+.el-button.is-circle {
+  overflow: hidden;
+}
+.el-button.is-circle.is-loading > .el-icon:not(.is-loading) {
+  display: none;
+}

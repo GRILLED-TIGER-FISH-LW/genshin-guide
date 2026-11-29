@@ -75,7 +75,7 @@ export const TALENT_EMPTY_TEXT = '—'
 /* 配队最多三支（卡片也只画得下三支） */
 export const TEAM_MAX = 3
 
-/* 元素色 → 元素名。用于按元素色取 images/element/元素名.png；
+/* 元素色 → 元素名。用于按元素色取 images/gi/elements/元素名.png；
    「无」没有对应的元素图，配色没选也是空，两种情况都回 '' */
 export const themeToElementName = (color) => {
   const key = String(color || '').toLowerCase()

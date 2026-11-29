@@ -14,6 +14,7 @@
  *           是同一套。第三个工具出现时抽到 src/lib/assets.js。
  * ========================================================================= */
 
+import assets from 'virtual:gg-assets'
 import { loadGlobalScript } from '../composables/useData.js'
 
 export const W = 3840
@@ -25,9 +26,11 @@ const LOGO_SIZE = 200
 const LOGO_ROUNDED = 50
 
 export const BASE = import.meta.env.BASE_URL
-export const LOGO_BASE = `${BASE}images/cover/`
-const BOSS_BASE = `${LOGO_BASE}boss-base.png`
-const DEFAULT_LOGO_FILE = 'gi-logo.png'
+/* logo 是跨游戏的公共素材，放 images/logos/；各游戏专属的图在 images/<游戏>/ 下。
+   显示名直接取文件名，所以图片叫「原神.png」而不是 gi-logo.png。 */
+export const LOGO_BASE = `${BASE}images/logos/`
+const BOSS_BASE = `${BASE}images/gi/templates/boss-base.png`
+const DEFAULT_LOGO_FILE = '原神.png'
 
 /* =========================================================================
  * 1. 状态默认值与模式表
@@ -162,10 +165,9 @@ export function artUrl(raw) {
 }
 
 /* 数据来源换成图片字典（shared/image-dict.js）：序号 / 立绘 / 名片都在里面，
-   原来那三张数据表从这一版起退休，本文件不再读 data/ 下的表（只剩 logos）。
+   原来那三张数据表从这一版起退休，本文件现在一个 data/ 下的表都不读了。
    字典里「旅行者·冰」这类分元素条目是独立一条，所以编号与名片不会再丢。 */
 export async function loadData() {
-  const [logoTxt] = await Promise.all([text('data/logos.txt')])
   await imageLib()
 
   const dict = window.IMAGE_DICT || {}
@@ -185,12 +187,9 @@ export async function loadData() {
     if (src.prefix) namecards[name] = src.prefix + cardKey + (src.ext || '')
   }
 
-  const logos = []
-  for (const line of lines(logoTxt)) {
-    const parts = line.split(/\s+/)
-    if (parts.length >= 2) logos.push({ name: parts[0], file: parts[1] })
-  }
-  if (!logos.length) logos.push({ name: '原神', file: DEFAULT_LOGO_FILE })
+  /* logo 清单在构建期扫 public/images/logos/ 生成（见 vite.config.js 的 gg-asset-list），
+     不再读 data/ 下那份手写清单：往目录里丢图就能在下拉里选到。 */
+  const logos = assets.logos.length ? assets.logos : [{ name: '原神', file: DEFAULT_LOGO_FILE }]
 
   return { orders, art, namecards, logos }
 }

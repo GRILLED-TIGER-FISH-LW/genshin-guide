@@ -19,6 +19,12 @@
 
 ## 2026 年 11 月
 
+### 2026-11-29 · 素材目录按游戏归拢 + logo/字体改成扫目录 + 站点图标 + 一批交互毛刺
+
+- **起因**：图片素材散在 `images/art|cover|element|game` 四个平级目录里，加图时不知道往哪放；logo 和字体要靠手写 `data/logos.txt` / `fonts/fonts.json`，加个文件忘了改清单，下拉里就没有它；另外攒了几个小毛病：圆形按钮进 loading 时图标挤爆框、弹窗底部按钮贴在一起、角色卡的配置文件名不带编号、字体装失败后没法重试、两个封面的预览切后台回来变空白。
+- **经过**：① 目录重整 —— 原神专属素材进 `public/images/gi/`（`art` 立绘 / `avatar` 头像 / `elements` 元素 / `templates` 封面底图），跨游戏的 logo 单独放 `images/logos/`，图片 `gi-logo.png` 改名 `原神.png`（文件名即下拉里的显示名）。② `vite.config.js` 加 `gg-asset-list` 插件，构建期把 `images/logos/` 与 `fonts/` 扫成 `virtual:gg-assets`，`fonts.json` / `logos.txt` 退休；字体显示名改成文件名去后缀。③ 站点图标统一放 `public/icons/`，`index.html` 改相对路径（`adventurer-handbook` 那边原来写 `/favicon.ico`，子路径部署下必然 404）。④ 圆形按钮 loading 只留加载圈（`overflow:hidden`）、`.el-message-box__btns` 补回 `gap:12px`、所有 confirm 补 `type:'warning'`。⑤ 配置导出名改成 `111.兹白.json`（编号取字典 `order`，查不到就只用名字）。⑥ 字体：进页面按文件名自动重取、下拉里再点一次当前字体强制重载、字体 URL 去掉 `?t=` 时间戳。⑦ 三个工具页补 `visibilitychange`，回前台重建预览。
+- **结果**：加素材 = 丢文件进目录，不用再改清单；三处「看着像坏了」的观感问题（挤爆、贴边、透明）都修了；字体不再每次进页面重下十几兆。
+
 ### 2026-11-21 · 凹槽类表面改回复用 `--color-sunken`（修暗色值），滑块换成「拖动条 + 数字框 + 单位」
 
 - **起因**：上一批给滑块轨道和分段菜单选中项新造了一对 `--color-well` / `--color-well-strong`，结果分段菜单的垫色还是不跟下面的大框一致；滑块右边的数值框又是 `el-slider` 自带的 `show-input`（宽度被 EP 写死 130px，也塞不进单位），单位只能挤在标签里写「（px）」「（%）」。

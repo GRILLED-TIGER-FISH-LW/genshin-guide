@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onActivated, onMounted, ref, watch } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Delete, EditPen } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PreviewFrame from '../components/PreviewFrame.vue'
@@ -29,7 +29,7 @@ const fontItem = computed(() => fontList.value.find((f) => f.file === loaded.val
 
 const fontLabel = computed(() => {
   if (fontStatus.value === 'loading') return '正在加载…'
-  if (fontStatus.value === 'error') return '字体加载失败，重新选一个即可'
+  if (fontStatus.value === 'error') return '字体加载失败，点一下当前字体可重试'
   return fontItem.value ? `当前：${fontItem.value.name}` : '默认系统字体'
 })
 
@@ -102,7 +102,7 @@ async function pickBg(e) {
 
 /* ------------------------------------------------------------------ 字体 */
 
-watch(fontFile, async (file) => {
+async function loadFont(file) {
   if (file === loaded.value) return
 
   if (!file) {
@@ -135,7 +135,16 @@ watch(fontFile, async (file) => {
 
   await render()
   persist()
-})
+}
+
+watch(fontFile, loadFont)
+
+/* 下拉里再点一次「当前字体」= 强制重载（watch 只认值变化，同值不触发） */
+function repickFont(file) {
+  if (file !== fontFile.value) return
+  loaded.value = ''
+  loadFont(file)
+}
 
 /* ------------------------------------------------------------------ 导出 */
 
@@ -206,16 +215,9 @@ onMounted(async () => {
     fontData.value = saved.fontData ?? ''
 
     if (bg.value) bgImg = await cover.loadImage(bg.value)
-    if (saved.fontFileName && fontData.value) {
-      const item = fontList.value.find((f) => f.file === saved.fontFileName)
-      /* 装得上就沿用，装不上就当默认字体，不打扰用户 */
-      if (item && (await cover.installFont({ name: item.name, data: fontData.value }))) {
-        loaded.value = saved.fontFileName
-        fontFile.value = saved.fontFileName
-      } else {
-        fontData.value = ''
-      }
-    }
+    /* 草稿不带字体字节时也要把下拉对回去：watch 会按文件名重新取一次，
+       取不到就退回默认字体，下拉仍停在这个文件上，点一下就是重试 */
+    if (saved.fontFileName) fontFile.value = saved.fontFileName
   }
 
   await render()
@@ -223,6 +225,14 @@ onMounted(async () => {
 
 /* KeepAlive 会保留实例，但切回来时补一次绘制最稳 */
 onActivated(render)
+
+/* 切后台再回来，移动端会把 canvas 的后备存储丢掉 —— 画面空白，透出深底就是黑的。
+   onActivated 只管路由切换，切后台不触发，所以补这一条。 */
+function onVisible() {
+  if (!document.hidden) render()
+}
+onMounted(() => document.addEventListener('visibilitychange', onVisible))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 </script>
 
 <template>
@@ -321,7 +331,13 @@ onActivated(render)
             <!-- el-select 默认撑满父级，宽度只能由外面这层容器定（EP 的 CSS 不带 @layer，w-* 会被压掉） -->
             <div class="w-32 shrink-0">
               <el-select v-model="fontFile" placeholder="选择字体" aria-label="选择字体">
-                <el-option v-for="o in fontOptions" :key="o.value" :label="o.label" :value="o.value" />
+                <el-option
+                  v-for="o in fontOptions"
+                  :key="o.value"
+                  :label="o.label"
+                  :value="o.value"
+                  @click="repickFont(o.value)"
+                />
               </el-select>
             </div>
           </div>

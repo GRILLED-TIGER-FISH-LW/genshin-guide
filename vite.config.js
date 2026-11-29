@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -115,9 +115,60 @@ function sharedModules() {
   }
 }
 
+/* -------------------------------------------------------------------------
+ * 插件 3：素材目录 → 构建期清单（virtual:gg-assets）
+ * -------------------------------------------------------------------------
+ *   public/images/logos/  → logos（游戏 logo 下拉）
+ *   public/fonts/         → fonts（字体下拉）
+ *
+ * 静态站运行时拿不到目录列表（GitHub Pages 没有目录索引），以前靠手写
+ * data/logos.txt 和 fonts/fonts.json —— 加一个文件忘了改清单，下拉里就没有它。
+ * 改成构建期读目录：丢文件即生效，显示名 = 文件名去扩展名。
+ *
+ * 为什么不用 import.meta.glob：public/ 下的图 URL 必须保持原样 —— 草稿、
+ * 在线存档、图片字典里存的都是站点路径，被 Vite 哈希过就全断了。
+ * ---------------------------------------------------------------------- */
+const ASSETS_ID = 'virtual:gg-assets'
+const ASSETS_RESOLVED = '\0' + ASSETS_ID
+
+function assetList() {
+  const abs = (rel) => fileURLToPath(new URL(rel, import.meta.url))
+  /* 扩展名和「去扩展名的文件名」自己切：basename / extname 是 node:path 的，
+     从 node:fs import 会在加载配置时就报「does not provide an export named …」，
+     整个 build 直接挂掉（2026-11-29 栽过一次）。这里只 import node:fs + node:url。 */
+  const ext = (f) => {
+    const i = f.lastIndexOf('.')
+    return i > 0 ? f.slice(i).toLowerCase() : ''
+  }
+  const scan = (rel, exts) => {
+    const dir = abs(rel)
+    if (!existsSync(dir) || !statSync(dir).isDirectory()) return []
+    return readdirSync(dir)
+      .filter((f) => exts.includes(ext(f)))
+      .sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))
+      .map((f) => ({ file: f, name: f.slice(0, f.length - ext(f).length) }))
+  }
+
+  return {
+    name: 'gg-asset-list',
+    resolveId(id) {
+      if (id === ASSETS_ID) return ASSETS_RESOLVED
+      return null
+    },
+    load(id) {
+      if (id !== ASSETS_RESOLVED) return null
+      const out = {
+        logos: scan('public/images/logos', ['.png', '.webp', '.jpg', '.jpeg', '.svg']),
+        fonts: scan('public/fonts', ['.ttf', '.otf', '.woff', '.woff2']),
+      }
+      return `export default ${JSON.stringify(out)}`
+    },
+  }
+}
+
 export default defineConfig({
   base: BASE,
-  plugins: [sharedPathFix(), sharedModules(), vue(), tailwindcss()],
+  plugins: [sharedPathFix(), sharedModules(), assetList(), vue(), tailwindcss()],
   build: {
     outDir: 'dist',
     target: 'es2020',

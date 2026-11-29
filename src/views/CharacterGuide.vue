@@ -1,11 +1,11 @@
 <script setup>
-import { computed, onMounted, reactive, ref, toRaw, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue'
 import { ICONS } from 'virtual:gg-icons'
 import { ArrowDown, ArrowUp, Delete, Download, Refresh, Upload } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import DockCta from '../components/DockCta.vue'
 import PreviewFrame from '../components/PreviewFrame.vue'
-import { loadUiIcons, matchIcon } from '../composables/useIconLib.js'
+import { dictEntry, loadUiIcons, matchIcon } from '../composables/useIconLib.js'
 import { useToast } from '../composables/useToast.js'
 import { download, loadImageMeta, svgToPng, urlToDataURL } from '../lib/assets.js'
 import * as fonts from '../lib/fonts.js'
@@ -71,6 +71,15 @@ const contentEl = ref(null)
 
 watch(tab, () => contentEl.value?.scrollTo({ top: 0 }))
 
+/* 切后台再回来，移动端会把已经解码的图丢掉，预览这层（v-html 进来的 SVG）
+   不会自己重取 —— 看着就是预览变空白。回前台换一次 key，让它整个重建。 */
+const svgKey = ref(0)
+function onVisible() {
+  if (!document.hidden) svgKey.value += 1
+}
+onMounted(() => document.addEventListener('visibilitychange', onVisible))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
+
 const collapsed = reactive({})
 const isCollapsed = (key) => !!collapsed[key]
 const toggleCollapse = (key) => { collapsed[key] = !collapsed[key] }
@@ -89,7 +98,7 @@ const fontOptions = computed(() => [
 
 const fontLabel = computed(() => {
   if (fontStatus.value === 'loading') return '正在加载…'
-  if (fontStatus.value === 'error') return '字体加载失败，重新选一个即可'
+  if (fontStatus.value === 'error') return '字体加载失败，点一下当前字体可重试'
   return s.fontName ? `当前：${s.fontName}` : '默认系统字体'
 })
 
@@ -124,16 +133,34 @@ async function onFontChange(file) {
   }
 }
 
+/* 存档 / 草稿里只有字体文件名（几兆的 base64 不进存档），进页面时按名字取回来。
+   取不到就退回默认字体，下拉仍停在这个文件上 —— 再点一次它就是重试。 */
 async function applyFontFromState() {
   fonts.dropFont()
+  const file = s.fontFileName
   if (s.fontName && s.fontData) {
     if (await fonts.installFont({ name: s.fontName, data: s.fontData })) return
     s.fontData = ''
     s.fontName = ''
-    s.fontFileName = ''
-    return
   }
-  if (s.fontFileName && fontList.value.length) fontFile.value = s.fontFileName
+  if (!file) return
+  if (!fontList.value.length) {
+    try {
+      fontList.value = await fonts.fetchFontList()
+    } catch {
+      /* 清单取不到就先按手头的信息试 */
+    }
+  }
+  if (!fontList.value.some((f) => f.file === file)) return
+  /* 换了值交给 watch；值没变（重复载入）就手动来一次 */
+  if (fontFile.value === file) await onFontChange(file)
+  else fontFile.value = file
+}
+
+/* 下拉里再点一次「当前字体」= 强制重载：watch 只认值变化，同一个值选第二次
+   不会触发，字体装失败 / 缓存坏掉之后用户就没法自救。 */
+function repickFont(file) {
+  if (file === fontFile.value) onFontChange(file)
 }
 
 /* =========================================================================
@@ -194,7 +221,7 @@ async function askRepoSave() {
     await ElMessageBox.confirm(
       `是否载入「${s.charName}」的存档？当前编辑内容会被覆盖。`,
       '载入在线存档',
-      { confirmButtonText: '载入', cancelButtonText: '取消' },
+      { type: 'warning', confirmButtonText: '载入', cancelButtonText: '取消' },
     )
   } catch {
     return /* 取消 */
@@ -292,9 +319,17 @@ function textOnly(data) {
   return out
 }
 
+/* 导出名与在线存档同一套：三位编号.角色名.json（编号取图片字典的 order）。
+   查不到编号的角色就只用名字 —— 不编一个假编号出来。 */
+async function exportName() {
+  const name = s.charName.trim() || '角色'
+  const entry = await dictEntry('characters', name)
+  return entry?.order ? `${String(entry.order).padStart(3, '0')}.${name}.json` : `${name}.json`
+}
+
 async function exportConfig() {
   const text = JSON.stringify(textOnly(s), null, 2)
-  download(new Blob([text], { type: 'application/json' }), `${s.charName.trim() || '角色'}_${dayStamp()}.json`)
+  download(new Blob([text], { type: 'application/json' }), await exportName())
   toast.success('配置已导出（仅文字）')
 }
 
@@ -561,7 +596,7 @@ function clearTeamCore() {
     <div class="grid grid-cols-1 border-b border-line bg-canvas p-3">
       <PreviewFrame>
         <!-- 导出时要从这层里取那份 SVG -->
-        <div ref="previewHost" class="grid size-full [&>svg]:size-full" v-html="svg" />
+        <div :key="svgKey" ref="previewHost" class="grid size-full [&>svg]:size-full" v-html="svg" />
 
         <template #toolbar>
           <el-button circle :loading="matching" aria-label="从字典补素材" title="从字典补素材" @click="matchStyle">
@@ -648,7 +683,13 @@ function clearTeamCore() {
           <div class="flex items-center gap-2">
             <el-text size="small" truncated class="min-w-0 flex-1 ah-text-muted">{{ fontLabel }}</el-text>
             <el-select v-model="fontFile" size="small" placeholder="选择字体" style="width: 128px">
-              <el-option v-for="f in fontOptions" :key="f.value" :label="f.label" :value="f.value" />
+              <el-option
+                v-for="f in fontOptions"
+                :key="f.value"
+                :label="f.label"
+                :value="f.value"
+                @click="repickFont(f.value)"
+              />
             </el-select>
           </div>
         </div>

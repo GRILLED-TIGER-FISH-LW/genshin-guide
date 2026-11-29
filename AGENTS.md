@@ -381,3 +381,17 @@
 - **给 reorg 清单前先对齐 main 的当前 SHA**：清单里的「原文」必须和 main 当前内容逐字一致，否则工作流报「没找到原文」、整批作废。
 - **沙箱命令**：每条都要套 `timeout`，输出控制在 90 行以内。网络抓取超时会返回 HTML 错误页，调用方拿它当 JSON 解析会报 `Unexpected JSON token`。**超时规则：默认 30 秒，硬杀。**
 - **清单里不要改 reorg-list.txt 自己**：EDITS 的原文 / 新文里带 `== MOVES ==` 这种段落标记行时，解析器会把它当成段落结尾、把 EDITS 段截断（这次就是这么错的）。要改清单开头，直接网页端手粘那几行备注。
+
+### 素材目录与自动清单（2026-11-29）
+
+- **目录约定**：`public/images/<游戏>/<类型>/`（`gi/art` 立绘、`gi/avatar` 头像、`gi/elements` 元素、`gi/templates` 封面底图），跨游戏的公共素材单独放 `public/images/logos/`。加新游戏就开兄弟目录 `zzz/`，别混进 `gi/`。
+- **文件名即显示名**：logo 下拉的显示名取文件名去扩展名，所以 `gi-logo.png` 改成了 `原神.png`。以后加游戏就叫 `绝区零.png`，不用再改代码。
+- **清单走构建期扫目录**：`vite.config.js` 里的 `gg-asset-list` 插件把 `public/images/logos/` 和 `public/fonts/` 扫成 `virtual:gg-assets`。**不要**改用 `import.meta.glob` 把它们搬进 `src/assets/` —— 那样 URL 会带哈希，草稿 / 在线存档 / 图片字典里存的站点路径全断。
+- **`git mv` 不建目录**：MOVES 段只能改名到「父目录已存在」的位置。需要新建目录时，把 `mkdir -p … && mv …` 放进 **CHECKS 的第一条**（CHECKS 在 `git add -A` 之前跑，失败整批中止；用 `mv` 而不是 `git mv` —— 那时 MOVES 产生的还是未暂存的改动）。
+
+### EP 与移动端的几个坑（2026-11-29）
+
+- **`el-button` 的 loading 会撑爆固定宽度的按钮**：EP 会把加载圈插到内容前面，`circle` 按钮宽度只有 32px，圈 + 原图标挤在一个框里就溢出去。全局归零过 `+ .el-button` 的左边距，弹窗按钮因此也没间距 —— 两件事都在 `app.css` 里单独补了规则，**别再往 `.el-button` 上写全局 margin**。
+- **切后台回来预览变白**：移动端会丢 canvas 的后备存储、丢 SVG 里 `<image>` 的解码结果。`onActivated` 只管路由切换，**切后台不触发**。三个工具页都补了 `visibilitychange` → 回前台重绘 canvas / 换 `<svg>` 的 key 重建。
+- **字体 URL 不要挂时间戳**：字体十几兆，`?t=` 等于每次进页面都绕缓存重下。只在「用户点一下重试」时加 `bust`。
+- **站点图标用相对路径**：`public/` 下的引用写 `./icons/…`，写 `/favicon.ico` 在 `base: '/adventurer-handbook/'` 这种子路径部署下会跑到域名根、必然 404。
