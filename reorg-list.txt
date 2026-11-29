@@ -7,213 +7,790 @@
 #   CHECKS   一行一条命令，非 0 即中止
 # 跑法：改这个文件 → 提交 → Actions → Reorg → Run workflow（清单名 = 分支名）
 #
-# 最近一批：ux-fix —— ①抽屉间距 60px → EP 的 20px 一层（去 header 32px + nav 8px）
-#   ②首页卡片手机严格 3:2、电脑固定 118px；行高/字号/图标/内边距不动，靠压文案装下
-#     （标题「图片字典编辑器」→「图片字典」，描述统一 6 字）
-#   ③清掉没必要的说明：图片字典三个槽位的 hint、新增弹窗开头、命座标题的括号说明
+# 最近一批：assets-fix —— ①素材目录重整：images/gi/{art,avatar,elements,templates} + images/logos
+#   ②logo / 字体清单改成构建期扫目录（virtual:gg-assets），删掉 logos.txt 与 fonts.json
+#   ③站点图标改 ./icons/（等你把 ico + 512 png 传到 public/icons/ 之后再跑）
+#   ④圆按钮 loading 挤爆、弹窗按钮没间距、JSON 导出名、字体重载、切后台预览变白
+#
+# 注意：git mv 不会建目录，所以「新建目录 + 往里塞文件」那两步放在 CHECKS 的第一条里做
+#       （CHECKS 在 git add -A 之前跑，失败就整批中止）。MOVES 只做「改名到已存在父目录下」。
 
 == MOVES ==
+public/images/element -> public/images/gi
+public/images/art -> public/images/gi/art
+public/images/cover -> public/images/gi/templates
+public/images/game -> public/images/gi/avatar
 
 == EDITS ==
-### src/components/AppDrawer.vue
+### vite.config.js
 <<<<
-  border-right: 1px solid var(--color-line);
-  background-color: var(--color-canvas);
-}
+import { readFileSync } from 'node:fs'
 >>>>
 <<<<
-  border-right: 1px solid var(--color-line);
-  background-color: var(--color-canvas);
-}
+import { basename, existsSync, extname, readdirSync, readFileSync, statSync } from 'node:fs'
+>>>>
+### vite.config.js
+<<<<
+export default defineConfig({
+  base: BASE,
+  plugins: [sharedPathFix(), sharedModules(), vue(), tailwindcss()],
+>>>>
+<<<<
+/* -------------------------------------------------------------------------
+ * 插件 3：素材目录 → 构建期清单（virtual:gg-assets）
+ * -------------------------------------------------------------------------
+ *   public/images/logos/  → logos（游戏 logo 下拉）
+ *   public/fonts/         → fonts（字体下拉）
+ *
+ * 静态站运行时拿不到目录列表（GitHub Pages 没有目录索引），以前靠手写
+ * data/logos.txt 和 fonts/fonts.json —— 加一个文件忘了改清单，下拉里就没有它。
+ * 改成构建期读目录：丢文件即生效，显示名 = 文件名去扩展名。
+ *
+ * 为什么不用 import.meta.glob：public/ 下的图 URL 必须保持原样 —— 草稿、
+ * 在线存档、图片字典里存的都是站点路径，被 Vite 哈希过就全断了。
+ * ---------------------------------------------------------------------- */
+const ASSETS_ID = 'virtual:gg-assets'
+const ASSETS_RESOLVED = '\0' + ASSETS_ID
 
-/* EP 的 header 自带 32px 下边距，和 body 的 20px 上内边距叠成 52px；
-   去掉这 32px，标题到第一行菜单就只剩 EP 的 20px 一层 */
-.ah-drawer :deep(.el-drawer__header) {
-  margin-bottom: 0;
-}
->>>>
-### src/components/AppDrawer.vue
-<<<<
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 8px;
-}
->>>>
-<<<<
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  /* 不加内边距：左右交给 EP 的 --el-drawer-padding-primary（20px），只留一层间距 */
-  padding: 0;
-}
->>>>
-### src/views/Home.vue
-<<<<
-/* 固定高度：卡片不再随标题长短高低不齐 */
-.ah-home__card {
-  /* 与冒险之证一致：固定 132px，标题与描述各最多两行 */
-  height: 132px;
-  color: inherit;
-  transition: background-color var(--el-transition-duration-fast);
-}
->>>>
-<<<<
-/* 手机：宽:高 严格 3:2；电脑：高度固定成手机端那档（118px）、宽度自适应。
-   行高 / 字号 / 图标 / 内边距一律不动 —— 靠「标题压到 5 字 + 描述压到 6 字」
-   （见 router.js 的 label 与下面的 DESC）把内容装进 3:2。 */
-.ah-home__card {
-  aspect-ratio: 3 / 2;
-  min-height: 108px; /* 只为 320px 级老屏兜底；≥360px 时 3:2 本身已经更高 */
-  overflow: hidden;
-  color: inherit;
-  transition: background-color var(--el-transition-duration-fast);
-}
+function assetList() {
+  const abs = (rel) => fileURLToPath(new URL(rel, import.meta.url))
+  const scan = (rel, exts) => {
+    const dir = abs(rel)
+    if (!existsSync(dir) || !statSync(dir).isDirectory()) return []
+    return readdirSync(dir)
+      .filter((f) => exts.includes(extname(f).toLowerCase()))
+      .sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))
+      .map((f) => ({ file: f, name: basename(f, extname(f)) }))
+  }
 
-@media (min-width: 900px) {
-  .ah-home__card {
-    aspect-ratio: auto;
-    height: 118px;
-    min-height: 0;
+  return {
+    name: 'gg-asset-list',
+    resolveId(id) {
+      if (id === ASSETS_ID) return ASSETS_RESOLVED
+      return null
+    },
+    load(id) {
+      if (id !== ASSETS_RESOLVED) return null
+      const out = {
+        logos: scan('public/images/logos', ['.png', '.webp', '.jpg', '.jpeg', '.svg']),
+        fonts: scan('public/fonts', ['.ttf', '.otf', '.woff', '.woff2']),
+      }
+      return `export default ${JSON.stringify(out)}`
+    },
   }
 }
+
+export default defineConfig({
+  base: BASE,
+  plugins: [sharedPathFix(), sharedModules(), assetList(), vue(), tailwindcss()],
 >>>>
-### src/views/Home.vue
+### src/lib/fonts.js
 <<<<
-  box-sizing: border-box;
-  height: 100%;
+ * 动态资源一律带时间戳；路径一律走站点基址 —— SPA 里相对路径是按仓库根算的，
+ * 工具页那种 ../../ 在这里会跑到域名根外面。
+>>>>
+<<<<
+ * 路径一律走站点基址 —— SPA 里相对路径是按仓库根算的，工具页那种 ../../
+ * 在这里会跑到域名根外面。
+>>>>
+### src/lib/fonts.js
+<<<<
+import { ref } from 'vue'
+
+export const withTs = (url) => `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`
+
+const asset = (path) => withTs(`${import.meta.env.BASE_URL}${path}`)
+>>>>
+<<<<
+import { ref } from 'vue'
+import assets from 'virtual:gg-assets'
+
+export const withTs = (url) => `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`
+
+/* 字体动辄十几兆，URL 上挂时间戳 = 每次进页面都绕过缓存重新下。
+   只有「重试」这种明确要跳缓存的时候才加（fetchFontData 的 bust 参数）。 */
+const asset = (path) => `${import.meta.env.BASE_URL}${path}`
+>>>>
+### src/lib/fonts.js
+<<<<
+export async function fetchFontList() {
+  const res = await fetch(asset('fonts/fonts.json'))
+  if (!res.ok) throw new Error(`字体清单读取失败：HTTP ${res.status}`)
+  const json = await res.json()
+  return Array.isArray(json.fonts) ? json.fonts : []
 }
 >>>>
 <<<<
-  box-sizing: border-box;
-  height: 100%;
-  overflow: hidden; /* EP 默认 auto，3:2 下会冒滚动条 */
+/* 清单在构建期由 vite.config.js 的 gg-asset-list 扫 public/fonts/ 生成：
+   往那个目录丢一个 .ttf 就会出现在下拉里，显示名 = 文件名去后缀。 */
+export async function fetchFontList() {
+  return assets.fonts.map((f) => ({ name: f.name, file: f.file }))
 }
 >>>>
-### src/views/Home.vue
+### src/lib/fonts.js
 <<<<
-const DESC = {
-  character: '角色培养材料总览',
-  'image-dict': '图片字典维护与查漏',
-  'video-cover': '视频与合集封面排版',
-  'image-tools': '图片批处理与合成',
-  chart: '雷达图与柱状图',
-  tier: '角色强度分档',
+export async function fetchFontData(file) {
+  const res = await fetch(asset(`fonts/${encodeURIComponent(file)}`))
+>>>>
+<<<<
+export async function fetchFontData(file, bust = false) {
+  const url = asset(`fonts/${encodeURIComponent(file)}`)
+  const res = await fetch(bust ? withTs(url) : url)
+>>>>
+### src/lib/videoCover.js
+<<<<
+   原来那三张数据表从这一版起退休，本文件不再读 data/ 下的表（只剩 logos）。
+>>>>
+<<<<
+   原来那三张数据表从这一版起退休，本文件现在一个 data/ 下的表都不读了。
+>>>>
+### src/lib/videoCover.js
+<<<<
+import { loadGlobalScript } from '../composables/useData.js'
+>>>>
+<<<<
+import assets from 'virtual:gg-assets'
+import { loadGlobalScript } from '../composables/useData.js'
+>>>>
+### src/lib/videoCover.js
+<<<<
+export const BASE = import.meta.env.BASE_URL
+export const LOGO_BASE = `${BASE}images/cover/`
+const BOSS_BASE = `${LOGO_BASE}boss-base.png`
+const DEFAULT_LOGO_FILE = 'gi-logo.png'
+>>>>
+<<<<
+export const BASE = import.meta.env.BASE_URL
+/* logo 是跨游戏的公共素材，放 images/logos/；各游戏专属的图在 images/<游戏>/ 下。
+   显示名直接取文件名，所以图片叫「原神.png」而不是 gi-logo.png。 */
+export const LOGO_BASE = `${BASE}images/logos/`
+const BOSS_BASE = `${BASE}images/gi/templates/boss-base.png`
+const DEFAULT_LOGO_FILE = '原神.png'
+>>>>
+### src/lib/videoCover.js
+<<<<
+export async function loadData() {
+  const [logoTxt] = await Promise.all([text('data/logos.txt')])
+  await imageLib()
+>>>>
+<<<<
+export async function loadData() {
+  await imageLib()
+>>>>
+### src/lib/videoCover.js
+<<<<
+  const logos = []
+  for (const line of lines(logoTxt)) {
+    const parts = line.split(/\s+/)
+    if (parts.length >= 2) logos.push({ name: parts[0], file: parts[1] })
+  }
+  if (!logos.length) logos.push({ name: '原神', file: DEFAULT_LOGO_FILE })
+
+  return { orders, art, namecards, logos }
+>>>>
+<<<<
+  /* logo 清单在构建期扫 public/images/logos/ 生成（见 vite.config.js 的 gg-asset-list），
+     不再读 data/ 下那份手写清单：往目录里丢图就能在下拉里选到。 */
+  const logos = assets.logos.length ? assets.logos : [{ name: '原神', file: DEFAULT_LOGO_FILE }]
+
+  return { orders, art, namecards, logos }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+const TRAVELER_ICON = `${BASE}images/game/旅行者.webp`
+>>>>
+<<<<
+const TRAVELER_ICON = `${BASE}images/gi/avatar/旅行者.webp`
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    if (!row.url) row.url = `${BASE}images/game/${row.key}`
+>>>>
+<<<<
+    if (!row.url) row.url = `${BASE}images/gi/avatar/${row.key}`
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    /* 老格式：key 就是文件名（仓库里的图放 public/images/game/） */
+>>>>
+<<<<
+    /* 老格式：key 就是文件名（仓库里的图放 public/images/gi/avatar/） */
+>>>>
+### src/lib/guideStore.js
+<<<<
+const ELEMENT_DIR = `${BASE}images/element/`
+>>>>
+<<<<
+const ELEMENT_DIR = `${BASE}images/gi/elements/`
+>>>>
+### src/lib/guideConsts.js
+<<<<
+/* 元素色 → 元素名。用于按元素色取 images/element/元素名.png；
+>>>>
+<<<<
+/* 元素色 → 元素名。用于按元素色取 images/gi/elements/元素名.png；
+>>>>
+### public/shared/image-dict.js
+<<<<
+    "旅行者": { name: "旅行者", star: 5, order: 1, url: "/genshin-guide/images/game/旅行者.webp", card: { key: "Ysxf6" }, art: { url: "/genshin-guide/images/art/001.旅行者.webp" } },
+>>>>
+<<<<
+    "旅行者": { name: "旅行者", star: 5, order: 1, url: "/genshin-guide/images/gi/avatar/旅行者.webp", card: { key: "Ysxf6" }, art: { url: "/genshin-guide/images/gi/art/001.旅行者.webp" } },
+>>>>
+### public/shared/image-dict.js
+<<<<
+    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, url: "/genshin-guide/images/game/旅行者.webp", card: { key: "Ysxf6" }, art: { url: "/genshin-guide/images/art/001.旅行者·冰.webp" } },
+>>>>
+<<<<
+    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, url: "/genshin-guide/images/gi/avatar/旅行者.webp", card: { key: "Ysxf6" }, art: { url: "/genshin-guide/images/gi/art/001.旅行者·冰.webp" } },
+>>>>
+### public/shared/image-dict.js
+<<<<
+    "Vodyanitsa": { name: "沃雅妮莎", star: 5, order: 121, card: { key: "Vodyanitsa" }, art: { url: "/genshin-guide/images/art/121.沃雅妮莎.webp" } },
+>>>>
+<<<<
+    "Vodyanitsa": { name: "沃雅妮莎", star: 5, order: 121, card: { key: "Vodyanitsa" }, art: { url: "/genshin-guide/images/gi/art/121.沃雅妮莎.webp" } },
+>>>>
+### src/styles/app.css
+<<<<
+.el-button + .el-button {
+  margin-left: 0;
 }
 >>>>
 <<<<
-const DESC = {
-  character: '培养材料总览',
-  'image-dict': '维护与查漏',
-  'video-cover': '视频与合集封面',
-  'image-tools': '批处理与合成',
-  chart: '雷达图与柱状图',
-  tier: '强度分档',
+.el-button + .el-button {
+  margin-left: 0;
 }
->>>>
-### src/router.js
-<<<<
-    label: '图片字典编辑器',
->>>>
-<<<<
-    label: '图片字典',
+
+/* 上面那条把 EP 自带的 12px 间距归零了，弹窗底部没有 gap 就会贴在一起。
+   ElMessageBox 和 el-dialog 是两套 DOM（后者的 footer 规则在下面），各补一条。 */
+.el-message-box__btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+/* 圆形 / 圆角正方形的独立按钮：EP 进 loading 时会在内容前插一个加载圈，
+   而这类按钮宽度是固定的（circle 是 32px），圈 + 原图标挤在一个框里就溢出去了。
+   统一：加载时只留加载圈，原图标藏起来，并裁掉任何溢出。 */
+.el-button.is-circle {
+  overflow: hidden;
+}
+.el-button.is-circle.is-loading > .el-icon:not(.is-loading) {
+  display: none;
+}
 >>>>
 ### src/views/CharacterGuide.vue
 <<<<
-<h2 class="text-xs font-medium text-muted">核心命座说明（点击圆圈点亮）</h2>
+  if (fontStatus.value === 'error') return '字体加载失败，重新选一个即可'
 >>>>
 <<<<
-<h2 class="text-xs font-medium text-muted">核心命座</h2>
+  if (fontStatus.value === 'error') return '字体加载失败，点一下当前字体可重试'
 >>>>
-### src/views/ImageDict.vue
+### src/views/CharacterGuide.vue
 <<<<
-  slot: '',
-  title: '头像',
-  hint: '粘链接（或直接填代号）自动认代号。lunaris 的图不对时，粘 Amber 那组的链接会自动改成用备用源。',
+import { computed, onMounted, reactive, ref, toRaw, watch } from 'vue'
+>>>>
+<<<<
+import { computed, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue'
+>>>>
+### src/views/CharacterGuide.vue
+<<<<
+import { loadUiIcons, matchIcon } from '../composables/useIconLib.js'
+>>>>
+<<<<
+import { dictEntry, loadUiIcons, matchIcon } from '../composables/useIconLib.js'
+>>>>
+### src/views/CharacterGuide.vue
+<<<<
+const tab = ref('style')
+const contentEl = ref(null)
+
+watch(tab, () => contentEl.value?.scrollTo({ top: 0 }))
+>>>>
+<<<<
+const tab = ref('style')
+const contentEl = ref(null)
+
+watch(tab, () => contentEl.value?.scrollTo({ top: 0 }))
+
+/* 切后台再回来，移动端会把已经解码的图丢掉，预览这层（v-html 进来的 SVG）
+   不会自己重取 —— 看着就是预览变空白。回前台换一次 key，让它整个重建。 */
+const svgKey = ref(0)
+function onVisible() {
+  if (!document.hidden) svgKey.value += 1
+}
+onMounted(() => document.addEventListener('visibilitychange', onVisible))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
+>>>>
+### src/views/CharacterGuide.vue
+<<<<
+async function applyFontFromState() {
+  fonts.dropFont()
+  if (s.fontName && s.fontData) {
+    if (await fonts.installFont({ name: s.fontName, data: s.fontData })) return
+    s.fontData = ''
+    s.fontName = ''
+    s.fontFileName = ''
+    return
+  }
+  if (s.fontFileName && fontList.value.length) fontFile.value = s.fontFileName
 }
 >>>>
 <<<<
-  slot: '',
-  title: '头像',
+/* 存档 / 草稿里只有字体文件名（几兆的 base64 不进存档），进页面时按名字取回来。
+   取不到就退回默认字体，下拉仍停在这个文件上 —— 再点一次它就是重试。 */
+async function applyFontFromState() {
+  fonts.dropFont()
+  const file = s.fontFileName
+  if (s.fontName && s.fontData) {
+    if (await fonts.installFont({ name: s.fontName, data: s.fontData })) return
+    s.fontData = ''
+    s.fontName = ''
+  }
+  if (!file) return
+  if (!fontList.value.length) {
+    try {
+      fontList.value = await fonts.fetchFontList()
+    } catch {
+      /* 清单取不到就先按手头的信息试 */
+    }
+  }
+  if (!fontList.value.some((f) => f.file === file)) return
+  /* 换了值交给 watch；值没变（重复载入）就手动来一次 */
+  if (fontFile.value === file) await onFontChange(file)
+  else fontFile.value = file
+}
+
+/* 下拉里再点一次「当前字体」= 强制重载：watch 只认值变化，同一个值选第二次
+   不会触发，字体装失败 / 缓存坏掉之后用户就没法自救。 */
+function repickFont(file) {
+  if (file === fontFile.value) onFontChange(file)
 }
 >>>>
-### src/views/ImageDict.vue
+### src/views/CharacterGuide.vue
 <<<<
-          slot: 'card',
-          title: '名片',
-          hint: '粘名片大图链接只记代号。代号和头像不一样时（绮良良）会自己查源；图不对同样可以切备用源。',
-        },
+      { confirmButtonText: '载入', cancelButtonText: '取消' },
 >>>>
 <<<<
-          slot: 'card',
-          title: '名片',
-        },
+      { type: 'warning', confirmButtonText: '载入', cancelButtonText: '取消' },
 >>>>
-### src/views/ImageDict.vue
+### src/views/CharacterGuide.vue
 <<<<
-          slot: 'art',
-          title: '立绘',
-          hint: '没有自动源，只手填。仓库里的图直接粘仓库路径，会自动转成站点绝对路径。',
-        },
+async function exportConfig() {
+  const text = JSON.stringify(textOnly(s), null, 2)
+  download(new Blob([text], { type: 'application/json' }), `${s.charName.trim() || '角色'}_${dayStamp()}.json`)
+  toast.success('配置已导出（仅文字）')
+}
 >>>>
 <<<<
-          slot: 'art',
-          title: '立绘',
-        },
->>>>
-### src/views/ImageDict.vue
-<<<<
-            </div>
+/* 导出名与在线存档同一套：三位编号.角色名.json（编号取图片字典的 order）。
+   查不到编号的角色就只用名字 —— 不编一个假编号出来。 */
+async function exportName() {
+  const name = s.charName.trim() || '角色'
+  const entry = await dictEntry('characters', name)
+  return entry?.order ? `${String(entry.order).padStart(3, '0')}.${name}.json` : `${name}.json`
+}
 
-            <el-text size="small" class="ah-text-muted leading-relaxed">{{ meta.hint }}</el-text>
-          </div>
+async function exportConfig() {
+  const text = JSON.stringify(textOnly(s), null, 2)
+  download(new Blob([text], { type: 'application/json' }), await exportName())
+  toast.success('配置已导出（仅文字）')
+}
+>>>>
+### src/views/CharacterGuide.vue
+<<<<
+        <div ref="previewHost" class="grid size-full [&>svg]:size-full" v-html="svg" />
 >>>>
 <<<<
-            </div>
-          </div>
+        <div :key="svgKey" ref="previewHost" class="grid size-full [&>svg]:size-full" v-html="svg" />
 >>>>
-### src/views/ImageDict.vue
+### src/views/CharacterGuide.vue
 <<<<
-      <div class="grid grid-cols-1 gap-2">
-        <el-text size="small" class="ah-text-muted leading-relaxed">
-          填中文名 → 去源里查（当前分类：{{ LABELS[tab] }}）；粘链接或代号 → 一行一个，自动认代号并补齐另一个。
-        </el-text>
+            <el-select v-model="fontFile" size="small" placeholder="选择字体" style="width: 128px">
+              <el-option v-for="f in fontOptions" :key="f.value" :label="f.label" :value="f.value" />
+            </el-select>
+>>>>
+<<<<
+            <el-select v-model="fontFile" size="small" placeholder="选择字体" style="width: 128px">
+              <el-option
+                v-for="f in fontOptions"
+                :key="f.value"
+                :label="f.label"
+                :value="f.value"
+                @click="repickFont(f.value)"
+              />
+            </el-select>
+>>>>
+### src/views/CollectionCover.vue
+<<<<
+  if (fontStatus.value === 'error') return '字体加载失败，重新选一个即可'
+>>>>
+<<<<
+  if (fontStatus.value === 'error') return '字体加载失败，点一下当前字体可重试'
+>>>>
+### src/views/CollectionCover.vue
+<<<<
+import { computed, onActivated, onMounted, ref, watch } from 'vue'
+>>>>
+<<<<
+import { computed, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+>>>>
+### src/views/CollectionCover.vue
+<<<<
+watch(fontFile, async (file) => {
+  if (file === loaded.value) return
 
-        <el-input
+  if (!file) {
+    cover.dropFont()
+    loaded.value = ''
+    fontData.value = ''
+    fontStatus.value = ''
+    await render()
+    persist()
+    return
+  }
+
+  const item = fontList.value.find((f) => f.file === file)
+  if (!item) return
+
+  fontStatus.value = 'loading'
+  try {
+    const data = await cover.fetchFontData(file)
+    if (!(await cover.installFont({ name: item.name, data }))) throw new Error('字体解析失败')
+    fontData.value = data
+    loaded.value = file
+    fontStatus.value = ''
+  } catch (err) {
+    cover.dropFont()
+    loaded.value = ''
+    fontData.value = ''
+    fontStatus.value = 'error'
+    ElMessage.error(`字体 [${item.name}] 加载失败：${err.message}`)
+  }
+
+  await render()
+  persist()
+})
 >>>>
 <<<<
-      <div class="grid grid-cols-1 gap-2">
-        <el-input
+async function loadFont(file) {
+  if (file === loaded.value) return
+
+  if (!file) {
+    cover.dropFont()
+    loaded.value = ''
+    fontData.value = ''
+    fontStatus.value = ''
+    await render()
+    persist()
+    return
+  }
+
+  const item = fontList.value.find((f) => f.file === file)
+  if (!item) return
+
+  fontStatus.value = 'loading'
+  try {
+    const data = await cover.fetchFontData(file)
+    if (!(await cover.installFont({ name: item.name, data }))) throw new Error('字体解析失败')
+    fontData.value = data
+    loaded.value = file
+    fontStatus.value = ''
+  } catch (err) {
+    cover.dropFont()
+    loaded.value = ''
+    fontData.value = ''
+    fontStatus.value = 'error'
+    ElMessage.error(`字体 [${item.name}] 加载失败：${err.message}`)
+  }
+
+  await render()
+  persist()
+}
+
+watch(fontFile, loadFont)
+
+/* 下拉里再点一次「当前字体」= 强制重载（watch 只认值变化，同值不触发） */
+function repickFont(file) {
+  if (file !== fontFile.value) return
+  loaded.value = ''
+  loadFont(file)
+}
+>>>>
+### src/views/CollectionCover.vue
+<<<<
+    if (saved.fontFileName && fontData.value) {
+      const item = fontList.value.find((f) => f.file === saved.fontFileName)
+      /* 装得上就沿用，装不上就当默认字体，不打扰用户 */
+      if (item && (await cover.installFont({ name: item.name, data: fontData.value }))) {
+        loaded.value = saved.fontFileName
+        fontFile.value = saved.fontFileName
+      } else {
+        fontData.value = ''
+      }
+    }
+>>>>
+<<<<
+    /* 草稿不带字体字节时也要把下拉对回去：watch 会按文件名重新取一次，
+       取不到就退回默认字体，下拉仍停在这个文件上，点一下就是重试 */
+    if (saved.fontFileName) fontFile.value = saved.fontFileName
+>>>>
+### src/views/CollectionCover.vue
+<<<<
+/* KeepAlive 会保留实例，但切回来时补一次绘制最稳 */
+onActivated(render)
+>>>>
+<<<<
+/* KeepAlive 会保留实例，但切回来时补一次绘制最稳 */
+onActivated(render)
+
+/* 切后台再回来，移动端会把 canvas 的后备存储丢掉 —— 画面空白，透出深底就是黑的。
+   onActivated 只管路由切换，切后台不触发，所以补这一条。 */
+function onVisible() {
+  if (!document.hidden) render()
+}
+onMounted(() => document.addEventListener('visibilitychange', onVisible))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
+>>>>
+### src/views/CollectionCover.vue
+<<<<
+              <el-select v-model="fontFile" placeholder="选择字体" aria-label="选择字体">
+                <el-option v-for="o in fontOptions" :key="o.value" :label="o.label" :value="o.value" />
+              </el-select>
+>>>>
+<<<<
+              <el-select v-model="fontFile" placeholder="选择字体" aria-label="选择字体">
+                <el-option
+                  v-for="o in fontOptions"
+                  :key="o.value"
+                  :label="o.label"
+                  :value="o.value"
+                  @click="repickFont(o.value)"
+                />
+              </el-select>
+>>>>
+### src/views/VideoCover.vue
+<<<<
+  if (fontStatus.value === 'error') return '字体加载失败，重新选一个即可'
+>>>>
+<<<<
+  if (fontStatus.value === 'error') return '字体加载失败，点一下当前字体可重试'
+>>>>
+### src/views/VideoCover.vue
+<<<<
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+>>>>
+<<<<
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+>>>>
+### src/views/VideoCover.vue
+<<<<
+watch(fontFile, async (file) => {
+  if (file === loaded.value) return
+
+  if (!file) {
+    fonts.dropFont()
+    loaded.value = ''
+    s.fontData = ''
+    s.fontName = ''
+    s.fontFileName = ''
+    fontStatus.value = ''
+    return
+  }
+>>>>
+<<<<
+async function loadFont(file) {
+  if (file === loaded.value) return
+
+  if (!file) {
+    fonts.dropFont()
+    loaded.value = ''
+    s.fontData = ''
+    s.fontName = ''
+    s.fontFileName = ''
+    fontStatus.value = ''
+    return
+  }
+>>>>
+### src/views/VideoCover.vue
+<<<<
+    fontStatus.value = 'error'
+    ElMessage.error(`字体 [${item.name}] 加载失败：${err.message}`)
+  }
+})
+
+/* ------------------------------------------------------------------ 字体重取 */
+>>>>
+<<<<
+    fontStatus.value = 'error'
+    ElMessage.error(`字体 [${item.name}] 加载失败：${err.message}`)
+  }
+}
+
+watch(fontFile, loadFont)
+
+/* 下拉里再点一次「当前字体」= 强制重载（watch 只认值变化，同值不触发） */
+function repickFont(file) {
+  if (file !== fontFile.value) return
+  loaded.value = ''
+  loadFont(file)
+}
+
+/* ------------------------------------------------------------------ 字体重取 */
+>>>>
+### src/views/VideoCover.vue
+<<<<
+watch(s, () => cover.save(s), { deep: true })
+>>>>
+<<<<
+watch(s, () => cover.save(s), { deep: true })
+
+/* 切后台再回来，移动端会把已经解码的图丢掉，SVG 里的 <image> 不会自己重取
+   —— 预览变空白。回前台给预览换一次 key，让 Vue 重新建一遍节点。 */
+const svgKey = ref(0)
+function onVisible() {
+  if (!document.hidden) svgKey.value += 1
+}
+onMounted(() => document.addEventListener('visibilitychange', onVisible))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
+>>>>
+### src/views/VideoCover.vue
+<<<<
+        <svg
+          ref="svgEl"
+          :viewBox="viewBox"
+>>>>
+<<<<
+        <svg
+          ref="svgEl"
+          :key="svgKey"
+          :viewBox="viewBox"
+>>>>
+### src/views/VideoCover.vue
+<<<<
+              <el-select v-model="fontFile" placeholder="选择字体" aria-label="选择字体">
+                <el-option v-for="o in fontOptions" :key="o.value" :label="o.label" :value="o.value" />
+              </el-select>
+>>>>
+<<<<
+              <el-select v-model="fontFile" placeholder="选择字体" aria-label="选择字体">
+                <el-option
+                  v-for="o in fontOptions"
+                  :key="o.value"
+                  :label="o.label"
+                  :value="o.value"
+                  @click="repickFont(o.value)"
+                />
+              </el-select>
+>>>>
+### index.html
+<<<<
+    <link rel="icon" type="image/x-icon" href="./favicon.ico" />
+    <link rel="apple-touch-icon" href="./favicon.ico" />
+>>>>
+<<<<
+    <link rel="icon" type="image/x-icon" href="./icons/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="512x512" href="./icons/icon-512.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-512.png" />
+>>>>
+### README.md
+<<<<
+- **载入在线存档**：按角色名去仓库里找（编号取自图片字典）；当前仓库里只有芙宁娜、爱可菲、丝柯克、瓦列里、米提亚五份。载入后缺的图会自动从字典补齐。
+>>>>
+<<<<
+- **载入在线存档**：按角色名去仓库里找（编号取自图片字典）；当前仓库里有芙宁娜、爱可菲、丝柯克、瓦列里、米提亚、兹白、莉奈娅七份。载入后缺的图会自动从字典补齐。
+>>>>
+### README.md
+<<<<
+存档放在仓库的 `public/saves/characters/`，按角色名找（文件名里的编号取自图片字典），目前只有五份；没有的那些自己填一次，草稿会自动留着。
+>>>>
+<<<<
+存档放在仓库的 `public/saves/characters/`，按角色名找（文件名里的编号取自图片字典），目前只有七份；没有的那些自己填一次，草稿会自动留着。
+>>>>
+### README.md
+<<<<
+    └── public/                   整个目录原样搬到网站根
+        ├── shared/               真共享的两样：UI 图标库 + 图片字典与加载器
+        ├── tools/                还没搬进新界面的 3 个旧工具页
+        ├── data/                 只剩 logos.txt（角色数据已并入图片字典）
+        ├── fonts/                字体库
+        ├── images/               本地素材
+        └── saves/characters/     角色一图流的存档
+>>>>
+<<<<
+    └── public/                   整个目录原样搬到网站根
+        ├── icons/                站点图标（favicon.ico、icon-512.png）
+        ├── shared/               真共享的两样：UI 图标库 + 图片字典与加载器
+        ├── tools/                还没搬进新界面的 3 个旧工具页
+        ├── fonts/                字体库（丢进文件就出现在下拉里）
+        ├── images/
+        │   ├── gi/               原神专属素材
+        │   │   ├── art/          立绘（001.旅行者.webp）
+        │   │   ├── avatar/       头像（旅行者.webp）
+        │   │   ├── elements/     元素图标（火.png）
+        │   │   └── templates/    封面底图模板
+        │   └── logos/            游戏 logo（跨游戏；文件名就是下拉里的显示名）
+        └── saves/characters/     角色一图流的存档
 >>>>
 ### AGENTS.md
 <<<<
-- **最后合并**：`zh-locale`
+- **清单里不要改 reorg-list.txt 自己**：EDITS 的原文 / 新文里带 `== MOVES ==` 这种段落标记行时，解析器会把它当成段落结尾、把 EDITS 段截断（这次就是这么错的）。要改清单开头，直接网页端手粘那几行备注。
 >>>>
 <<<<
-- **最后合并**：`ux-fix` —— ①间距只留一层（优先 EP 默认）：抽屉的 32+20+8 三层压成 EP 的 20px 一层（header `margin-bottom: 0`、nav `padding: 0`）；②首页卡片手机端**严格 3:2**（`aspect-ratio: 3/2` + 320px 级兜底 `min-height:108px`），电脑端高度固定成手机那档 118px、宽度自适应 —— 行高/字号/图标/内边距都没动，靠把标题压到 5 字以内（「图片字典编辑器」→「图片字典」）、描述压到 6 字来装下；③清掉没必要的说明文字：图片字典三个槽位的长 hint、新增弹窗开头那段、命座标题的「（点击圆圈点亮）」。
-- **上一批**：`zh-locale`
+- **清单里不要改 reorg-list.txt 自己**：EDITS 的原文 / 新文里带 `== MOVES ==` 这种段落标记行时，解析器会把它当成段落结尾、把 EDITS 段截断（这次就是这么错的）。要改清单开头，直接网页端手粘那几行备注。
+
+### 素材目录与自动清单（2026-11-29）
+
+- **目录约定**：`public/images/<游戏>/<类型>/`（`gi/art` 立绘、`gi/avatar` 头像、`gi/elements` 元素、`gi/templates` 封面底图），跨游戏的公共素材单独放 `public/images/logos/`。加新游戏就开兄弟目录 `zzz/`，别混进 `gi/`。
+- **文件名即显示名**：logo 下拉的显示名取文件名去扩展名，所以 `gi-logo.png` 改成了 `原神.png`。以后加游戏就叫 `绝区零.png`，不用再改代码。
+- **清单走构建期扫目录**：`vite.config.js` 里的 `gg-asset-list` 插件把 `public/images/logos/` 和 `public/fonts/` 扫成 `virtual:gg-assets`。**不要**改用 `import.meta.glob` 把它们搬进 `src/assets/` —— 那样 URL 会带哈希，草稿 / 在线存档 / 图片字典里存的站点路径全断。
+- **`git mv` 不建目录**：MOVES 段只能改名到「父目录已存在」的位置。需要新建目录时，把 `mkdir -p … && mv …` 放进 **CHECKS 的第一条**（CHECKS 在 `git add -A` 之前跑，失败整批中止；用 `mv` 而不是 `git mv` —— 那时 MOVES 产生的还是未暂存的改动）。
+
+### EP 与移动端的几个坑（2026-11-29）
+
+- **`el-button` 的 loading 会撑爆固定宽度的按钮**：EP 会把加载圈插到内容前面，`circle` 按钮宽度只有 32px，圈 + 原图标挤在一个框里就溢出去。全局归零过 `+ .el-button` 的左边距，弹窗按钮因此也没间距 —— 两件事都在 `app.css` 里单独补了规则，**别再往 `.el-button` 上写全局 margin**。
+- **切后台回来预览变白**：移动端会丢 canvas 的后备存储、丢 SVG 里 `<image>` 的解码结果。`onActivated` 只管路由切换，**切后台不触发**。三个工具页都补了 `visibilitychange` → 回前台重绘 canvas / 换 `<svg>` 的 key 重建。
+- **字体 URL 不要挂时间戳**：字体十几兆，`?t=` 等于每次进页面都绕缓存重下。只在「用户点一下重试」时加 `bust`。
+- **站点图标用相对路径**：`public/` 下的引用写 `./icons/…`，写 `/favicon.ico` 在 `base: '/adventurer-handbook/'` 这种子路径部署下会跑到域名根、必然 404。
 >>>>
 ### CHANGELOG.md
 <<<<
-### 2026-11-19 · 
+## 2026 年 11 月
+
+### 2026-11-21 · 凹槽类表面改回复用 `--color-sunken`（修暗色值），滑块换成「拖动条 + 数字框 + 单位」
 >>>>
 <<<<
-- **补充（同批 · 间距只留一层 + 首页卡片 3:2 + 清说明）**：①抽屉里标题到菜单过去是 **32+20+8=60px** 三层间距叠出来的，压成 EP 默认的 20px 一层（去掉 header 的 32px 下边距、去掉 nav 自己的 8px 内边距，左右也用 EP 的 20px）。②首页卡片改成手机端**严格 3:2**（电脑端高度固定成手机那档 118px、宽度自适应）；**行高、字号、图标、内边距都没动**，靠压文案装下 —— 标题「图片字典编辑器」→「图片字典」（≤5 字一行放得下），描述统一压到 6 字（培养材料总览 / 维护与查漏 / 视频与合集封面 / 批处理与合成 / 雷达图与柱状图 / 强度分档）。③清掉没必要的说明：图片字典三个槽位下面那三段长 hint、新增弹窗开头那段复述、命座标题后面的「（点击圆圈点亮）」。
+## 2026 年 11 月
 
-### 2026-11-19 · 
+### 2026-11-29 · 素材目录按游戏归拢 + logo/字体改成扫目录 + 站点图标 + 一批交互毛刺
+
+- **起因**：图片素材散在 `images/art|cover|element|game` 四个平级目录里，加图时不知道往哪放；logo 和字体要靠手写 `data/logos.txt` / `fonts/fonts.json`，加个文件忘了改清单，下拉里就没有它；另外攒了几个小毛病：圆形按钮进 loading 时图标挤爆框、弹窗底部按钮贴在一起、角色卡的配置文件名不带编号、字体装失败后没法重试、两个封面的预览切后台回来变空白。
+- **经过**：① 目录重整 —— 原神专属素材进 `public/images/gi/`（`art` 立绘 / `avatar` 头像 / `elements` 元素 / `templates` 封面底图），跨游戏的 logo 单独放 `images/logos/`，图片 `gi-logo.png` 改名 `原神.png`（文件名即下拉里的显示名）。② `vite.config.js` 加 `gg-asset-list` 插件，构建期把 `images/logos/` 与 `fonts/` 扫成 `virtual:gg-assets`，`fonts.json` / `logos.txt` 退休；字体显示名改成文件名去后缀。③ 站点图标统一放 `public/icons/`，`index.html` 改相对路径（`adventurer-handbook` 那边原来写 `/favicon.ico`，子路径部署下必然 404）。④ 圆形按钮 loading 只留加载圈（`overflow:hidden`）、`.el-message-box__btns` 补回 `gap:12px`、所有 confirm 补 `type:'warning'`。⑤ 配置导出名改成 `111.兹白.json`（编号取字典 `order`，查不到就只用名字）。⑥ 字体：进页面按文件名自动重取、下拉里再点一次当前字体强制重载、字体 URL 去掉 `?t=` 时间戳。⑦ 三个工具页补 `visibilitychange`，回前台重建预览。
+- **结果**：加素材 = 丢文件进目录，不用再改清单；三处「看着像坏了」的观感问题（挤爆、贴边、透明）都修了；字体不再每次进页面重下十几兆。
+
+### 2026-11-21 · 凹槽类表面改回复用 `--color-sunken`（修暗色值），滑块换成「拖动条 + 数字框 + 单位」
 >>>>
 
 == DELETES ==
+public/favicon.ico
+public/data/logos.txt
+public/fonts/fonts.json
 
 == CHECKS ==
-! grep -q "padding: 8px" src/components/AppDrawer.vue
-grep -q "el-drawer__header" src/components/AppDrawer.vue
-grep -q "aspect-ratio: 3 / 2" src/views/Home.vue
-grep -q "height: 118px" src/views/Home.vue
-! grep -q "height: 132px" src/views/Home.vue
-grep -q "overflow: hidden" src/views/Home.vue
-grep -q "height: 100%" src/views/Home.vue
-grep -q "label: '图片字典'," src/router.js
-! grep -q "meta.hint" src/views/ImageDict.vue
-! grep -q "hint: '" src/views/ImageDict.vue
-[ "$(grep -c '^### 2026-11-21' CHANGELOG.md)" -eq 1 ]
+mkdir -p public/images/gi/elements public/images/logos && mv public/images/gi/*.png public/images/gi/elements/ && mv public/images/gi/templates/gi-logo.png public/images/logos/原神.png
+test -f public/images/gi/art/001.旅行者.webp && test -f public/images/gi/avatar/旅行者.webp && test -f public/images/gi/templates/boss-base.png && test -f public/images/logos/原神.png
+test "$(ls public/images/gi/elements/*.png | wc -l)" = 7
+test ! -e public/images/art && test ! -e public/images/cover && test ! -e public/images/element && test ! -e public/images/game
+! grep -rn "images/art/\|images/game/\|images/element/\|images/cover/" src public/shared public/tools
+! grep -rn "logos.txt\|fonts/fonts.json" src index.html
+! grep -n "?t=" src/lib/fonts.js
+grep -q "virtual:gg-assets" vite.config.js src/lib/fonts.js src/lib/videoCover.js
+grep -q "is-circle.is-loading" src/styles/app.css
+grep -q "el-message-box__btns" src/styles/app.css
+grep -q "type: 'warning', confirmButtonText: '载入'" src/views/CharacterGuide.vue
+grep -q "await exportName()" src/views/CharacterGuide.vue
+grep -q "visibilitychange" src/views/CharacterGuide.vue src/views/CollectionCover.vue src/views/VideoCover.vue
+grep -q "repickFont" src/views/CharacterGuide.vue src/views/CollectionCover.vue src/views/VideoCover.vue
+grep -q "./icons/icon-512.png" index.html
+test -f public/icons/favicon.ico && test -f public/icons/icon-512.png
