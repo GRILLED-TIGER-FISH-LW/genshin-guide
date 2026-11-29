@@ -27,7 +27,7 @@ public/images/game -> public/images/gi/avatar
 import { readFileSync } from 'node:fs'
 >>>>
 <<<<
-import { basename, existsSync, extname, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 >>>>
 ### vite.config.js
 <<<<
@@ -54,13 +54,20 @@ const ASSETS_RESOLVED = '\0' + ASSETS_ID
 
 function assetList() {
   const abs = (rel) => fileURLToPath(new URL(rel, import.meta.url))
+  /* 扩展名和「去扩展名的文件名」自己切：basename / extname 是 node:path 的，
+     从 node:fs import 会在加载配置时就报「does not provide an export named …」，
+     整个 build 直接挂掉（2026-11-29 栽过一次）。这里只 import node:fs + node:url。 */
+  const ext = (f) => {
+    const i = f.lastIndexOf('.')
+    return i > 0 ? f.slice(i).toLowerCase() : ''
+  }
   const scan = (rel, exts) => {
     const dir = abs(rel)
     if (!existsSync(dir) || !statSync(dir).isDirectory()) return []
     return readdirSync(dir)
-      .filter((f) => exts.includes(extname(f).toLowerCase()))
+      .filter((f) => exts.includes(ext(f)))
       .sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))
-      .map((f) => ({ file: f, name: basename(f, extname(f)) }))
+      .map((f) => ({ file: f, name: f.slice(0, f.length - ext(f).length) }))
   }
 
   return {
@@ -690,8 +697,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
     <link rel="apple-touch-icon" href="./favicon.ico" />
 >>>>
 <<<<
-    <link rel="icon" type="image/x-icon" href="./icons/favicon.ico" />
-    <link rel="icon" type="image/png" sizes="512x512" href="./icons/icon-512.png" />
+    <link rel="icon" href="./icons/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="./icons/icon-512.png" />
 >>>>
 ### README.md
@@ -720,7 +726,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 >>>>
 <<<<
     └── public/                   整个目录原样搬到网站根
-        ├── icons/                站点图标（favicon.ico、icon-512.png）
+        ├── icons/                站点图标（favicon.ico 网页用；icon-512.png 原图）
         ├── shared/               真共享的两样：UI 图标库 + 图片字典与加载器
         ├── tools/                还没搬进新界面的 3 个旧工具页
         ├── fonts/                字体库（丢进文件就出现在下拉里）
@@ -786,11 +792,12 @@ test ! -e public/images/art && test ! -e public/images/cover && test ! -e public
 ! grep -rn "logos.txt\|fonts/fonts.json" src index.html
 ! grep -n "?t=" src/lib/fonts.js
 grep -q "virtual:gg-assets" vite.config.js src/lib/fonts.js src/lib/videoCover.js
+! grep -n "from 'node:fs'" vite.config.js | grep -qE "basename|extname"
 grep -q "is-circle.is-loading" src/styles/app.css
 grep -q "el-message-box__btns" src/styles/app.css
 grep -q "type: 'warning', confirmButtonText: '载入'" src/views/CharacterGuide.vue
 grep -q "await exportName()" src/views/CharacterGuide.vue
 grep -q "visibilitychange" src/views/CharacterGuide.vue src/views/CollectionCover.vue src/views/VideoCover.vue
 grep -q "repickFont" src/views/CharacterGuide.vue src/views/CollectionCover.vue src/views/VideoCover.vue
-grep -q "./icons/icon-512.png" index.html
+grep -q 'rel="icon" href="./icons/favicon.ico"' index.html && grep -q "./icons/icon-512.png" index.html
 test -f public/icons/favicon.ico && test -f public/icons/icon-512.png
