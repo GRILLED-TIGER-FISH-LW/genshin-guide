@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   Aim,
   ArrowDown,
@@ -276,11 +276,11 @@ const fontOptions = computed(() => [
 
 const fontLabel = computed(() => {
   if (fontStatus.value === 'loading') return '正在加载…'
-  if (fontStatus.value === 'error') return '字体加载失败，重新选一个即可'
+  if (fontStatus.value === 'error') return '字体加载失败，点一下当前字体可重试'
   return s.fontName ? `当前：${s.fontName}` : '默认系统字体'
 })
 
-watch(fontFile, async (file) => {
+async function loadFont(file) {
   if (file === loaded.value) return
 
   if (!file) {
@@ -315,7 +315,16 @@ watch(fontFile, async (file) => {
     fontStatus.value = 'error'
     ElMessage.error(`字体 [${item.name}] 加载失败：${err.message}`)
   }
-})
+}
+
+watch(fontFile, loadFont)
+
+/* 下拉里再点一次「当前字体」= 强制重载（watch 只认值变化，同值不触发） */
+function repickFont(file) {
+  if (file !== fontFile.value) return
+  loaded.value = ''
+  loadFont(file)
+}
 
 /* ------------------------------------------------------------------ 字体重取 */
 
@@ -465,6 +474,15 @@ async function clearAll() {
 
 watch(s, () => cover.save(s), { deep: true })
 
+/* 切后台再回来，移动端会把已经解码的图丢掉，SVG 里的 <image> 不会自己重取
+   —— 预览变空白。回前台给预览换一次 key，让 Vue 重新建一遍节点。 */
+const svgKey = ref(0)
+function onVisible() {
+  if (!document.hidden) svgKey.value += 1
+}
+onMounted(() => document.addEventListener('visibilitychange', onVisible))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
+
 onMounted(async () => {
   Object.assign(dicts, await cover.loadData())
 
@@ -498,6 +516,7 @@ onMounted(async () => {
       <PreviewFrame>
         <svg
           ref="svgEl"
+          :key="svgKey"
           :viewBox="viewBox"
           class="block size-full"
           :font-family="font"
@@ -1151,7 +1170,13 @@ onMounted(async () => {
             </el-text>
             <div class="w-32 shrink-0">
               <el-select v-model="fontFile" placeholder="选择字体" aria-label="选择字体">
-                <el-option v-for="o in fontOptions" :key="o.value" :label="o.label" :value="o.value" />
+                <el-option
+                  v-for="o in fontOptions"
+                  :key="o.value"
+                  :label="o.label"
+                  :value="o.value"
+                  @click="repickFont(o.value)"
+                />
               </el-select>
             </div>
           </div>

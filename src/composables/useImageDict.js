@@ -125,7 +125,7 @@ const OFFICIAL_TRAVELER_RE = /^UI_AvatarIcon_Player(Boy|Girl)/i
    旅行者·冰 和旅行者共用头像和名片，只有立绘不同 ——
    字典的 key 不能重复（那是个对象），所以给它一个自己的 key（中文名），
    头像用 url 指回旅行者那张图（仓库里的图，走站点绝对路径）。 */
-const TRAVELER_ICON = `${BASE}images/game/旅行者.webp`
+const TRAVELER_ICON = `${BASE}images/gi/avatar/旅行者.webp`
 const TRAVELER_CARD = 'Ysxf6'
 const FORCED_LOCAL = {
   characters: [
@@ -372,8 +372,8 @@ function readSlot(o) {
    「其实是源拼得出来的链接」那部分交给 tidyRow（要用到 config，得在实例里做） */
 function migrateRow(row, type) {
   if (row.local) {
-    /* 老格式：key 就是文件名（仓库里的图放 public/images/game/） */
-    if (!row.url) row.url = `${BASE}images/game/${row.key}`
+    /* 老格式：key 就是文件名（仓库里的图放 public/images/gi/avatar/） */
+    if (!row.url) row.url = `${BASE}images/gi/avatar/${row.key}`
     delete row.local
   } else if (row.url && !/^https?:\/\//i.test(row.url)) {
     const r = repoUrl(row.url)

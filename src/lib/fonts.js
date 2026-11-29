@@ -2,28 +2,31 @@
  * 字体：清单 / 取字节 / 装进文档 / 内嵌用的 @font-face 文本
  * -------------------------------------------------------------------------
  * 合集封面与视频封面共用，所以留在共享层。
- * 动态资源一律带时间戳；路径一律走站点基址 —— SPA 里相对路径是按仓库根算的，
- * 工具页那种 ../../ 在这里会跑到域名根外面。
+ * 路径一律走站点基址 —— SPA 里相对路径是按仓库根算的，工具页那种 ../../
+ * 在这里会跑到域名根外面。
  * ========================================================================= */
 
 import { ref } from 'vue'
+import assets from 'virtual:gg-assets'
 
 export const withTs = (url) => `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`
 
-const asset = (path) => withTs(`${import.meta.env.BASE_URL}${path}`)
+/* 字体动辄十几兆，URL 上挂时间戳 = 每次进页面都绕过缓存重新下。
+   只有「重试」这种明确要跳缓存的时候才加（fetchFontData 的 bust 参数）。 */
+const asset = (path) => `${import.meta.env.BASE_URL}${path}`
 
 const MIME = { ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2' }
 
+/* 清单在构建期由 vite.config.js 的 gg-asset-list 扫 public/fonts/ 生成：
+   往那个目录丢一个 .ttf 就会出现在下拉里，显示名 = 文件名去后缀。 */
 export async function fetchFontList() {
-  const res = await fetch(asset('fonts/fonts.json'))
-  if (!res.ok) throw new Error(`字体清单读取失败：HTTP ${res.status}`)
-  const json = await res.json()
-  return Array.isArray(json.fonts) ? json.fonts : []
+  return assets.fonts.map((f) => ({ name: f.name, file: f.file }))
 }
 
 /* 取字体文件 → data URL。失败抛可读的错，交给调用方提示 */
-export async function fetchFontData(file) {
-  const res = await fetch(asset(`fonts/${encodeURIComponent(file)}`))
+export async function fetchFontData(file, bust = false) {
+  const url = asset(`fonts/${encodeURIComponent(file)}`)
+  const res = await fetch(bust ? withTs(url) : url)
   if (!res.ok) throw new Error(`HTTP ${res.status} 文件未找到`)
   if ((res.headers.get('content-type') || '').includes('text/html')) {
     throw new Error('服务器返回网页而非字体（可能是 404）')
