@@ -7,413 +7,129 @@
 #   CHECKS   一行一条命令，非 0 即中止
 # 跑法：改这个文件 → 提交 → Actions → Reorg → Run workflow（清单名 = 分支名）
 #
-# 最近一批：perf-fix —— ①图标匹配不再静默失败：取图加 6 秒超时、主源失败自动换备用源、
-#   并发去重；失败分「字典里没这个名字」「图没取下来」两种提示，且不再清空已有的图
-#   ②预览防抖 150ms（打字时不再整份重建 3840×2160 的 SVG），导出前 flush
-#   ③「暂无备选」换成静态文字（不可编辑）④制作日期分隔符 - 改成 .
-#   ⑤把「清单只改一处」的死规定 + 图片处理待办写进 AGENTS.md
+# 基准：main @ 86de010（PR #57 reorg: perf-fix 已合并）
+# 最近一批：home-scroll —— ①首页底下一整条能左右拖的滚动条：el-row 带 :gutter 时 EP 加
+#   -6px 左右外边距，而同一个盒子上又写了 padding: 12px，边框盒 = 容器宽 + 12px，
+#   右边多出 6px → el-scrollbar 冒出横向滚动条。拆成两层 + 关掉自绘横条兜底
+#   ②CHANGELOG 里「主源失败自动换 alt 备用源」是废稿（后来改成不换源了），改正
+#   ③死规定补一条：别在改完清单之后 git reset --hard，会把清单一起冲掉
 
 == MOVES ==
 
 == EDITS ==
-### public/shared/image-loader.js
+### src/views/Home.vue
 <<<<
-  function loadImage(src) {
-    return new Promise(function (resolve, reject) {
-      var img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = function () { resolve(img); };
-      img.onerror = function () { reject(new Error("图标加载失败：" + src)); };
-      img.src = src;
-    });
-  }
+  <el-scrollbar class="ah-home__scroll">
+    <el-row class="ah-home" :gutter="12">
+      <el-col v-for="t in TOOLS" :key="t.key" :span="12">
+        <RouterLink :to="'/' + t.key" class="ah-home__link">
+          <el-card shadow="never" class="ah-home__card">
+            <div class="ah-home__inner">
+              <span class="ah-home__icon" aria-hidden="true">
+                <SolarIcon :name="t.icon" :size="18" />
+              </span>
+
+              <div class="ah-home__body">
+                <div class="ah-home__title">{{ t.label }}</div>
+                <div class="ah-home__desc">{{ DESC[t.key] }}</div>
+              </div>
+            </div>
+          </el-card>
+        </RouterLink>
+      </el-col>
+    </el-row>
+  </el-scrollbar>
 >>>>
 <<<<
-  /* 取一张图。必须有超时：手机上连接卡住时 onload / onerror 都不会来，
-     Promise 就永远 pending —— 表现是「输完名字一直不出图，删一个字重输才出」
-     （重输是新的 Image、新的连接，碰巧就成了）。超时按失败处理，交给 load() 换源重试。 */
-  var LOAD_TIMEOUT = 6000;
+  <el-scrollbar class="ah-home__scroll">
+    <div class="ah-home">
+      <el-row class="ah-home__row" :gutter="12">
+        <el-col v-for="t in TOOLS" :key="t.key" :span="12">
+          <RouterLink :to="'/' + t.key" class="ah-home__link">
+            <el-card shadow="never" class="ah-home__card">
+              <div class="ah-home__inner">
+                <span class="ah-home__icon" aria-hidden="true">
+                  <SolarIcon :name="t.icon" :size="18" />
+                </span>
 
-  function loadImage(src, timeoutMs) {
-    return new Promise(function (resolve, reject) {
-      var img = new Image();
-      var settled = false;
-      var timer = setTimeout(function () {
-        if (settled) return;
-        settled = true;
-        reject(new Error("取图超时（" + Math.round((timeoutMs || LOAD_TIMEOUT) / 1000) + " 秒）"));
-      }, timeoutMs || LOAD_TIMEOUT);
-      function settle(fn, arg) {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        fn(arg);
-      }
-      img.crossOrigin = "anonymous";
-      img.onload = function () { settle(resolve, img); };
-      img.onerror = function () { settle(reject, new Error("图标加载失败：" + src)); };
-      img.src = src;
-    });
-  }
+                <div class="ah-home__body">
+                  <div class="ah-home__title">{{ t.label }}</div>
+                  <div class="ah-home__desc">{{ DESC[t.key] }}</div>
+                </div>
+              </div>
+            </el-card>
+          </RouterLink>
+        </el-col>
+      </el-row>
+    </div>
+  </el-scrollbar>
 >>>>
-### public/shared/image-loader.js
+### src/views/Home.vue
 <<<<
-  async function load(type, key, opts) {
-    var dict = window.IMAGE_DICT;
-    var k = resolveKey(type, key);
-    if (!k) throw new Error("未知图标：" + type + "/" + key);
-    var c = ck(type, k);
-    if (cache[c]) return cache[c];
-    var path = getPath(type, k);
-    if (!path) throw new Error("无法解析路径：" + type + "/" + key);
-    var img = await loadImage(path);
-    var dataURL = applyBackground(img, dict[type][k].star, opts);
-    cache[c] = dataURL;
-    return dataURL;
-  }
->>>>
-<<<<
-  /* 同一张图正在取的，共用同一个 Promise：
-     输入框连续 blur 会重复触发，否则就是好几条请求互相插队（先回来的可能还是旧的） */
-  var pending = {};
+.ah-home__scroll {
+  height: 100%;
+}
 
-  async function load(type, key, opts) {
-    var dict = window.IMAGE_DICT;
-    var k = resolveKey(type, key);
-    if (!k) throw new Error("未知图标：" + type + "/" + key);
-    var c = ck(type, k);
-    if (cache[c]) return cache[c];
-    if (pending[c]) return pending[c];
-
-    /* 只用主源：字典条目自己标了 alt 才走备用源 —— 那条规则在 getPath 里，
-       这里不额外做「失败换源」。换源等于悄悄换一张图，宁可报错。
-       超时则把同一个地址再试一次：卡住时重开一条连接往往就通了（就是用户现在
-       手动「删一个字重输」在做的事），地址没变，画出来还是同一张图。 */
-    var path = getPath(type, k);
-    if (!path) throw new Error("无法解析路径：" + type + "/" + key);
-
-    pending[c] = (async function () {
-      var lastErr = null;
-      for (var i = 0; i < 2; i++) {
-        try {
-          var img = await loadImage(path);
-          var dataURL = applyBackground(img, dict[type][k].star, opts);
-          cache[c] = dataURL;
-          return dataURL;
-        } catch (e) {
-          lastErr = e;
-        }
-      }
-      throw lastErr || new Error("图标加载失败：" + type + "/" + key);
-    })();
-
-    try {
-      return await pending[c];
-    } finally {
-      delete pending[c];
-    }
-  }
->>>>
-### src/composables/useIconLib.js
-<<<<
-export async function matchIcon(type, name) {
-  const query = String(name || '').trim()
-  if (!query) return ''
-  try {
-    const hit = await (await imageLib()).fromName(type, query)
-    return hit?.dataURL || ''
-  } catch {
-    return ''
-  }
+.ah-home {
+  padding: 12px;
+  row-gap: 12px;
 }
 >>>>
 <<<<
-export async function matchIcon(type, name) {
-  const query = String(name || '').trim()
-  if (!query) return ''
-  try {
-    const hit = await (await imageLib()).fromName(type, query)
-    return hit?.dataURL || ''
-  } catch {
-    return ''
-  }
+.ah-home__scroll {
+  height: 100%;
 }
 
-/* 和 matchIcon 同一条路，但把「为什么没图」说清楚 —— 界面不能静默：
-   · nomatch  字典里没有这个名字（输错字 / 还没收录）
-   · error    名字命中了，图却没取下来（超时、断网、源站 404）
-   以前两种都返回空字符串，用户看到的就是「点了没反应」。 */
-export async function matchIconInfo(type, name) {
-  const query = String(name || '').trim()
-  if (!query) return { url: '', reason: '', message: '' }
-
-  let lib
-  try {
-    lib = await imageLib()
-  } catch (err) {
-    return { url: '', reason: 'error', message: err?.message || '' }
-  }
-  if (!lib.match(type, query)) return { url: '', reason: 'nomatch', message: '' }
-
-  try {
-    const hit = await lib.fromName(type, query)
-    return hit?.dataURL
-      ? { url: hit.dataURL, reason: '', message: '' }
-      : { url: '', reason: 'error', message: '图标源没有返回这张图' }
-  } catch (err) {
-    return { url: '', reason: 'error', message: err?.message || '' }
-  }
-}
->>>>
-### src/views/CharacterGuide.vue
-<<<<
-import { computed, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue'
->>>>
-<<<<
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue'
->>>>
-### src/views/CharacterGuide.vue
-<<<<
-import { dictEntry, loadUiIcons, matchIcon } from '../composables/useIconLib.js'
->>>>
-<<<<
-import { dictEntry, loadUiIcons, matchIconInfo } from '../composables/useIconLib.js'
->>>>
-### src/views/CharacterGuide.vue
-<<<<
-const svg = computed(() => (fonts.fontRev.value, guide.buildGuideSVG(s, uiIcons.value)))
->>>>
-<<<<
-/* 预览别每敲一个字符就整份重建：卡片是 3840×2160，一个字符就会让整串 SVG 重算、
-   里面十几张 dataURL 全部重新解码，手机上几百毫秒的卡顿正好落在「输完名字、图刚回来」
-   那一刻。改成停手 150ms 再画；导出前 flushPreview() 强制同步，不会导出旧画面。 */
-const svgRaw = computed(() => (fonts.fontRev.value, guide.buildGuideSVG(s, uiIcons.value)))
-const svg = ref('')
-let svgTimer = 0
-
-watch(
-  svgRaw,
-  (v) => {
-    clearTimeout(svgTimer)
-    if (!svg.value) {
-      svg.value = v
-      return
-    }
-    svgTimer = setTimeout(() => {
-      svg.value = v
-    }, 150)
-  },
-  { immediate: true },
-)
-
-async function flushPreview() {
-  clearTimeout(svgTimer)
-  if (svg.value !== svgRaw.value) svg.value = svgRaw.value
-  await nextTick()
-}
->>>>
-### src/views/CharacterGuide.vue
-<<<<
-async function matchWeapon(type, i) {
-  const cell = s.weaponData[type][i]
-  cell.img = await matchIcon('weapons', cell.name)
-  cell.imgManual = false
-}
->>>>
-<<<<
-/* 匹配图标的唯一入口：查字典 → 取图 → 落地。三件事以前没做，正是「输完名字要么
-   十几秒不出、要么得删一个字重输才出」的来源：
-   · 失败要说话：名字不在字典 / 图没取下来，分成两种提示（原来是静默空字符串）
-   · 失败不清空已有的图：打错一个字不该把原来那张弄没
-   · 同一格连点只认最后一次，旧请求回来晚了不会盖掉新的 */
-const matchToken = new Map()
-
-async function runMatch(key, type, name, apply) {
-  const q = String(name || '').trim()
-  if (!q) return
-  const token = (matchToken.get(key) || 0) + 1
-  matchToken.set(key, token)
-
-  const res = await matchIconInfo(type, q)
-  if (matchToken.get(key) !== token) return
-
-  if (res.reason === 'nomatch') {
-    toast.error(`字典里没有「${q}」`)
-    return
-  }
-  if (res.reason === 'error') {
-    toast.error(`「${q}」的图标没取下来：${res.message || '网络超时'}`)
-    return
-  }
-  if (res.url) apply(res.url)
+/* 兜底：首页这一屏不该有横向滚动，EP 的自绘横条直接关掉 */
+.ah-home__scroll :deep(.el-scrollbar__bar.is-horizontal) {
+  display: none;
 }
 
-const matchWeapon = (type, i) => {
-  const cell = s.weaponData[type][i]
-  return runMatch(`w:${type}:${i}`, 'weapons', cell.name, (url) => {
-    cell.img = url
-    cell.imgManual = false
-  })
-}
->>>>
-### src/views/CharacterGuide.vue
-<<<<
-async function matchArtifact(i) {
-  const cell = s.artifactData[i]
-  cell.img = await matchIcon('artifacts', cell.name)
-  cell.imgManual = false
+/* 内边距和 gutter 必须分成两层。
+   el-row 带 :gutter 时 EP 会加 margin-left/right: -6px，如果同一个盒子上再有
+   12px 内边距，边框盒会变成「容器宽 + 12px」，右边多出 6px —— 就是那条能左右拖的滚动条。
+   所以这一层只放内边距，负边距留给里面的 el-row。 */
+.ah-home {
+  padding: 12px;
 }
 
-async function matchArtifactPart(i, n) {
-  const cell = s.artifactData[i]
-  cell[`img${n}`] = await matchIcon('artifacts', cell[`name${n}`])
-  cell[`img${n}Manual`] = false
+.ah-home__row {
+  row-gap: 12px;
 }
->>>>
-<<<<
-const matchArtifact = (i) => {
-  const cell = s.artifactData[i]
-  return runMatch(`a:${i}`, 'artifacts', cell.name, (url) => {
-    cell.img = url
-    cell.imgManual = false
-  })
-}
-
-const matchArtifactPart = (i, n) => {
-  const cell = s.artifactData[i]
-  return runMatch(`a:${i}:${n}`, 'artifacts', cell[`name${n}`], (url) => {
-    cell[`img${n}`] = url
-    cell[`img${n}Manual`] = false
-  })
-}
->>>>
-### src/views/CharacterGuide.vue
-<<<<
-async function matchTeamChar(ti, ci) {
-  const cell = s.teamData[ti].chars[ci]
-  cell.img = await matchIcon('characters', cell.name)
-  cell.imgManual = false
-}
-
-async function matchAlt(ti, ci, ai) {
-  const cell = s.teamData[ti].chars[ci].alts[ai]
-  cell.img = await matchIcon('characters', cell.name)
-  cell.imgManual = false
-}
->>>>
-<<<<
-const matchTeamChar = (ti, ci) => {
-  const cell = s.teamData[ti].chars[ci]
-  return runMatch(`t:${ti}:${ci}`, 'characters', cell.name, (url) => {
-    cell.img = url
-    cell.imgManual = false
-  })
-}
-
-const matchAlt = (ti, ci, ai) => {
-  const cell = s.teamData[ti].chars[ci].alts[ai]
-  return runMatch(`ta:${ti}:${ci}:${ai}`, 'characters', cell.name, (url) => {
-    cell.img = url
-    cell.imgManual = false
-  })
-}
->>>>
-### src/views/CharacterGuide.vue
-<<<<
-async function exportPng() {
-  if (exporting.value) return
-  const host = previewHost.value?.querySelector('svg')
-  if (!host) return toast.error('预览还没准备好')
->>>>
-<<<<
-async function exportPng() {
-  if (exporting.value) return
-  /* 预览是防抖的，导出前先把待画的那次同步掉，否则可能导到 150ms 前的旧画面 */
-  await flushPreview()
-  const host = previewHost.value?.querySelector('svg')
-  if (!host) return toast.error('预览还没准备好')
->>>>
-### src/views/CharacterGuide.vue
-<<<<
-                  <el-input
-                    v-if="!team.chars[ci].alts.length"
-                    v-model="team.chars[ci].emptyAltText"
-                    size="small"
-                    :aria-label="`${ci + 1} 号位无备选时显示的文字`"
-                    placeholder="无备选时显示的文字（默认：暂无备选）"
-                  />
->>>>
-<<<<
-                  <!-- 没有备选时这里就是「暂无备选」，不给改：
-                       想改内容就先「添加」一个备选，图上那行字跟着备选走 -->
-                  <el-text v-if="!team.chars[ci].alts.length" size="small" class="ah-text-muted px-1">
-                    暂无备选
-                  </el-text>
->>>>
-### src/lib/guideChart.js
-<<<<
-    d.date && ['制作日期:', d.date],
->>>>
-<<<<
-    /* 年月的分隔符用点：2026.11（存储仍然是 YYYY-MM，只改画出来的样子） */
-    d.date && ['制作日期:', String(d.date).replace(/-/g, '.')],
->>>>
-### AGENTS.md
-<<<<
-- **站点图标用相对路径**：`public/` 下的引用写 `./icons/…`，写 `/favicon.ico` 在 `base: '/adventurer-handbook/'` 这种子路径部署下会跑到域名根、必然 404。
->>>>
-<<<<
-- **站点图标用相对路径**：`public/` 下的引用写 `./icons/…`，写 `/favicon.ico` 在 `base: '/adventurer-handbook/'` 这种子路径部署下会跑到域名根、必然 404。
-
-### 清单与工作区（死规定，2026-11-29 定）
-
-- **清单只改一处**：永远直接编辑 `<仓库>/reorg-list.txt`，**不在工作区新建清单副本、不建 `lists/` 之类的目录**。预演可以 `cp` 到 `/tmp`，跑完即弃。
-- **清单不进回复正文**：长内容一律落盘到仓库那份清单里，回复只说改了什么、要跑什么。
-- 工作区只留两样：`EP组件迁移方法论.md`（经验）和 `verify.py`（清单预演器）。**规范与待办一律写进仓库的 `AGENTS.md`**，不要在工作区另放散文件。
-
-### 图标匹配与预览渲染（2026-11-29）
-
-- **取图必须有超时**：`loadImage()` 现在 6 秒兜底。手机上连接卡住时 `img.onload` / `onerror` 都不会来，Promise 永远 pending —— 症状是「输完名字一直不出图，删一个字重输才出」（重输是新的 Image，碰巧能成）。超时按失败处理：**同一个地址**再试一次（不换源），仍失败就报错。**备用源只由字典条目的 `alt` 标记决定**，不做「失败自动换源」。
-- **同一张图并发去重**：`pending[ck]` 共用同一个 Promise。输入框连续 blur 会重复触发，否则多条请求插队、先回来的可能还是旧结果。
-- **匹配失败不许静默**：`matchIconInfo()` 把「字典里没有这个名字（nomatch）」和「图没取下来（error）」分开，页面分别 toast。`matchIcon()` 保持原样给批量补齐用（那里静默是对的）。**失败时不要清空已有的图**（老代码 `cell.img = await matchIcon(...)` 就是这个毛病）。
-- **预览必须防抖**：`buildGuideSVG` 是 3840×2160 的整串字符串，`v-html` 一换就全部 `<image>` 重新解码。`svgRaw`（computed）+ `svg`（ref，停手 150ms 再赋值），导出前 `flushPreview()`。
-
-### 待办：图片处理功能拆分（2026-11-29 记录，未开始）
-
-状态：**只记录，不动代码**。等图标匹配这批稳定后单独开一批，细节走「我问 → 你答」再出清单。
-
-- **背景修改** `background` 保留，但只服务角色头像 / 武器 / 圣遗物：加文本输入框从字典匹配图片，星级颜色与渐变也走字典；保留点预览框手动上传、手动改星级。
-- **双图羽化** `blend` 删除。
-- **对位裁切** `overlay` 全功能保留：缩放 100 = 短边占满画布对应边，另加旋转角度拖动条。
-- **图层拼接** `collage` 保留。
-- **武器展示卡 / 武器图标 / 成就制作** 独立出去（属于「创造图片」而不是「修改图片」）。
-- 全站通用：有 alpha 通道的地方，**预览**画灰白棋盘格，导出仍是真透明。
-- 顺带要修的旧账：旧页 `TOOL_LIST` 只有 6 条而 SPA `router.js` 写了 7 条（`weapon-icon` / `weapon-card` 的拆分）；旧页没有任何 `postMessage`，抽屉里点子工具切不动页、高亮也不跟随；「图层拼接」与「高清图层拼接」名称不统一。缺的旧 HTML 由用户补交。
 >>>>
 ### CHANGELOG.md
 <<<<
-- **结果**：加素材 = 丢文件进目录，不用再改清单；三处「看着像坏了」的观感问题（挤爆、贴边、透明）都修了；字体不再每次进页面重下十几兆。
+`load()` 主源失败自动换 `alt` 备用源、同图并发去重；
 >>>>
 <<<<
-- **结果**：加素材 = 丢文件进目录，不用再改清单；三处「看着像坏了」的观感问题（挤爆、贴边、透明）都修了；字体不再每次进页面重下十几兆。
+`load()` 同图并发去重（**不换源**，备用源只由字典条目的 `alt` 标记决定）、超时后同一地址重试一次；
+>>>>
+### CHANGELOG.md
+<<<<
+### 2026-11-21 · 凹槽类表面改回复用 `--color-sunken`（修暗色值），滑块换成「拖动条 + 数字框 + 单位」
+>>>>
+<<<<
+- **补充（同批 · 首页多出一条横向滚动条）**：首页底下一整条能左右拖。根因是 `el-row` 带 `:gutter="12"` 时 EP 会给它加 `-6px` 左右外边距，而同一个盒子上又写了 `padding: 12px` —— 边框盒 = 容器宽 + 12px，右边多出 6px，`el-scrollbar` 就冒出一条横向滚动条。改法：内边距与 gutter 拆成两层（外层 `div` 只放 `padding`，`el-row` 只放 `row-gap`），并把 `.el-scrollbar__bar.is-horizontal` 一起关掉兜底。
 
-- **补充（同批 · 图标匹配不再静默失败 + 预览防抖）**：一图流里输完武器 / 圣遗物名字，图标要么十几秒才出、要么得删一个字重输才出。查下来既不是网络也不是字典：取图那层**没有超时**，手机连接卡住时 `onload` / `onerror` 都不来，Promise 永远挂着（重输一次是新的 Image，所以能成）；而 `matchIcon` 又把「名字没命中」和「图没取下来」统统吞成空字符串，界面上零提示。另外每敲一个字符都会把整张 3840×2160 的预览 SVG 重算并重设 `innerHTML`，十几张 dataURL 全部重新解码，卡顿正好落在「输完名字」那一刻。改法：① `loadImage` 加 6 秒超时；`load()` 主源失败自动换 `alt` 备用源、同图并发去重；② 新增 `matchIconInfo()` 区分两种失败并分别提示，**失败不再清空已有的图**；③ 预览停手 150ms 再画，导出前 `flushPreview()`；④「暂无备选」换成不可编辑的静态文字，制作日期分隔符改成 `2026.11`。
+### 2026-11-21 · 凹槽类表面改回复用 `--color-sunken`（修暗色值），滑块换成「拖动条 + 数字框 + 单位」
+>>>>
+### AGENTS.md
+<<<<
+- **清单不进回复正文**：长内容一律落盘到仓库那份清单里，回复只说改了什么、要跑什么。
+>>>>
+<<<<
+- **清单不进回复正文**：长内容一律落盘到仓库那份清单里，回复只说改了什么、要跑什么。
+- **改清单之前先 fetch，改完之后别再 reset**：`git fetch origin main:refs/remotes/origin/main --force` + `git reset --hard origin/main` 必须在**动笔之前**做完；清单写好（还没提交）之后再 `reset --hard`，会把清单一起冲掉，接着就会拿着旧基准出下一版（2026-12-03 栽过一次）。
 >>>>
 
 == DELETES ==
 
 == CHECKS ==
-grep -q "LOAD_TIMEOUT" public/shared/image-loader.js
-grep -q "var pending = {}" public/shared/image-loader.js
-! grep -q "useAlt" public/shared/image-loader.js
-grep -q "function getPath(type, key) {" public/shared/image-loader.js
-grep -q "matchIconInfo" src/composables/useIconLib.js src/views/CharacterGuide.vue
-! grep -q "await matchIcon(" src/views/CharacterGuide.vue
-grep -q "runMatch" src/views/CharacterGuide.vue
-grep -q "svgRaw" src/views/CharacterGuide.vue
-grep -q "flushPreview" src/views/CharacterGuide.vue
-! grep -q "emptyAltText" src/views/CharacterGuide.vue
-grep -q "暂无备选" src/views/CharacterGuide.vue
-grep -q "replace(/-/g, '.')" src/lib/guideChart.js
-grep -q "清单只改一处" AGENTS.md
-grep -q "图片处理功能拆分" AGENTS.md
+grep -q 'class="ah-home__row"' src/views/Home.vue
+grep -q '<div class="ah-home">' src/views/Home.vue
+! grep -q 'el-row class="ah-home"' src/views/Home.vue
+grep -q "is-horizontal" src/views/Home.vue
+! grep -A2 "^\.ah-home {" src/views/Home.vue | grep -q "row-gap"
+! grep -q "主源失败自动换" CHANGELOG.md
+grep -q "首页多出一条横向滚动条" CHANGELOG.md
+grep -q "改完之后别再 reset" AGENTS.md
