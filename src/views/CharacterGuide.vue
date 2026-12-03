@@ -1,11 +1,11 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue'
 import { ICONS } from 'virtual:gg-icons'
 import { ArrowDown, ArrowUp, Delete, Download, Refresh, Upload } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import DockCta from '../components/DockCta.vue'
 import PreviewFrame from '../components/PreviewFrame.vue'
-import { dictEntry, loadUiIcons, matchIcon } from '../composables/useIconLib.js'
+import { dictEntry, loadUiIcons, matchIconInfo } from '../composables/useIconLib.js'
 import { useToast } from '../composables/useToast.js'
 import { download, loadImageMeta, svgToPng, urlToDataURL } from '../lib/assets.js'
 import * as fonts from '../lib/fonts.js'
@@ -38,7 +38,33 @@ const toast = useToast()
 const uiIcons = ref({})
 /* 卡片里有几处坐标按文字宽度算（配队标题、副词条标签、散搭的标签）——
    读一次 fonts.fontRev：字体异步装好之后，这些位置会自己重算 */
-const svg = computed(() => (fonts.fontRev.value, guide.buildGuideSVG(s, uiIcons.value)))
+/* 预览别每敲一个字符就整份重建：卡片是 3840×2160，一个字符就会让整串 SVG 重算、
+   里面十几张 dataURL 全部重新解码，手机上几百毫秒的卡顿正好落在「输完名字、图刚回来」
+   那一刻。改成停手 150ms 再画；导出前 flushPreview() 强制同步，不会导出旧画面。 */
+const svgRaw = computed(() => (fonts.fontRev.value, guide.buildGuideSVG(s, uiIcons.value)))
+const svg = ref('')
+let svgTimer = 0
+
+watch(
+  svgRaw,
+  (v) => {
+    clearTimeout(svgTimer)
+    if (!svg.value) {
+      svg.value = v
+      return
+    }
+    svgTimer = setTimeout(() => {
+      svg.value = v
+    }, 150)
+  },
+  { immediate: true },
+)
+
+async function flushPreview() {
+  clearTimeout(svgTimer)
+  if (svg.value !== svgRaw.value) svg.value = svgRaw.value
+  await nextTick()
+}
 const PLACEHOLDER = guide.placeholder()
 
 const PRIMARY_OPTIONS = PANEL_PRIMARY_KEYS.map((key) => ({ value: key, label: PANEL_PRIMARY_LABELS[key] }))
@@ -354,6 +380,8 @@ async function importConfig(e) {
    toBlob 直接抛错），字体内嵌，再把 SVG 当独立文档画进 canvas */
 async function exportPng() {
   if (exporting.value) return
+  /* 预览是防抖的，导出前先把待画的那次同步掉，否则可能导到 150ms 前的旧画面 */
+  await flushPreview()
   const host = previewHost.value?.querySelector('svg')
   if (!host) return toast.error('预览还没准备好')
 
@@ -468,10 +496,39 @@ function moveWeapon(type, i, dir) {
   else s.weaponData[adj].push(item)
 }
 
-async function matchWeapon(type, i) {
+/* 匹配图标的唯一入口：查字典 → 取图 → 落地。三件事以前没做，正是「输完名字要么
+   十几秒不出、要么得删一个字重输才出」的来源：
+   · 失败要说话：名字不在字典 / 图没取下来，分成两种提示（原来是静默空字符串）
+   · 失败不清空已有的图：打错一个字不该把原来那张弄没
+   · 同一格连点只认最后一次，旧请求回来晚了不会盖掉新的 */
+const matchToken = new Map()
+
+async function runMatch(key, type, name, apply) {
+  const q = String(name || '').trim()
+  if (!q) return
+  const token = (matchToken.get(key) || 0) + 1
+  matchToken.set(key, token)
+
+  const res = await matchIconInfo(type, q)
+  if (matchToken.get(key) !== token) return
+
+  if (res.reason === 'nomatch') {
+    toast.error(`字典里没有「${q}」`)
+    return
+  }
+  if (res.reason === 'error') {
+    toast.error(`「${q}」的图标没取下来：${res.message || '网络超时'}`)
+    return
+  }
+  if (res.url) apply(res.url)
+}
+
+const matchWeapon = (type, i) => {
   const cell = s.weaponData[type][i]
-  cell.img = await matchIcon('weapons', cell.name)
-  cell.imgManual = false
+  return runMatch(`w:${type}:${i}`, 'weapons', cell.name, (url) => {
+    cell.img = url
+    cell.imgManual = false
+  })
 }
 
 async function onWeaponFile(type, i, e) {
@@ -501,16 +558,20 @@ function addArtifact(type) {
 const removeArtifact = (i) => s.artifactData.splice(i, 1)
 const moveArtifact = (i, dir) => moveItem(s.artifactData, i, dir)
 
-async function matchArtifact(i) {
+const matchArtifact = (i) => {
   const cell = s.artifactData[i]
-  cell.img = await matchIcon('artifacts', cell.name)
-  cell.imgManual = false
+  return runMatch(`a:${i}`, 'artifacts', cell.name, (url) => {
+    cell.img = url
+    cell.imgManual = false
+  })
 }
 
-async function matchArtifactPart(i, n) {
+const matchArtifactPart = (i, n) => {
   const cell = s.artifactData[i]
-  cell[`img${n}`] = await matchIcon('artifacts', cell[`name${n}`])
-  cell[`img${n}Manual`] = false
+  return runMatch(`a:${i}:${n}`, 'artifacts', cell[`name${n}`], (url) => {
+    cell[`img${n}`] = url
+    cell[`img${n}Manual`] = false
+  })
 }
 
 async function onArtifactFile(i, imgKey, e) {
@@ -550,16 +611,20 @@ function addAlt(ti, ci) {
 
 const removeAlt = (ti, ci, ai) => s.teamData[ti].chars[ci].alts.splice(ai, 1)
 
-async function matchTeamChar(ti, ci) {
+const matchTeamChar = (ti, ci) => {
   const cell = s.teamData[ti].chars[ci]
-  cell.img = await matchIcon('characters', cell.name)
-  cell.imgManual = false
+  return runMatch(`t:${ti}:${ci}`, 'characters', cell.name, (url) => {
+    cell.img = url
+    cell.imgManual = false
+  })
 }
 
-async function matchAlt(ti, ci, ai) {
+const matchAlt = (ti, ci, ai) => {
   const cell = s.teamData[ti].chars[ci].alts[ai]
-  cell.img = await matchIcon('characters', cell.name)
-  cell.imgManual = false
+  return runMatch(`ta:${ti}:${ci}:${ai}`, 'characters', cell.name, (url) => {
+    cell.img = url
+    cell.imgManual = false
+  })
 }
 
 async function onTeamCharFile(ti, ci, e) {
@@ -1262,13 +1327,11 @@ function clearTeamCore() {
                     />
                   </div>
 
-                  <el-input
-                    v-if="!team.chars[ci].alts.length"
-                    v-model="team.chars[ci].emptyAltText"
-                    size="small"
-                    :aria-label="`${ci + 1} 号位无备选时显示的文字`"
-                    placeholder="无备选时显示的文字（默认：暂无备选）"
-                  />
+                  <!-- 没有备选时这里就是「暂无备选」，不给改：
+                       想改内容就先「添加」一个备选，图上那行字跟着备选走 -->
+                  <el-text v-if="!team.chars[ci].alts.length" size="small" class="ah-text-muted px-1">
+                    暂无备选
+                  </el-text>
                 </div>
               </div>
             </div>
