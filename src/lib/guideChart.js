@@ -514,7 +514,8 @@ export function buildGuideSVG(d, icons = {}) {
 
   const rows = [
     d.version && ['当前版本:', d.version],
-    d.date && ['制作日期:', d.date],
+    /* 年月的分隔符用点：2026.11（存储仍然是 YYYY-MM，只改画出来的样子） */
+    d.date && ['制作日期:', String(d.date).replace(/-/g, '.')],
     d.author && ['作者:', d.author],
   ].filter(Boolean)
   const CI = L.charInfo

@@ -49,6 +49,32 @@ export async function matchIcon(type, name) {
   }
 }
 
+/* 和 matchIcon 同一条路，但把「为什么没图」说清楚 —— 界面不能静默：
+   · nomatch  字典里没有这个名字（输错字 / 还没收录）
+   · error    名字命中了，图却没取下来（超时、断网、源站 404）
+   以前两种都返回空字符串，用户看到的就是「点了没反应」。 */
+export async function matchIconInfo(type, name) {
+  const query = String(name || '').trim()
+  if (!query) return { url: '', reason: '', message: '' }
+
+  let lib
+  try {
+    lib = await imageLib()
+  } catch (err) {
+    return { url: '', reason: 'error', message: err?.message || '' }
+  }
+  if (!lib.match(type, query)) return { url: '', reason: 'nomatch', message: '' }
+
+  try {
+    const hit = await lib.fromName(type, query)
+    return hit?.dataURL
+      ? { url: hit.dataURL, reason: '', message: '' }
+      : { url: '', reason: 'error', message: '图标源没有返回这张图' }
+  } catch (err) {
+    return { url: '', reason: 'error', message: err?.message || '' }
+  }
+}
+
 /* 名字 → 字典条目原样（要 order 推存档文件名、要 art 取立绘、要 card 取名片时才用）。
    找不到回 null */
 export async function dictEntry(type, name) {

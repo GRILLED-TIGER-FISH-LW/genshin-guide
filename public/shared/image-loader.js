@@ -59,12 +59,29 @@
     return "icons/";
   })();
 
-  function loadImage(src) {
+  /* 取一张图。必须有超时：手机上连接卡住时 onload / onerror 都不会来，
+     Promise 就永远 pending —— 表现是「输完名字一直不出图，删一个字重输才出」
+     （重输是新的 Image、新的连接，碰巧就成了）。超时按失败处理，交给 load() 换源重试。 */
+  var LOAD_TIMEOUT = 6000;
+
+  function loadImage(src, timeoutMs) {
     return new Promise(function (resolve, reject) {
       var img = new Image();
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        reject(new Error("取图超时（" + Math.round((timeoutMs || LOAD_TIMEOUT) / 1000) + " 秒）"));
+      }, timeoutMs || LOAD_TIMEOUT);
+      function settle(fn, arg) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        fn(arg);
+      }
       img.crossOrigin = "anonymous";
-      img.onload = function () { resolve(img); };
-      img.onerror = function () { reject(new Error("图标加载失败：" + src)); };
+      img.onload = function () { settle(resolve, img); };
+      img.onerror = function () { settle(reject, new Error("图标加载失败：" + src)); };
       img.src = src;
     });
   }
@@ -216,18 +233,45 @@
   var cache = {};
   function ck(type, key) { return type + "::" + key; }
 
+  /* 同一张图正在取的，共用同一个 Promise：
+     输入框连续 blur 会重复触发，否则就是好几条请求互相插队（先回来的可能还是旧的） */
+  var pending = {};
+
   async function load(type, key, opts) {
     var dict = window.IMAGE_DICT;
     var k = resolveKey(type, key);
     if (!k) throw new Error("未知图标：" + type + "/" + key);
     var c = ck(type, k);
     if (cache[c]) return cache[c];
+    if (pending[c]) return pending[c];
+
+    /* 只用主源：字典条目自己标了 alt 才走备用源 —— 那条规则在 getPath 里，
+       这里不额外做「失败换源」。换源等于悄悄换一张图，宁可报错。
+       超时则把同一个地址再试一次：卡住时重开一条连接往往就通了（就是用户现在
+       手动「删一个字重输」在做的事），地址没变，画出来还是同一张图。 */
     var path = getPath(type, k);
     if (!path) throw new Error("无法解析路径：" + type + "/" + key);
-    var img = await loadImage(path);
-    var dataURL = applyBackground(img, dict[type][k].star, opts);
-    cache[c] = dataURL;
-    return dataURL;
+
+    pending[c] = (async function () {
+      var lastErr = null;
+      for (var i = 0; i < 2; i++) {
+        try {
+          var img = await loadImage(path);
+          var dataURL = applyBackground(img, dict[type][k].star, opts);
+          cache[c] = dataURL;
+          return dataURL;
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      throw lastErr || new Error("图标加载失败：" + type + "/" + key);
+    })();
+
+    try {
+      return await pending[c];
+    } finally {
+      delete pending[c];
+    }
   }
 
   async function fromName(type, name, opts) {
