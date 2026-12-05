@@ -1,50 +1,61 @@
 # 清单文件：给 .github/workflows/reorg.yml 读的。四段，每段开头一行 == 段名 ==。
 #   MOVES    一行一条：旧路径 -> 新路径
-#   EDITS    一条一个块：### 文件路径，然后 <<<< 原文 >>>>，再 <<<< 新文 >>>>（原文逐字、在该文件里唯一）
+#   EDITS    一条一个块：### 文件路径，然后 <<<< 原文 >>>>，再 <<<< 新文 >>>>
 #            —— 这一段里不要写 # 注释行（会被当成文件路径）
 #            —— 一个 ### 只能跟一对块；同一文件要改多处，就重复写几遍 ### 路径
 #   DELETES  一行一个路径（文件或目录都行）
 #   CHECKS   一行一条命令，非 0 即中止
-# 跑法：改这个文件 → 提交 → Actions → Reorg → Run workflow（清单名 = 分支名）
 #
-# 基准：main @ 3e40f04（PR #59 reorg: icon-stat 已合并）
-# 这一批 icon-pad 一次做完两件事：
-#   ① 三个主词条图标：实心剪影垫片 + 1px 金边；iconSize 18 → 16
-#   ② 视觉居中：文字改「墨迹居中」（不再用 dominant-baseline=middle），
+# 基准：main @ fe74bda（PR #60 reorg: icon-ring 已合并）
+# 这批 icon-pad 一次做完四件事：
+#   ① 三个主词条图标：环（*Ring）改「实心剪影外扩 1px」的垫片（*Pad）+ 墨迹盒（*Box）
+#   ② iconSize 18 → 16（与标题字同一档，垫片四周各 1px，整体占位 18）
+#   ③ 视觉居中：文字改「墨迹居中」（不再用 dominant-baseline=middle），
 #      图标按墨迹包围盒对齐（这三个图形在 1024 框里本来就不居中）
-#   ③ CHANGELOG 按新规则归并（12 月合成一条、11 月 10 条合成一条）
-#   ④ AGENTS 把带日期的经验收进「## 八、经验」，标题去掉时间
+#   ④ CHANGELOG 按新规则归并（12 月合成一条、11 月 10 条合成一条）；
+#      AGENTS 把带日期的经验收进「## 八、经验」，图片处理待办升成「## 九」
+#
+# 跑法：改这个文件 → 提交 → Actions → Reorg → Run workflow（清单名 = 分支名）
+
 
 == MOVES ==
 
 == EDITS ==
 ### src/lib/guideConsts.js
 <<<<
+  /* iconSize 从 12 提到 18：这三个圣遗物图标是「线条型」，12 个单位下线条只有
+     约 1 个卡片像素（导出 3840 也才 3px），糊得分辨不出。放大比描边管用。 */
   stat: { boxW: 76, boxH: 62, gap: 10, subH: 45.5, subGap: 10, iconSize: 18, labelFs: 12, subLabelFs: 12 },
 >>>>
 <<<<
-  /* 图标 16：比旁边的主词条标题再大一档，外面再垫 1px 金边，整体 18 */
+  /* iconSize 16：和旁边的主词条标题同一档，外面再垫 1px 金边（垫片数据在
+     ui-icons.js 的 *Pad 里），整体占位 18。上一版直接放到 18 是把线条一起放大，
+     线条型图标放大后反而糊，改成「小图形 + 金边」后清楚得多。 */
   stat: { boxW: 76, boxH: 62, gap: 10, subH: 45.5, subGap: 10, iconSize: 16, labelFs: 12, subLabelFs: 12 },
 >>>>
 ### public/shared/ui-icons.js
 <<<<
-0.176z" p-id="5437"></path></svg>',
-  }
+    /* 金边的「实心剪影外圈」：把线条之间的空隙灌平后的剪影，往外取 1 个视觉像素宽的环
+       （外圈 + 内圈，靠 fill-rule="evenodd" 挖空）。线条型图标没法只描外缘，
+       这组环是离线算好的，坐标与上面三个 <svg> 同一套 1024 视框。 */
+    sandsRing: 'M208 45 170 61 151 102 151 208 170 249 215 266 215 340 231 378 309 468 379 536 300 609 263 646 239 676 223 714 221 814 177 840 161 878 161 958 177 996 218 1015 804 1015 842 999 861 958 861 878 845 840 801 814 799 714 783 676 763 650 643 536 709 472 791 378 807 340 807 266 855 246 871 208 871 102 855 64 814 45 210 45ZM208 101 207 208 271 210 271 340 349 430 408 489 445 520 445 552 338 649 281 710 277 760 277 844 217 878 217 958 804 959 805 878 745 844 745 758 741 710 680 645 577 552 577 518 616 487 669 434 751 340 751 210 815 208 815 102 210 101Z',
+    gobletRing: 'M116 79 75 98 55 144 47 178 47 206 53 228 71 270 87 280 87 406 99 446 145 550 185 608 248 667 276 685 338 713 361 764 381 788 248 849 224 865 209 880 191 922 189 946 189 954 205 992 246 1011 776 1011 814 995 833 954 833 946 831 922 813 880 798 865 774 849 641 788 661 764 684 713 756 679 792 653 825 622 865 570 895 514 923 446 935 406 935 278 945 272 951 260 975 194 973 160 945 98 904 79 118 79ZM144 263 143 406 161 462 185 512 225 570 268 613 314 645 350 663 382 673 391 706 401 726 409 738 445 770 445 820 442 823 352 857 270 899 247 922 245 954 776 955 775 922 752 899 670 857 580 823 577 820 577 770 592 759 621 726 631 706 640 673 672 663 708 645 754 613 797 570 837 512 861 462 879 406 879 264 146 263ZM116 135 103 178 105 216 116 237 902 237 911 222 919 194 917 160 904 135 118 135Z',
+    circleRing: 'M518 45 480 61 419 140 403 178 403 228 419 262 417 272 298 431 276 431 207 374 205 352 184 305 98 263 72 265 34 281 15 322 15 378 189 804 212 819 460 933 576 933 840 811 847 804 855 786 1021 378 1021 322 1005 284 964 265 938 263 852 305 833 346 829 374 760 431 738 431 619 272 617 262 633 228 633 180 615 138 556 61 519 46ZM518 101 459 178 459 228 475 252 471 292 326 485 260 489 157 404 146 345 98 319 71 322 71 378 229 766 250 779 460 877 576 877 802 771 809 762 965 378 965 322 938 319 889 346 879 404 776 489 710 485 565 292 561 252 577 228 577 180 519 102Z'
 >>>>
 <<<<
-0.176z" p-id="5437"></path></svg>',
+    /* 金边的「实心垫片」：把线条之间的空隙灌平后的**实心剪影**，再按圆形结构元
+       往外扩 1 个视觉像素（iconSize=16 时 1 单位 = 64 视框单位），画在图标底下。
+       所以外面露出一圈 1px 金边，图标内部的镂空也被金子填满（要的就是这个效果）。 */
+    sandsPad: 'M512 37.5 208 38.5 163 57.5 143.5 103 143.5 210 162.5 255 207.5 274 206.5 339 225.5 384 304.5 475 348 519.5 367.5 537 294 604.5 257.5 641 234.5 669 215.5 714 213.5 810 173.5 833 154.5 878 153.5 959 170.5 1000 172.5 1004 177 1006.5 218 1023.5 805 1023.5 850 1004.5 869.5 959 868.5 878 849.5 833 809.5 810 807.5 714 787.5 667 768.5 644 656.5 536 715.5 478 797.5 384 816.5 339 815.5 274 860 255.5 879.5 210 879.5 102 860.5 57 815 37.5 513 37.5Z',
+    gobletPad: 'M116 71.5 70.5 91 49.5 140 42.5 164 39.5 182 39.5 204 44.5 225 68.5 280 78.5 286 78.5 400 93.5 451 130.5 538 154.5 580 175.5 609 192.5 629 218 653.5 242 672.5 270 690.5 308 709.5 332 718.5 336.5 725 352.5 764 368.5 787 310 811.5 259 835.5 222 857.5 206.5 871 200.5 881 183.5 922 182.5 934 182.5 955 201.5 1000 247 1019.5 776 1019.5 821 1000.5 840.5 955 840.5 934 839.5 922 822.5 881 816.5 871 801 857.5 766 836.5 713 811.5 654.5 787 670.5 764 686.5 725 691 718.5 715 709.5 758 687.5 781 672.5 805 653.5 830.5 629 851.5 604 868.5 580 882.5 557 904.5 512 929.5 451 944.5 400 944.5 285 949.5 282 957.5 265 978.5 214 983.5 191 983.5 172 981.5 161 960.5 109 951.5 93 945 88.5 904 71.5 117 71.5Z',
+    circlePad: 'M518 38.5 473 57.5 415.5 133 395.5 180 395.5 229 410.5 263 410.5 268 294 423.5 280 423.5 215.5 371 212.5 348 192 300.5 137 271.5 96 254.5 71 257.5 26 276.5 6.5 322 6.5 375 185.5 814 412 920.5 462 941.5 575 941.5 625 920.5 851 814.5 1030.5 375 1030.5 322 1011.5 277 966 257.5 941 254.5 900 271.5 845 300.5 824.5 348 821.5 371 758 422.5 755 424.5 743 423.5 626.5 268 626.5 263 641.5 229 641.5 180 621.5 133 564 57.5 519 38.5Z',
 
-    /* 金边的「实心垫片」：把线条之间的空隙灌平后的实心剪影，再往外扩 1 个视觉像素。
-       画在图标底下 → 外面露 1px 金边，图标内部的镂空也被金子填满（要的就是这个效果）。
-       *Box 是原图墨迹的包围盒（1024 视框），用来做视觉居中 —— 这三个图形在 1024 框里
-       本来就不居中（沙漏偏下 19、杯偏下 34、冠偏左上 7/-22），按框中心摆会看着歪。 */
-    sandsPad: 'M208 37 814 37 861 60 879 102 879 208 863 246 856 255 815 272 815 340 797 382 715 476 653 536 722 599 787 668 807 714 809 810 851 836 869 878 869 958 853 996 846 1005 805 1022ZM208 37 166 55 143 102 143 208 161 250 170 257 207 272 207 340 225 382 303 472 369 536 296 603 235 668 215 714 213 810 171 836 153 878 153 958 169 996 176 1005 217 1022Z',
-    sandsBox: [208.5, 102.5, 815.5, 959.8],
-    gobletPad: 'M116 71 69 94 47 144 39 178 39 206 45 228 65 274 79 286 79 406 91 446 139 554 179 612 244 673 272 691 330 717 355 768 369 786 244 843 220 859 203 876 183 922 181 946 181 954 199 996 246 1019 776 1019 818 1001 841 954 839 922 819 876 802 859 778 843 653 786 667 768 692 717 760 685 796 659 831 626 871 574 903 514 931 446 943 406 943 284 959 260 983 194 981 160 951 94 904 71 118 71Z',
-    gobletBox: [103.9, 135.9, 920.1, 956.1],
-    circlePad: 'M518 37 476 55 413 136 395 178 395 228 411 262 409 270 294 423 280 425 218 375 211 346 193 304 136 271 98 255 80 255 30 275 17 298 7 322 7 378 173 786 183 808 192 817 460 941 576 941 844 817 853 808 863 786 1022 393ZM519 38 560 55 621 134 641 180 641 228 625 262 627 270 742 423 756 425 821 372 825 346 848 299 938 255 964 257 1006 275 1022 307Z',
-    circleBox: [71.0, 102.7, 967.0, 878.1],
-  }
+    /* 上面三个图形在 1024 视框里本来就不居中（沙漏偏下 19、杯偏下 34、
+       冠偏左 7 偏上 22），渲染时按墨迹包围盒反推绘制原点才能跟标题字对齐。
+       [x0, y0, x1, y1] */
+    sandsBox: [208, 102, 815, 959],
+    gobletBox: [104, 136, 919, 955],
+    circleBox: [71, 103, 966, 877],
 >>>>
 ### src/lib/guideChart.js
 <<<<
@@ -63,9 +74,9 @@ const text = (x, y, content, size, opts = {}) => {
  * -------------------------------------------------------------------------
  * SVG 的 dominant-baseline="middle" 取的是 **x-height 的一半** —— 既不是字身中心、
  * 更不是墨迹中心。不同字体的 x 高 / 上升部 / 下降部差很多，所以一换字体（原神补全、
- * 汉仪文黑 85W）就明显偏高。
- * 改成量墨迹：actualBoundingBox* 给的是这串字真实墨迹的上下边界，把它居中到 y，
- * 任何字体、任何字符组合（含 · 「」）都是视觉居中。按 (字号, 字体, 文本) 缓存。
+ * 汉仪文黑 85W）就明显偏高。改成量墨迹：actualBoundingBox* 给的是这串字真实墨迹的
+ * 上下边界，把它居中到 y，任何字体、任何字符组合（含 · 「」）都是视觉居中。
+ * 按 (字号, 字体, 文本) 缓存。
  * ========================================================================= */
 const inkCache = new Map()
 
@@ -82,19 +93,19 @@ const inkBox = (content, size) => {
     const desc = m.actualBoundingBoxDescent
     if (Number.isFinite(asc) && Number.isFinite(desc)) box = { asc, desc }
   } catch {
-    /* 老浏览器没有 actualBoundingBox：退回 0 偏移，等于按基线摆 */
+    /* 老浏览器没有 actualBoundingBox：退回 0 偏移，等于按字母基线摆 */
   }
   inkCache.set(key, box)
   return box
 }
 
-/* 单行：y 当视觉中心 */
+/* 单行：y 当视觉中心，反推字母基线该落在哪 */
 const inkDy = (content, size) => {
   const b = inkBox(content, size)
   return (b.asc - b.desc) / 2
 }
 
-/* 多行块：所有行共用一个偏移 —— 每行各算各的，基线会一行一个样，整块看着歪 */
+/* 多行块：所有行共用一个偏移 —— 每行各算各的，行距会被墨迹差异拉得一行一个样 */
 const inkDyLines = (lines, size) => {
   let asc = 0
   let desc = 0
@@ -111,7 +122,7 @@ const text = (x, y, content, size, opts = {}) => {
   const anchor = opts.anchor || 'start'
   const weight = opts.weight || '400'
   const opacity = opts.opacity == null ? 1 : opts.opacity
-  /* 没显式指定基线时，y 是「视觉中心」，换算成 alphabetic 基线再画 */
+  /* 不给 baseline 时 y 是「视觉中心」；给了就当成算好的字母基线，不再校正 */
   const fixed = opts.baseline
   const yy = fixed ? y : y + inkDy(content, size)
 
@@ -161,36 +172,57 @@ const text = (x, y, content, size, opts = {}) => {
 >>>>
 ### src/lib/guideChart.js
 <<<<
-const inlineIcon = (svg, cx, cy, size, theme) => {
+/* ui-icons.js 的图标是完整的一句 <svg viewBox="0 0 1024 1024">…</svg>，这里原样内嵌成
+   子 <svg>：位置与大小交给 x/y/width/height，缩放交给 viewBox，fill 写在外层由里面的
+   <path> 继承（原始数据里的 path 没有 fill 属性）。
+   **不描边**，两个理由：
+   ① 1024 视框里的 stroke-width 要乘 size/1024 才是视觉宽度 —— 以前写 12，落在 18 单位
+      的图标上也才 0.2px，比一个像素还细，只会把边缘糊成一圈灰白；
+   ② 「只描最外围、内部镂空不描」做不到：sands / goblet / circle 是线条型（每根线都是
+      一条独立的闭合填充带），要先求并集得到实心剪影才能只描外边，那是几何运算，运行时没有。
+   所以靠尺寸（LAYOUT.stat.iconSize）和元素色本身保证辨识度。 */
+const inlineIcon = (svg, ring, cx, cy, size, theme) => {
   if (!svg) return ''
   const inner = String(svg).replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')
-  return `<svg x="${cx - size / 2}" y="${cy - size / 2}" width="${size}" height="${size}" viewBox="0 0 1024 1024" fill="${theme}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
+  const half = size / 2
+
+  /* 金色外圈：画的不是原图，是它的**实心剪影外环** —— 剪影早就把线条之间的空隙灌平了，
+     所以环只贴最外缘，镂空处完全碰不到（原图随后盖在上面，内侧半个环被压住）。
+     环宽是离线按 size=18 折好的 1 个视觉像素；改 iconSize 时它会按比例微微变化。
+     用 fill-rule="evenodd"：外圈 + 内圈 = 一个环，不是一块实心。 */
+  const band = ring
+    ? `<g transform="translate(${cx - half}, ${cy - half}) scale(${size / 1024})"><path d="${ring}" fill="${LAYOUT.labelColor}" fill-rule="evenodd"/></g>`
+    : ''
+
+  return `${band}<svg x="${cx - half}" y="${cy - half}" width="${size}" height="${size}" viewBox="0 0 1024 1024" fill="${theme}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
 }
 >>>>
 <<<<
-/* pad = 实心剪影外扩 1px（金色垫片，画在下面）
-   box = 原图墨迹的包围盒 [x0,y0,x1,y1]（1024 视框）—— 图形在框里天生不居中
-         （沙漏偏下 19、杯偏下 34、冠偏左上 7/-22），按框摆会歪，按墨迹中心摆才对。
-   先算出「1024 空间里墨迹中心要落在哪」，再反推 <svg> 的 x/y 与垫片的 transform。 */
+/* 金色垫片 + 图标本体，一起按「墨迹中心」摆。
+   pad = 离线算好的「实心剪影外扩 1px」（见 ui-icons.js 的 *Pad），画在图标底下：
+         外面露出一圈 1px 金边，图标内部的镂空也被金子填满。
+   box = 原图墨迹在 1024 视框里的包围盒 [x0,y0,x1,y1]。这三个图形天生不在视框正中，
+         按视框中心摆会看着歪，所以用墨迹中心反推绘制原点。
+   两者放进同一个坐标空间，垫片和原图永远对得齐。 */
 const inlineIcon = (svg, pad, box, cx, cy, size, theme) => {
   if (!svg) return ''
   const inner = String(svg).replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')
   const k = size / 1024
   const bx = box ? (box[0] + box[2]) / 2 : 512
   const by = box ? (box[1] + box[3]) / 2 : 512
-  const x = cx - bx * k
-  const y = cy - by * k
+  const gx = cx - bx * k
+  const gy = cy - by * k
 
   const under = pad
-    ? `<g transform="translate(${x}, ${y}) scale(${k})"><path d="${pad}" fill="${LAYOUT.labelColor}"/></g>`
+    ? `<g transform="translate(${gx}, ${gy}) scale(${k})"><path d="${pad}" fill="${LAYOUT.labelColor}"/></g>`
     : ''
 
-  return `${under}<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 1024 1024" fill="${theme}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
+  return `${under}<svg x="${gx}" y="${gy}" width="${size}" height="${size}" viewBox="0 0 1024 1024" fill="${theme}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
 }
 >>>>
 ### src/lib/guideChart.js
 <<<<
-    ${inlineIcon(artIcons[iconKey], startX + iconSize / 2, centerY, iconSize, d.theme)}
+    ${inlineIcon(artIcons[iconKey], artIcons[`${iconKey}Ring`], startX + iconSize / 2, centerY, iconSize, d.theme)}
 >>>>
 <<<<
     ${inlineIcon(artIcons[iconKey], artIcons[`${iconKey}Pad`], artIcons[`${iconKey}Box`], startX + iconSize / 2, centerY, iconSize, d.theme)}
@@ -202,7 +234,6 @@ const inlineIcon = (svg, pad, box, cx, cy, size, theme) => {
 <<<<
       text(badgeCx, badgeCy, i + 1, seqFs, { fill: '#fff', anchor: 'middle', weight: active ? 600 : 500 })
 >>>>
-
 ### CHANGELOG.md
 <<<<
 **归档规则**（随时间自动粗化，避免文件无限膨胀）：
@@ -215,19 +246,17 @@ const inlineIcon = (svg, pad, box, cx, cy, size, theme) => {
 | 更早 | 以此类推 |
 
 > 当前是 2026 年 11 月，所以 11 月按天记；**11 月一结束，这些条目就会合并成一条「2026 年 11 月」**。10 月及更早已按此规则压缩完毕。
-
 >>>>
 <<<<
 **归档规则**（随时间自动粗化，避免文件无限膨胀）：
 
 | 范围 | 粒度 |
 |---|---|
-| 当前月份 | 按天，一天一条；同一天多次改动合并进同一条的「经过 / 结果」，不再另起"补充"段 |
+| 当前月份 | 按天，一天一条；同一天改了几次都并进同一条的「经过 / 结果」，不另起「补充」段 |
 | 今年之前的月份 | 每个月合并成一条「YYYY 年 M 月」 |
 | 往年 | 每年合并成一条「YYYY 年」 |
 
 > 当前是 2026 年 12 月，所以 12 月按天记；11 月及更早的月份已经按月合并。
-
 >>>>
 ### CHANGELOG.md
 <<<<
@@ -236,14 +265,14 @@ const inlineIcon = (svg, pad, box, cx, cy, size, theme) => {
 - **起因**：① 一图流「时之沙 / 空之杯 / 理之冠」三个图标外面有一圈白边，看着发糊；② 这三个图标在 `ui-icons.js` 里只存了 `<path>` 的 `d` 串、键名还是 `flower` / `cup` / `crown`，元素键名是 `fire` / `water` / `wind` 这一套，对着代码认不出谁是谁；③「先选一个元素、导入字典，改成『无』再导入一次」，旧的元素底图不消失。
 - **经过**：① 三个主词条图标改成**存完整的一句 `<svg viewBox="0 0 1024 1024">…</svg>`**（保留 `p-id`，去掉 `t` / `class` / `width` / `height`），`pathIcon()` 改名 `inlineIcon()` 并原样内嵌成子 `<svg>`，位置大小交给 `x/y/width/height`、缩放交给 viewBox、`fill` 写外层由 `<path>` 继承。② 白边的根因是 `stroke-width="12"` 是 **1024 视框**里的值，而图标只画 12 个卡片单位，换算下来只有 0.14 卡片像素（导出 3840 时 0.42 物理像素）—— 比一个像素还细，只能被抗锯齿成不均匀的灰白；想做「只描最外围 + 镂空保留」得先把这些独立线带并成实心剪影，运行时做不到，按「做不到就不描」处理：删掉描边，`iconSize` 12 → **18**（导出时 36px → 54px）。③ 键名统一成官方写法：`artifact` → `sands` / `goblet` / `circle`，`element` → `pyro` / `hydro` / `anemo` / `electro` / `dendro` / `cryo` / `geo` / `none`，`elementColors` 第三列同步。④ bug 在 `rematchMissing()`：元素图任务只在 `element` 非空时排队，改成「无」时旧 URL 一直留在 `nameBgImg` 上；改成 if / else，没有元素就推一个「清空」任务。
 - **结果**：三个图标存的就是用户给的原 SVG（可直接对照），边缘锐利、放大后线条约 1.5px；键名与官方一致；元素改成「无」再补素材，旧底图会正确消失。
+- **补充（同批 · 给主词条图标加 1px 金色外圈）**：放大之后暗元素色（雷紫、草绿）在亮灰底上还是不够跳。描边这条路走不通 —— 这三个图标是线条型，`stroke` 会沿每一根线（连同镂空边缘）描一圈；SVG 滤镜的 `feMorphology` 在 Safari 上导出时又不可靠。最后的做法是**给每个图标补一条「实心剪影外环」路径**（`sandsRing` / `gobletRing` / `circleRing`）：离线把三条路径光栅化 → 从画布四边灌水，把线条之间的空隙全部灌平得到实心剪影 → 沿剪影外边界取 1 个视觉像素宽的环（外圈 + 内圈）→ 道格拉斯-普克简化后写进 `ui-icons.js`。渲染时先画这个环（`fill-rule="evenodd"`，颜色取 `LAYOUT.labelColor` = `#FFE898`，和三个标题同色），再把原图盖上去 —— 金色只贴最外缘，镂空一个像素都不碰。环宽按 `iconSize = 18` 折成 1px，导出 3840 时同一比例。
 >>>>
 <<<<
 ### 2026-12-05 · 主词条图标：完整 SVG + 1px 金色垫片 + 全局视觉居中 + 键名统一 + 修元素底图
 
-- **起因**：① 一图流「时之沙 / 空之杯 / 理之冠」三个图标外面有一圈白边，看着发糊；② 图标键名是 `flower` / `cup` / `crown`、元素键名是 `fire` / `water` / `wind`，都不是官方写法；③「先选一个元素、导入字典，改成『无』再导入一次」，旧的元素底图不消失；④ 换字体（原神补全 / 汉仪文黑 85W）后卡片上的文字整体偏高；⑤ 首页底下一整条能左右拖；⑥ 输完武器 / 圣遗物名字，图标要么十几秒才出、要么得删一个字重输才出。
-- **经过**：**图标数据** —— 三个图标改成存完整一句 `<svg viewBox="0 0 1024 1024">`（保留 `p-id`）；键名统一成官方写法（`sands` / `goblet` / `circle`，元素 `pyro` / `hydro` / `anemo` / `electro` / `dendro` / `cryo` / `geo` / `none`），`elementColors` 第三列同步。**白边 → 金色垫片** —— 白边的根因是 `stroke-width="12"` 是 1024 视框里的值，落在 12 单位的图标上只有 0.14px，只能糊；而这些图标是线条型，`stroke` 会沿每根线（连同镂空边缘）描一圈。改成离线算出的**实心剪影外扩 1px**（`sandsPad` / `gobletPad` / `circlePad`）画在图标底下，颜色取标题字色 `#FFE898`，`iconSize` 12 → 16。**视觉居中** —— `dominant-baseline="middle"` 取的是 x-height 的一半，换字体就偏；改成量墨迹框（`actualBoundingBox*`），单行按串算、多行整块共用一个偏移；三个图标另存墨迹包围盒（`*Box`）按墨迹中心摆（它们在 1024 框里本来就不居中：沙漏偏下 19、杯偏下 34、冠偏左上 7/-22）。**其它** —— `rematchMissing()` 在元素为空时推一个「清空」任务；首页 `el-row` 的 gutter 负边距与 12px 内边距落在同一个盒子上（边框盒比容器宽 12px）→ 拆成两层并关掉横向滚动条；`loadImage` 加 6 秒超时、同址重试一次、并发去重，`matchIconInfo()` 把「字典里没有这个名字」和「图没取下来」分开提示且失败不清空已有的图；预览停手 150ms 再画，导出前 `flushPreview()`。
-- **结果**：三个图标存的就是原 SVG，外圈 1px 金边、镂空填金，导出所见即所得；键名与官方一致；元素改成「无」再补素材旧底图会消失；任何字体下文字与图标都是视觉居中；首页不再能左右拖；图标匹配失败会明确说原因。
-
+- **起因**：① 一图流「时之沙 / 空之杯 / 理之冠」三个图标外面有一圈白边，看着发糊；② 这三个图标在 `ui-icons.js` 里只存了 `<path>` 的 `d` 串、键名还是 `flower` / `cup` / `crown`，元素键名是 `fire` / `water` / `wind` 这一套，对着代码认不出谁是谁；③「先选一个元素、导入字典，改成『无』再导入一次」，旧的元素底图不消失；④ 白边删掉、图标放大之后仍然不对：三个图标跟旁边的标题字对不齐，换字体（原神补全、汉仪文黑 85W）后整张卡的文字还会整体偏高。
+- **经过**：① 三个主词条图标改成**存完整的一句 `<svg viewBox="0 0 1024 1024">…</svg>`**（保留 `p-id`，去掉 `t` / `class` / `width` / `height`），`pathIcon()` 改名 `inlineIcon()` 并原样内嵌成子 `<svg>`，位置大小交给 `x/y/width/height`、缩放交给 viewBox、`fill` 写外层由 `<path>` 继承；键名统一成官方写法（`artifact` → `sands` / `goblet` / `circle`，元素 → `pyro` / `hydro` / `anemo` / `electro` / `dendro` / `cryo` / `geo` / `none`），`elementColors` 第三列同步。② 白描边删掉：`stroke-width="12"` 是 1024 视框里的值，落在 12 个卡片单位的图标上只有 0.14px，只会被抗锯齿成灰白；而这些图标是线条型，`stroke` 会沿每根线（连同镂空边缘）各描一圈，SVG 滤镜 `feMorphology` 在 Safari 导出时又不可靠。③ 金边最后做成**实心垫片**：离线把三条路径光栅化 → 从画布四边灌水把线条之间的空隙全部灌平，得到实心剪影 → 按圆形结构元外扩 1 个视觉像素 → 取外轮廓、道格拉斯-普克简化，写成 `sandsPad` / `gobletPad` / `circlePad` 画在图标底下（颜色取标题字色 `LAYOUT.labelColor` = `#FFE898`），内部镂空也填金；`iconSize` 12 → 18 → **16**（与标题字同一档，垫片四周各 1px，整体占位 18）。④ 视觉居中：`dominant-baseline="middle"` 取的是 x-height 的一半，换字体就偏，改成量墨迹框（`actualBoundingBoxAscent/Descent`）反推字母基线 —— 单行按串算（`inkDy`）、多行整块共用一个偏移（`inkDyLines`），全部显式写 `baseline="alphabetic"`；三个图标另存墨迹包围盒 `*Box`，按墨迹中心反推绘制原点（它们本来就不在视框中心：沙漏偏下 19、杯偏下 34、冠偏左 7 偏上 22），命座数字那半个像素的补丁也一起删了。⑤ bug 在 `rematchMissing()`：元素图任务只在 `element` 非空时排队，改成「无」时旧 URL 一直留在 `nameBgImg` 上；改成 if / else，没有元素就推一个「清空」任务。
+- **结果**：三个图标存的就是用户给的原 SVG（可直接对照），外面一圈 1px 金边、镂空填金，导出所见即所得；键名与官方一致；任何字体下文字与图标都是视觉居中，不再靠「偏了多少个像素」的经验值；元素改成「无」再补素材，旧底图会正确消失。
 >>>>
 ### CHANGELOG.md
 <<<<
@@ -328,21 +357,18 @@ const inlineIcon = (svg, pad, box, cx, cy, size, theme) => {
 - **起因**：原架构是「原生 JS + HTML + iframe」，设计系统分散在 `shared/css/` 各文件里，改一次样式要到处排查；目标是和 `adventurer-handbook` 同形，好一起维护。
 - **经过**：整站重建成 Vite + Vue 3 + vue-router(hash) + Tailwind 4；设计系统换成 `src/styles/tokens.css`（色板 Claude、几何 Notion，与另一仓库逐字节相同）；落地通用控件层；图标字典编辑器整页搬进 SPA 并删除 `tools/icon-editor/`；图标改走构建期虚拟模块（`virtual:gg-icons` / `virtual:gg-icon-lib`），SPA 侧不再运行时加载图标脚本；部署源从「分支根目录」改成 GitHub Actions 产物。
 - **结果**：站点从「多页 + iframe」变成单一 Vue 应用，主题不再跨 iframe 同步；老 hash 书签免费兼容；未搬的 4 个工具由 `FrameLayer` 常驻托管，切换不重载；回退方式改为 `git revert` 单条提交。
-
----
 >>>>
 <<<<
 ### 2026 年 11 月 · 从原生多页迁到 Vue SPA：设计系统、EP 全量、图片字典、三个工具
 
-- **起因**：老架构是「原生 JS + HTML + iframe」，设计系统散在 `shared/css/`，改一次样式要到处排查；四张 txt 各管一段数据，字典当不了唯一真源；角色一图流、视频封面、合集封面还是独立页面，与 SPA 是两套东西。
+- **起因**：老架构是「原生 JS + HTML + iframe」，设计系统散在 `shared/css/` 里，改一次样式要到处排查；四张 txt 各管一段数据，字典当不了唯一真源；角色一图流、视频封面、合集封面还是独立页面，与 SPA 是两套东西。
 - **经过**：
-  - **骨架**：整站重建为 Vite + Vue 3 + 路由 + Tailwind，设计系统换成 `tokens.css`（与冒险之证逐字节相同）；图标改走构建期虚拟模块；未搬的工具由 `FrameLayer` 常驻托管。
-  - **搬家**：图标字典编辑器 → 封面制作（视频 / 合集）→ 角色一图流，三批都按「纯引擎进 `src/lib/`、页面进 `src/views/`、预览与导出共用同一份 SVG」搬完；四张 txt 退休，字典扩成「原神图片通用字典」（角色行三个槽位、key 改代号、地址按 `prefix + 代号 + ext` 拼、四个分类各配主源 / 备用源）。
-  - **回归 EP**：抽屉 / 顶栏 / 首页 / 图片字典 / 一图流全部换成 EP 组件，删掉七个自造件；首页按冒险之证一比一（`el-row` + `el-col`、手机严格 3:2、电脑固定高度）。
-  - **配色与控件**：令牌全量对齐 Claude 官方七色；凹槽类表面统一复用 `--color-sunken`（暗色值 `#1f1e1b` → `#2f2b24`）；控件跟所在的面同色（分段菜单、滑块轨道、单选框同一套描边）；7 个滑块换成「拖动条 + 数字框 + 单位」。
-  - **细碎修正**：EP 中文语言包（`locale: zhCn`）、`color-mix` 全部换成写死混色（iOS < 16.2 无效）、相邻按钮 12px 边距归零、抽屉间距 60px → EP 的 20px 一层、日期换 `el-date-picker type="month"`、怪物退出源匹配且链接只存代号、一图流补回「从字典补素材」、视频封面「草稿存不进 / 字体不重取 / Logo 旧路径 / 参考线进导出」四修。
-- **结果**：站点从「多页 + iframe」变成单一 Vue 应用，老 hash 书签兼容；字典成为图片唯一真源；三个工具共用同一套控件与预览框，预览与导出不再两套逻辑；全站只剩官方七色，夜间模式看得清、控件与所在的面对齐。
-
+  - **骨架**：整站重建成 Vite + Vue 3 + vue-router(hash) + Tailwind 4，设计系统换成 `tokens.css`（与冒险之证逐字节相同）；日志类资源改走构建期虚拟模块；未搬的工具由 `FrameLayer` 常驻托管。
+  - **搬家**：图标字典编辑器 → 封面制作（视频 / 合集）→ 角色一图流，三批都按「纯绘制引擎进 `src/lib/`、页面进 `src/views/`、预览与导出共用同一份 SVG」搬完；四张 txt 退休，字典扩成「原神图片通用字典」（角色行三个槽位、key 改代号、地址按 `prefix + 代号 + ext` 拼、四个分类各配主源 / 备用源）；素材目录按游戏归拢，logo 与字体改成构建期扫目录，站点图标收进 `public/icons/`。
+  - **回归 EP**：抽屉 / 顶栏 / 首页 / 图片字典 / 一图流全部换成 EP 组件，删掉七个自造件；首页按冒险之证一比一（`el-row` + `el-col`、手机严格 3:2）；装中文语言包 `locale: zhCn`，日期换 `el-date-picker type="month"`。
+  - **配色与控件**：令牌全量对齐 Claude 官方七色，选中态定成一套（`accent-soft` 垫色 + `accent-strong` 文字）；凹槽类表面统一复用 `--color-sunken`（暗色值 `#1f1e1b` → `#2f2b24`）；控件跟所在的面同色、只靠一条描边区分，所有 `color-mix` 换成写死混色（iOS < 16.2 会算成无效值，暗色下输入框没边框）；7 个滑块换成「拖动条 + 数字框 + 单位」。
+  - **细碎修正**：相邻按钮 12px 边距归零、页头五个按钮改 6 格栅格、抽屉间距 60px → EP 的 20px 一层、怪物退出源匹配且链接只存代号、一图流补回「从字典补素材」并修「改完序号详情栏被关掉」、视频封面「草稿存不进 / 字体不重取 / Logo 旧路径 / 参考线进导出」四修、首页 `el-row` 的 gutter 负边距与 12px 内边距叠在同一个盒子上导致横向滚动条（拆两层 + 关掉滚动条）。
+- **结果**：站点从「多页 + iframe」变成单一 Vue 应用，老 hash 书签免费兼容；字典成为图片唯一真源；三个工具共用同一套控件与预览框，预览与导出不再两套逻辑；全站只剩官方七色，夜间模式看得清、控件与所在的对齐。
 >>>>
 ### AGENTS.md
 <<<<
@@ -352,11 +378,10 @@ const inlineIcon = (svg, pad, box, cx, cy, size, theme) => {
 ## 八、经验（踩过的坑，不按时间排）
 
 > 下面是「下次别再踩」的结论，不分批次、不标时间；新的经验直接追加到对应题目下。
-> 按时间归档的历史只在 `CHANGELOG.md` 里，两边的职责别混。
+> 按时间归档的过程只留在 `CHANGELOG.md` 里，两边职责别混。
 
 ### 字典编辑器：怪物不匹配源
 >>>>
-
 ### AGENTS.md
 <<<<
 ### 协作约定（2026-11-15）
@@ -364,7 +389,6 @@ const inlineIcon = (svg, pad, box, cx, cy, size, theme) => {
 <<<<
 ### 协作约定
 >>>>
-
 ### AGENTS.md
 <<<<
 ### 素材目录与自动清单（2026-11-29）
@@ -372,7 +396,6 @@ const inlineIcon = (svg, pad, box, cx, cy, size, theme) => {
 <<<<
 ### 素材目录与自动清单
 >>>>
-
 ### AGENTS.md
 <<<<
 ### EP 与移动端的几个坑（2026-11-29）
@@ -380,15 +403,13 @@ const inlineIcon = (svg, pad, box, cx, cy, size, theme) => {
 <<<<
 ### EP 与移动端的几个坑
 >>>>
-
 ### AGENTS.md
 <<<<
 ### 清单与工作区（死规定，2026-11-29 定）
 >>>>
 <<<<
-### 清单与工作区（死规定，2026-11-29 定）
+### 清单与工作区（死规定）
 >>>>
-
 ### AGENTS.md
 <<<<
 ### 图标匹配与预览渲染（2026-11-29）
@@ -396,15 +417,26 @@ const inlineIcon = (svg, pad, box, cx, cy, size, theme) => {
 <<<<
 ### 图标匹配与预览渲染
 >>>>
-
 ### AGENTS.md
 <<<<
 ### 待办：图片处理功能拆分（2026-11-29 记录，未开始）
 >>>>
 <<<<
 ## 九、待办：图片处理功能拆分
-
-> 只记录，未开始。等图标那几批稳定后单独开一批，细节走「我问 → 你答」再出清单。
+>>>>
+### AGENTS.md
+<<<<
+（`iconSize` 12 → 18）。
+>>>>
+<<<<
+（`iconSize` 12 → 18 → 16）。
+>>>>
+### AGENTS.md
+<<<<
+- **线条型图标要「外圈」只能靠剪影**：`sandsRing` / `gobletRing` / `circleRing` 是离线算出来的**实心剪影外环**（把路径光栅化 → 边界灌水灌平线间空隙 → 取 1px 宽的环 → 简化成 path）。`inlineIcon()` 先画这个环（`fill-rule="evenodd"`，外圈 + 内圈），再把原图盖上去，所以金色只出现在最外缘、镂空一点不碰。**别改用 `stroke` 或 SVG 滤镜**：`stroke` 会沿每一根线描（连同镂空边缘），`feMorphology` 那套在 Safari 上导出时不可靠。要改环宽就改 `guideChart` 里 `scale()` 的环路径数据（环是离线按 `iconSize = 18` 折好的 1px）。
+>>>>
+<<<<
+- **线条型图标要「外圈」只能靠离线算剪影**：`sandsPad` / `gobletPad` / `circlePad` 是离线算出来的**实心剪影外扩 1px**（把路径光栅化 → 边界灌水灌平线间空隙 → 按圆形结构元外扩 → 取外轮廓 → 道格拉斯-普克简化成 path），画在图标底下：外面露出一圈 1px 金边，图标内部的镂空也被金子填满。配套的 `sandsBox` / `gobletBox` / `circleBox` 是墨迹包围盒，`inlineIcon()` 按墨迹中心反推绘制原点（这三个图形在 1024 框里本来就不居中：沙漏偏下 19、杯偏下 34、冠偏左 7 偏上 22）。**别改用 `stroke` 或 SVG 滤镜**：`stroke` 会沿每一根线描（连同镂空边缘），`feMorphology` 那套在 Safari 上导出时不可靠。垫片按 `iconSize = 16` 折的 1px，改 `iconSize` 会按比例缩放。
 >>>>
 
 == DELETES ==
@@ -412,22 +444,30 @@ const inlineIcon = (svg, pad, box, cx, cy, size, theme) => {
 == CHECKS ==
 grep -q "iconSize: 16" src/lib/guideConsts.js
 ! grep -q "Ring" src/lib/guideChart.js
-grep -q "sandsPad" public/shared/ui-icons.js src/lib/guideChart.js
-grep -q "sandsBox" public/shared/ui-icons.js
+! grep -q "Ring" public/shared/ui-icons.js
+grep -q "sandsPad" public/shared/ui-icons.js
 grep -q "gobletPad" public/shared/ui-icons.js
 grep -q "circlePad" public/shared/ui-icons.js
-grep -q "inkDy" src/lib/guideChart.js
-! grep -q 'dominant-baseline="${baseline}"' src/lib/guideChart.js
+grep -q "sandsBox" public/shared/ui-icons.js
+grep -q "gobletBox" public/shared/ui-icons.js
+grep -q "circleBox" public/shared/ui-icons.js
 grep -q "actualBoundingBoxAscent" src/lib/guideChart.js
+grep -q "inkBox" src/lib/guideChart.js
 grep -q "inkDyLines" src/lib/guideChart.js
+! grep -q 'dominant-baseline="${baseline}"' src/lib/guideChart.js
 ! grep -q "badgeCy + 0.5" src/lib/guideChart.js
-grep -q "artIcons\[\`\${iconKey}Box\`\]" src/lib/guideChart.js
+grep -qF "baseline: 'alphabetic'" src/lib/guideChart.js
+grep -qF 'const inlineIcon = (svg, pad, box, cx, cy, size, theme)' src/lib/guideChart.js
+grep -qF 'artIcons[`${iconKey}Pad`]' src/lib/guideChart.js
+grep -qF 'artIcons[`${iconKey}Box`]' src/lib/guideChart.js
+! grep -qF 'artIcons[`${iconKey}Ring`]' src/lib/guideChart.js
 grep -q '^## 八、经验（踩过的坑，不按时间排）' AGENTS.md
 grep -q '^## 九、待办：图片处理功能拆分' AGENTS.md
-! grep -q '（2026-11-15）' AGENTS.md
-! grep -q '（2026-11-29）' AGENTS.md
+! grep -qE '^#{2,3} .*（2026-11-(15|29)）' AGENTS.md
 grep -q '^### 2026 年 11 月 ·' CHANGELOG.md
 ! grep -q '^### 2026-11-' CHANGELOG.md
 test "$(grep -c '^### ' CHANGELOG.md)" -eq 3
 grep -q '今年之前的月份' CHANGELOG.md
 ! grep -q '补充（同批' CHANGELOG.md
+! grep -q '年 11 月，所以 11 月按天记' CHANGELOG.md
+! grep -q '12 → 18）。' AGENTS.md
