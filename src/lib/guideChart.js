@@ -106,7 +106,10 @@ const wrappedCenteredText = (x, areaTop, areaW, areaH, content, maxW, base, min,
     if (!lines) continue
 
     const firstY = areaTop + (areaH - lines.length * lineH) / 2 + lineH / 2
-    return lines.map((line, i) => text(centerX, firstY + i * lineH, line, size, { fill, anchor: 'middle' })).join('')
+    const dy = inkDyLines(lines, size)
+    return lines
+      .map((line, i) => text(centerX, firstY + i * lineH + dy, line, size, { fill, anchor: 'middle', baseline: 'alphabetic' }))
+      .join('')
   }
   return text(centerX, areaTop + areaH / 2, content, min, { fill, anchor: 'middle' })
 }
@@ -120,13 +123,19 @@ const wrappedLeftText = (x, areaTop, areaW, areaH, content, maxW, base, min, fil
     if (!lines) continue
 
     const firstY = areaTop + (areaH - lines.length * lineH) / 2 + lineH / 2
-    return lines.map((line, i) => text(x, firstY + i * lineH, line, size, { fill })).join('')
+    const dy = inkDyLines(lines, size)
+    return lines
+      .map((line, i) => text(x, firstY + i * lineH + dy, line, size, { fill, baseline: 'alphabetic' }))
+      .join('')
   }
 
   const lineH = Math.round(min * 1.08)
   const forced = wrapTextLines(content, maxW, min, 999)
   if (forced?.length) {
-    return forced.map((line, i) => text(x, areaTop + lineH / 2 + i * lineH, line, min, { fill })).join('')
+    const dy = inkDyLines(forced, min)
+    return forced
+      .map((line, i) => text(x, areaTop + lineH / 2 + i * lineH + dy, line, min, { fill, baseline: 'alphabetic' }))
+      .join('')
   }
   return text(x, areaTop + areaH / 2, content, min, { fill })
 }
@@ -137,14 +146,64 @@ const wrappedLeftText = (x, areaTop, areaW, areaH, content, maxW, base, min, fil
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c])
 
+/* =========================================================================
+ * 视觉居中：所有文字的 y 都是「墨迹中心」
+ * -------------------------------------------------------------------------
+ * SVG 的 dominant-baseline="middle" 取的是 **x-height 的一半** —— 既不是字身中心、
+ * 更不是墨迹中心。不同字体的 x 高 / 上升部 / 下降部差很多，所以一换字体（原神补全、
+ * 汉仪文黑 85W）就明显偏高。改成量墨迹：actualBoundingBox* 给的是这串字真实墨迹的
+ * 上下边界，把它居中到 y，任何字体、任何字符组合（含 · 「」）都是视觉居中。
+ * 按 (字号, 字体, 文本) 缓存。
+ * ========================================================================= */
+const inkCache = new Map()
+
+const inkBox = (content, size) => {
+  const s = String(content ?? '')
+  const key = size + '|' + family + '|' + s
+  const hit = inkCache.get(key)
+  if (hit) return hit
+  let box = { asc: 0, desc: 0 }
+  try {
+    measureCtx.font = `${size}px ${family}`
+    const m = measureCtx.measureText(s)
+    const asc = m.actualBoundingBoxAscent
+    const desc = m.actualBoundingBoxDescent
+    if (Number.isFinite(asc) && Number.isFinite(desc)) box = { asc, desc }
+  } catch {
+    /* 老浏览器没有 actualBoundingBox：退回 0 偏移，等于按字母基线摆 */
+  }
+  inkCache.set(key, box)
+  return box
+}
+
+/* 单行：y 当视觉中心，反推字母基线该落在哪 */
+const inkDy = (content, size) => {
+  const b = inkBox(content, size)
+  return (b.asc - b.desc) / 2
+}
+
+/* 多行块：所有行共用一个偏移 —— 每行各算各的，行距会被墨迹差异拉得一行一个样 */
+const inkDyLines = (lines, size) => {
+  let asc = 0
+  let desc = 0
+  for (const l of lines) {
+    const b = inkBox(l, size)
+    asc = Math.max(asc, b.asc)
+    desc = Math.max(desc, b.desc)
+  }
+  return (asc - desc) / 2
+}
+
 const text = (x, y, content, size, opts = {}) => {
   const fill = opts.fill || '#F2F1EA'
   const anchor = opts.anchor || 'start'
   const weight = opts.weight || '400'
   const opacity = opts.opacity == null ? 1 : opts.opacity
-  const baseline = opts.baseline || 'middle'
+  /* 不给 baseline 时 y 是「视觉中心」；给了就当成算好的字母基线，不再校正 */
+  const fixed = opts.baseline
+  const yy = fixed ? y : y + inkDy(content, size)
 
-  let attrs = `x="${x}" y="${y}" fill="${fill}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}" dominant-baseline="${baseline}" opacity="${opacity}"`
+  let attrs = `x="${x}" y="${yy}" fill="${fill}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}" dominant-baseline="${fixed || 'alphabetic'}" opacity="${opacity}"`
   if (opts.stroke) attrs += ` stroke="${opts.stroke}" stroke-width="${opts.strokeWidth || 0}" stroke-linejoin="round" stroke-linecap="round" paint-order="stroke fill"`
   if (opts.extra) attrs += ' ' + opts.extra
 
@@ -177,29 +236,26 @@ export const placeholder = (label = '') => {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
 }
 
-/* ui-icons.js 的图标是完整的一句 <svg viewBox="0 0 1024 1024">…</svg>，这里原样内嵌成
-   子 <svg>：位置与大小交给 x/y/width/height，缩放交给 viewBox，fill 写在外层由里面的
-   <path> 继承（原始数据里的 path 没有 fill 属性）。
-   **不描边**，两个理由：
-   ① 1024 视框里的 stroke-width 要乘 size/1024 才是视觉宽度 —— 以前写 12，落在 18 单位
-      的图标上也才 0.2px，比一个像素还细，只会把边缘糊成一圈灰白；
-   ② 「只描最外围、内部镂空不描」做不到：sands / goblet / circle 是线条型（每根线都是
-      一条独立的闭合填充带），要先求并集得到实心剪影才能只描外边，那是几何运算，运行时没有。
-   所以靠尺寸（LAYOUT.stat.iconSize）和元素色本身保证辨识度。 */
-const inlineIcon = (svg, ring, cx, cy, size, theme) => {
+/* 金色垫片 + 图标本体，一起按「墨迹中心」摆。
+   pad = 离线算好的「实心剪影外扩 1px」（见 ui-icons.js 的 *Pad），画在图标底下：
+         外面露出一圈 1px 金边，图标内部的镂空也被金子填满。
+   box = 原图墨迹在 1024 视框里的包围盒 [x0,y0,x1,y1]。这三个图形天生不在视框正中，
+         按视框中心摆会看着歪，所以用墨迹中心反推绘制原点。
+   两者放进同一个坐标空间，垫片和原图永远对得齐。 */
+const inlineIcon = (svg, pad, box, cx, cy, size, theme) => {
   if (!svg) return ''
   const inner = String(svg).replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')
-  const half = size / 2
+  const k = size / 1024
+  const bx = box ? (box[0] + box[2]) / 2 : 512
+  const by = box ? (box[1] + box[3]) / 2 : 512
+  const gx = cx - bx * k
+  const gy = cy - by * k
 
-  /* 金色外圈：画的不是原图，是它的**实心剪影外环** —— 剪影早就把线条之间的空隙灌平了，
-     所以环只贴最外缘，镂空处完全碰不到（原图随后盖在上面，内侧半个环被压住）。
-     环宽是离线按 size=18 折好的 1 个视觉像素；改 iconSize 时它会按比例微微变化。
-     用 fill-rule="evenodd"：外圈 + 内圈 = 一个环，不是一块实心。 */
-  const band = ring
-    ? `<g transform="translate(${cx - half}, ${cy - half}) scale(${size / 1024})"><path d="${ring}" fill="${LAYOUT.labelColor}" fill-rule="evenodd"/></g>`
+  const under = pad
+    ? `<g transform="translate(${gx}, ${gy}) scale(${k})"><path d="${pad}" fill="${LAYOUT.labelColor}"/></g>`
     : ''
 
-  return `${band}<svg x="${cx - half}" y="${cy - half}" width="${size}" height="${size}" viewBox="0 0 1024 1024" fill="${theme}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
+  return `${under}<svg x="${gx}" y="${gy}" width="${size}" height="${size}" viewBox="0 0 1024 1024" fill="${theme}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
 }
 
 /* =========================================================================
@@ -347,7 +403,7 @@ const statBox = (d, artIcons, x, y, w, h, iconKey, title, value) => {
 
   return `
     ${rect(x, y, w, h, LAYOUT.innerBoxFill, '', 0, boxRx)}
-    ${inlineIcon(artIcons[iconKey], artIcons[`${iconKey}Ring`], startX + iconSize / 2, centerY, iconSize, d.theme)}
+    ${inlineIcon(artIcons[iconKey], artIcons[`${iconKey}Pad`], artIcons[`${iconKey}Box`], startX + iconSize / 2, centerY, iconSize, d.theme)}
     ${text(startX + iconSize + gap, centerY, title, labelFs, { fill: LAYOUT.labelColor, weight: 500 })}
     ${value ? wrappedCenteredText(x + boxRx, valueAreaTop, maxW, valueAreaH, value, maxW, 12, 6, '#fff') : ''}`
 }
@@ -425,7 +481,7 @@ const buildConstellations = (d) => {
       : rect(x, y, boxW, boxH, LAYOUT.innerBoxFill, '', 0, rx)
 
     const badge = `<circle cx="${badgeCx}" cy="${badgeCy}" r="10" fill="${active ? theme : 'rgba(0,0,0,.4)'}"/>` +
-      text(badgeCx, badgeCy + 0.5, i + 1, seqFs, { fill: '#fff', anchor: 'middle', weight: active ? 600 : 500 })
+      text(badgeCx, badgeCy, i + 1, seqFs, { fill: '#fff', anchor: 'middle', weight: active ? 600 : 500 })
 
     return `
     ${box}
