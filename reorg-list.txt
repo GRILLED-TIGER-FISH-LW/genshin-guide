@@ -7,289 +7,106 @@
 #   CHECKS   一行一条命令，非 0 即中止
 # 跑法：改这个文件 → 提交 → Actions → Reorg → Run workflow（清单名 = 分支名）
 #
-# 基准：main @ 516e9ac（PR #58 reorg: home-scroll 已合并）
-# 最近一批：icon-stat —— ①三个主词条图标换成完整 <svg> 代码（viewBox 1024，p-id 保留）
-#   ②删掉白描边 + iconSize 12→18 ③键名规范化（artifact / element 两组）
-#   ④修 bug：元素改成「无」再补素材，旧元素底图不消失
+# 基准：main @ 3e40f04（PR #59 reorg: icon-stat 已合并）
+# 最近一批：icon-ring —— 三个主词条图标加 1px 金色外圈（颜色取 LAYOUT.labelColor #FFE898）。
+#   做法：离线把三条路径光栅化 → 边界灌水把线条间的空隙填平得到「实心剪影」→
+#   取 1px 宽的环（外圈 + 内圈，靠 fill-rule="evenodd" 挖空）→ 简化成 path 写进数据。
+#   环只贴在最外缘，镂空处一点都碰不到；不用 SVG 滤镜，导出所见即所得。
 
 == MOVES ==
 
 == EDITS ==
-### src/lib/guideConsts.js
+### public/shared/ui-icons.js
 <<<<
-  stat: { boxW: 76, boxH: 62, gap: 10, subH: 45.5, subGap: 10, iconSize: 12, labelFs: 12, subLabelFs: 12 },
+0.176z" p-id="5437"></path></svg>',
+  }
 >>>>
 <<<<
-  /* iconSize 从 12 提到 18：这三个圣遗物图标是「线条型」，12 个单位下线条只有
-     约 1 个卡片像素（导出 3840 也才 3px），糊得分辨不出。放大比描边管用。 */
-  stat: { boxW: 76, boxH: 62, gap: 10, subH: 45.5, subGap: 10, iconSize: 18, labelFs: 12, subLabelFs: 12 },
->>>>
+0.176z" p-id="5437"></path></svg>',
 
-### src/lib/guideConsts.js
-<<<<
-   第三位是 shared/ui-icons.js 的 element 组键（构建期模块里按 element.fire 取） */
->>>>
-<<<<
-   第三位是 shared/ui-icons.js 的 element 组键（构建期模块里按 element.pyro 取） */
->>>>
-
-### src/lib/guideConsts.js
-<<<<
-export const elementColors = [
-  ['火', '#EC4923', 'fire'], ['水', '#498FCC', 'water'], ['风', '#359697', 'wind'], ['雷', '#6957C2', 'thunder'],
-  ['草', '#66AD16', 'grass'], ['冰', '#35AACC', 'ice'], ['岩', '#CC9046', 'rock'], ['无', '#939393', 'none'],
-]
->>>>
-<<<<
-export const elementColors = [
-  ['火', '#EC4923', 'pyro'], ['水', '#498FCC', 'hydro'], ['风', '#359697', 'anemo'], ['雷', '#6957C2', 'electro'],
-  ['草', '#66AD16', 'dendro'], ['冰', '#35AACC', 'cryo'], ['岩', '#CC9046', 'geo'], ['无', '#939393', 'none'],
-]
+    /* 金边的「实心剪影外圈」：把线条之间的空隙灌平后的剪影，往外取 1 个视觉像素宽的环
+       （外圈 + 内圈，靠 fill-rule="evenodd" 挖空）。线条型图标没法只描外缘，
+       这组环是离线算好的，坐标与上面三个 <svg> 同一套 1024 视框。 */
+    sandsRing: 'M208 45 170 61 151 102 151 208 170 249 215 266 215 340 231 378 309 468 379 536 300 609 263 646 239 676 223 714 221 814 177 840 161 878 161 958 177 996 218 1015 804 1015 842 999 861 958 861 878 845 840 801 814 799 714 783 676 763 650 643 536 709 472 791 378 807 340 807 266 855 246 871 208 871 102 855 64 814 45 210 45ZM208 101 207 208 271 210 271 340 349 430 408 489 445 520 445 552 338 649 281 710 277 760 277 844 217 878 217 958 804 959 805 878 745 844 745 758 741 710 680 645 577 552 577 518 616 487 669 434 751 340 751 210 815 208 815 102 210 101Z',
+    gobletRing: 'M116 79 75 98 55 144 47 178 47 206 53 228 71 270 87 280 87 406 99 446 145 550 185 608 248 667 276 685 338 713 361 764 381 788 248 849 224 865 209 880 191 922 189 946 189 954 205 992 246 1011 776 1011 814 995 833 954 833 946 831 922 813 880 798 865 774 849 641 788 661 764 684 713 756 679 792 653 825 622 865 570 895 514 923 446 935 406 935 278 945 272 951 260 975 194 973 160 945 98 904 79 118 79ZM144 263 143 406 161 462 185 512 225 570 268 613 314 645 350 663 382 673 391 706 401 726 409 738 445 770 445 820 442 823 352 857 270 899 247 922 245 954 776 955 775 922 752 899 670 857 580 823 577 820 577 770 592 759 621 726 631 706 640 673 672 663 708 645 754 613 797 570 837 512 861 462 879 406 879 264 146 263ZM116 135 103 178 105 216 116 237 902 237 911 222 919 194 917 160 904 135 118 135Z',
+    circleRing: 'M518 45 480 61 419 140 403 178 403 228 419 262 417 272 298 431 276 431 207 374 205 352 184 305 98 263 72 265 34 281 15 322 15 378 189 804 212 819 460 933 576 933 840 811 847 804 855 786 1021 378 1021 322 1005 284 964 265 938 263 852 305 833 346 829 374 760 431 738 431 619 272 617 262 633 228 633 180 615 138 556 61 519 46ZM518 101 459 178 459 228 475 252 471 292 326 485 260 489 157 404 146 345 98 319 71 322 71 378 229 766 250 779 460 877 576 877 802 771 809 762 965 378 965 322 938 319 889 346 879 404 776 489 710 485 565 292 561 252 577 228 577 180 519 102Z'
+  }
 >>>>
 
 ### src/lib/guideChart.js
 <<<<
- *   icons.artifact  花 / 杯 / 冠 三个词条图标（路径数据）
->>>>
-<<<<
- *   icons.artifact  沙 / 杯 / 冠 三个词条图标（完整 <svg> 代码）
->>>>
-
-### src/lib/guideChart.js
-<<<<
-/* ui-icons.js 的路径图标（1024 视框）绘制到 size 大小，填充取元素色 */
-const pathIcon = (paths, cx, cy, size, theme) => {
-  if (!paths?.length) return ''
-  const half = size / 2
-  const body = paths.map((d) => `<path d="${d}"/>`).join('')
-  return `<g transform="translate(${cx - half}, ${cy - half}) scale(${size / 1024})" fill="${theme}" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">${body}</g>`
-}
->>>>
-<<<<
-/* ui-icons.js 的图标是完整的一句 <svg viewBox="0 0 1024 1024">…</svg>，这里原样内嵌成
-   子 <svg>：位置与大小交给 x/y/width/height，缩放交给 viewBox，fill 写在外层由里面的
-   <path> 继承（原始数据里的 path 没有 fill 属性）。
-   **不描边**，两个理由：
-   ① 1024 视框里的 stroke-width 要乘 size/1024 才是视觉宽度 —— 以前写 12，落在 18 单位
-      的图标上也才 0.2px，比一个像素还细，只会把边缘糊成一圈灰白；
-   ② 「只描最外围、内部镂空不描」做不到：sands / goblet / circle 是线条型（每根线都是
-      一条独立的闭合填充带），要先求并集得到实心剪影才能只描外边，那是几何运算，运行时没有。
-   所以靠尺寸（LAYOUT.stat.iconSize）和元素色本身保证辨识度。 */
 const inlineIcon = (svg, cx, cy, size, theme) => {
   if (!svg) return ''
   const inner = String(svg).replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')
   return `<svg x="${cx - size / 2}" y="${cy - size / 2}" width="${size}" height="${size}" viewBox="0 0 1024 1024" fill="${theme}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
 }
 >>>>
+<<<<
+const inlineIcon = (svg, ring, cx, cy, size, theme) => {
+  if (!svg) return ''
+  const inner = String(svg).replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')
+  const half = size / 2
+
+  /* 金色外圈：画的不是原图，是它的**实心剪影外环** —— 剪影早就把线条之间的空隙灌平了，
+     所以环只贴最外缘，镂空处完全碰不到（原图随后盖在上面，内侧半个环被压住）。
+     环宽是离线按 size=18 折好的 1 个视觉像素；改 iconSize 时它会按比例微微变化。
+     用 fill-rule="evenodd"：外圈 + 内圈 = 一个环，不是一块实心。 */
+  const band = ring
+    ? `<g transform="translate(${cx - half}, ${cy - half}) scale(${size / 1024})"><path d="${ring}" fill="${LAYOUT.labelColor}" fill-rule="evenodd"/></g>`
+    : ''
+
+  return `${band}<svg x="${cx - half}" y="${cy - half}" width="${size}" height="${size}" viewBox="0 0 1024 1024" fill="${theme}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
+}
+>>>>
 
 ### src/lib/guideChart.js
-<<<<
-    ${pathIcon(artIcons[iconKey], startX + iconSize / 2, centerY, iconSize, d.theme)}
->>>>
 <<<<
     ${inlineIcon(artIcons[iconKey], startX + iconSize / 2, centerY, iconSize, d.theme)}
 >>>>
-
-### src/lib/guideChart.js
 <<<<
-    ${statBox(d, artIcons, offsetX, MID_CONTENT_Y, boxW, boxH, 'flower', '时之沙', d.sandMain)}
-    ${statBox(d, artIcons, offsetX + boxW + gap, MID_CONTENT_Y, boxW, boxH, 'cup', '空之杯', d.gobMain)}
-    ${statBox(d, artIcons, offsetX + (boxW + gap) * 2, MID_CONTENT_Y, boxW, boxH, 'crown', '理之冠', d.cirMain)}
->>>>
-<<<<
-    ${statBox(d, artIcons, offsetX, MID_CONTENT_Y, boxW, boxH, 'sands', '时之沙', d.sandMain)}
-    ${statBox(d, artIcons, offsetX + boxW + gap, MID_CONTENT_Y, boxW, boxH, 'goblet', '空之杯', d.gobMain)}
-    ${statBox(d, artIcons, offsetX + (boxW + gap) * 2, MID_CONTENT_Y, boxW, boxH, 'circle', '理之冠', d.cirMain)}
->>>>
-
-### public/shared/ui-icons.js
-<<<<
-   * artifact · 原神圣遗物（不换，保留旧路径数组）
->>>>
-<<<<
-   * artifact · 原神圣遗物（完整 <svg>，viewBox 1024；渲染时由 inlineIcon() 内嵌）
->>>>
-
-### public/shared/ui-icons.js
-<<<<
-    flower: [
-      'M273.001 227.604v-16.773l-1.745 129.095s106.416 130.839 174.452 179.685v33.146s-151.773 134.327-165.729 162.24l-2.907 130.838-58.151 32.565-1.162 81.413H512v-0.19h294.241l-1.161-81.41-58.153-32.565-2.905-130.838c-13.957-27.912-165.73-162.24-165.73-162.24v-33.146c68.037-48.846 174.453-179.686 174.453-179.686L751 210.644v16.961H273.001zM531.77 446.75v276.783l132.003 94.218v41.869H512v0.185H360.226v-41.866l132.002-94.218V446.938l-56.115-25.586 1.455-26.743H512v-0.187h74.432l1.456 26.742-56.118 25.586z',
-      'M815.546 102.484H512v0.188H208.454v108.159h64.547l477.998-0.187h64.547z'
-    ],
->>>>
-<<<<
-    sands: '<svg viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="5115"><path d="M273.001 227.604v-16.773l-1.745 129.095s106.416 130.839 174.452 179.685v33.146s-151.773 134.327-165.729 162.24l-2.907 130.838-58.151 32.565-1.162 81.413H512v-0.19h294.241l-1.161-81.41-58.153-32.565-2.905-130.838c-13.957-27.912-165.73-162.24-165.73-162.24v-33.146c68.037-48.846 174.453-179.686 174.453-179.686L751 210.644v16.961H273.001zM531.77 446.75v276.783l132.003 94.218v41.869H512v0.185H360.226v-41.866l132.002-94.218V446.938l-56.115-25.586 1.455-26.743H512v-0.187h74.432l1.456 26.742-56.118 25.586z" p-id="5116"></path><path d="M815.546 102.484H512v0.188H208.454v108.159h64.547l477.998-0.187h64.547z" p-id="5117"></path></svg>',
->>>>
-### public/shared/ui-icons.js
-<<<<
-    cup: [
-      'M116.082 135.948h788.351s35.299 35.299 0 101.976H116.082c0-0.001-27.456-31.378 0-101.976zM512 264.586H143.019V398.08s37.498 217.489 242.988 277.487c0 0 0 56.996 59.997 94.494v52.498s-181.491 62.996-197.99 100.494l-1.5 33H512V570.57s-7.5-92.995-97.495-103.494c0 0 92.996-16.499 97.495-101.995V264.586z m0 100.496c4.5 85.496 97.495 101.995 97.495 101.995C519.5 477.576 512 570.57 512 570.57v385.482h265.486l-1.5-33c-16.498-37.498-197.99-100.494-197.99-100.494V770.06c59.997-37.498 59.998-94.494 59.998-94.494C843.483 615.568 880.981 398.08 880.981 398.08V264.586H512v100.496z'
-    ],
->>>>
-<<<<
-    goblet: '<svg viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="5276"><path d="M116.082 135.948h788.351s35.299 35.299 0 101.976H116.082c0-0.001-27.456-31.378 0-101.976zM512 264.586H143.019V398.08s37.498 217.489 242.988 277.487c0 0 0 56.996 59.997 94.494v52.498s-181.491 62.996-197.99 100.494l-1.5 33H512V570.57s-7.5-92.995-97.495-103.494c0 0 92.996-16.499 97.495-101.995V264.586z m0 100.496c4.5 85.496 97.495 101.995 97.495 101.995C519.5 477.576 512 570.57 512 570.57v385.482h265.486l-1.5-33c-16.498-37.498-197.99-100.494-197.99-100.494V770.06c59.997-37.498 59.998-94.494 59.998-94.494C843.483 615.568 880.981 398.08 880.981 398.08V264.586H512v100.496z" p-id="5277"></path></svg>',
->>>>
-### public/shared/ui-icons.js
-<<<<
-    crown: [
-      'M942.246 318.937l-52.517 27.805-9.267 58.697-105.05 84.965-64.878-4.635-145.198-194.638-3.099-37.075 15.451-24.719V179.91l-58.692-77.229-58.693 77.229v49.427l15.451 24.719-3.097 37.075-145.2 194.638-64.878 4.635-105.049-84.965-9.268-58.697-52.516-27.805-24.719 3.086v52.524l160.652 395.457 231.71 108.127h111.213l231.711-108.127 160.65-395.457v-52.524l-24.717-3.086zM613.413 633.521l-1.136 0.003c-19.509 4.509-51.31 27.141-59.777 36.853-8.128 9.312-30.185 52.305-32.754 57.335l0.004 0.486c-0.022-0.111-0.054-0.229-0.078-0.342l-0.174 0.342-0.006-1.131c-4.561-19.499-27.283-51.244-37.015-59.685-9.918-8.608-57.908-32.849-57.908-32.849l94.422-0.761H424.57c19.406-3.764 52.425-26.934 61.114-36.782 8.177-9.268 30.456-52.126 33.057-57.151l-0.001-0.487c0.021 0.111 0.053 0.229 0.076 0.343l0.177-0.343v1.138c4.454 19.521 27.008 51.38 36.694 59.876 9.283 8.151 52.206 30.317 57.239 32.905l0.487-0.003c-0.112 0.022-0.229 0.054-0.343 0.077l0.343 0.176z'
-    ]
->>>>
-<<<<
-    circle: '<svg viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="5436"><path d="M942.246 318.937l-52.517 27.805-9.267 58.697-105.05 84.965-64.878-4.635-145.198-194.638-3.099-37.075 15.451-24.719V179.91l-58.692-77.229-58.693 77.229v49.427l15.451 24.719-3.097 37.075-145.2 194.638-64.878 4.635-105.049-84.965-9.268-58.697-52.516-27.805-24.719 3.086v52.524l160.652 395.457 231.71 108.127h111.213l231.711-108.127 160.65-395.457v-52.524l-24.717-3.086zM613.413 633.521l-1.136 0.003c-19.509 4.509-51.31 27.141-59.777 36.853-8.128 9.312-30.185 52.305-32.754 57.335l0.004 0.486c-0.022-0.111-0.054-0.229-0.078-0.342l-0.174 0.342-0.006-1.131c-4.561-19.499-27.283-51.244-37.015-59.685-9.918-8.608-57.908-32.849-57.908-32.849l94.422-0.761H424.57c19.406-3.764 52.425-26.934 61.114-36.782 8.177-9.268 30.456-52.126 33.057-57.151l-0.001-0.487c0.021 0.111 0.053 0.229 0.076 0.343l0.177-0.343v1.138c4.454 19.521 27.008 51.38 36.694 59.876 9.283 8.151 52.206 30.317 57.239 32.905l0.487-0.003c-0.112 0.022-0.229 0.054-0.343 0.077l0.343 0.176z" p-id="5437"></path></svg>',
->>>>
-
-### public/shared/ui-icons.js
-<<<<
-    fire:
->>>>
-<<<<
-    pyro:
->>>>
-
-### public/shared/ui-icons.js
-<<<<
-    water:
->>>>
-<<<<
-    hydro:
->>>>
-
-### public/shared/ui-icons.js
-<<<<
-    wind:
->>>>
-<<<<
-    anemo:
->>>>
-
-### public/shared/ui-icons.js
-<<<<
-    thunder:
->>>>
-<<<<
-    electro:
->>>>
-
-### public/shared/ui-icons.js
-<<<<
-    grass:
->>>>
-<<<<
-    dendro:
->>>>
-
-### public/shared/ui-icons.js
-<<<<
-    ice:
->>>>
-<<<<
-    cryo:
->>>>
-
-### public/shared/ui-icons.js
-<<<<
-    rock:
->>>>
-<<<<
-    geo:
->>>>
-
-### src/lib/guideStore.js
-<<<<
-  /* 元素图 */
-  if (!d.nameBgImgManual && !d.nameBgImgDeleted && element) {
-    const url = `${ELEMENT_DIR}${element}.png`
-    tasks.push(async () => {
-      const meta = await loadImageMeta(url)
-      return () => {
-        d.nameBgImg = url
-        d.nameBgImgMeta = meta
-        d.nameBgImgManual = false
-      }
-    })
-  }
->>>>
-<<<<
-  /* 元素图：选了元素就换图；选了「无」（element 为空）就把旧的那张清掉 ——
-     以前只在 element 存在时才排队，于是「先选火、再选无、再补素材」时旧底图会
-     一直留着。手传的（Manual）、手删的（Deleted）照样不动。 */
-  if (!d.nameBgImgManual && !d.nameBgImgDeleted) {
-    if (element) {
-      const url = `${ELEMENT_DIR}${element}.png`
-      tasks.push(async () => {
-        const meta = await loadImageMeta(url)
-        return () => {
-          d.nameBgImg = url
-          d.nameBgImgMeta = meta
-          d.nameBgImgManual = false
-        }
-      })
-    } else {
-      tasks.push(async () => () => {
-        d.nameBgImg = ''
-        d.nameBgImgMeta = null
-        d.nameBgImgManual = false
-      })
-    }
-  }
+    ${inlineIcon(artIcons[iconKey], artIcons[`${iconKey}Ring`], startX + iconSize / 2, centerY, iconSize, d.theme)}
 >>>>
 
 ### AGENTS.md
 <<<<
-- **预览必须防抖**：`buildGuideSVG` 是 3840×2160 的整串字符串，`v-html` 一换就全部 `<image>` 重新解码。`svgRaw`（computed）+ `svg`（ref，停手 150ms 再赋值），导出前 `flushPreview()`。
+- **`ui-icons.js` 的键名**：`artifact` 用 `sands` / `goblet` / `circle`，`element` 用官方写法 `pyro` / `hydro` / `anemo` / `electro` / `dendro` / `cryo` / `geo` / `none`。**改 `element` 键名要同时改 `elementColors` 的第三列**（它是键的唯一来源），否则元素图标会全空。
 >>>>
 <<<<
-- **预览必须防抖**：`buildGuideSVG` 是 3840×2160 的整串字符串，`v-html` 一换就全部 `<image>` 重新解码。`svgRaw`（computed）+ `svg`（ref，停手 150ms 再赋值），导出前 `flushPreview()`。
-- **线条型图标不要描边**：`ui-icons.js` 的 `artifact` 组存的是**完整的一句 `<svg viewBox="0 0 1024 1024">…</svg>`**（`sands` 时之沙 / `goblet` 空之杯 / `circle` 理之冠），里面每一根线都是一条独立的闭合填充带。`inlineIcon()` 原样内嵌成子 `<svg>`，**不描边**：1024 视框里的 `stroke-width` 要乘 `size/1024` 才是视觉宽度（写 12 落在 18 单位的图标上只有 0.2px，只能糊边）；想要「只描最外围、镂空不描」必须先有实心剪影（求并集），这些数据里没有，运行时也做不到。结论：**不描边，放大图标**（`iconSize` 12 → 18）。
 - **`ui-icons.js` 的键名**：`artifact` 用 `sands` / `goblet` / `circle`，`element` 用官方写法 `pyro` / `hydro` / `anemo` / `electro` / `dendro` / `cryo` / `geo` / `none`。**改 `element` 键名要同时改 `elementColors` 的第三列**（它是键的唯一来源），否则元素图标会全空。
+- **线条型图标要「外圈」只能靠剪影**：`sandsRing` / `gobletRing` / `circleRing` 是离线算出来的**实心剪影外环**（把路径光栅化 → 边界灌水灌平线间空隙 → 取 1px 宽的环 → 简化成 path）。`inlineIcon()` 先画这个环（`fill-rule="evenodd"`，外圈 + 内圈），再把原图盖上去，所以金色只出现在最外缘、镂空一点不碰。**别改用 `stroke` 或 SVG 滤镜**：`stroke` 会沿每一根线描（连同镂空边缘），`feMorphology` 那套在 Safari 上导出时不可靠。要改环宽就改 `guideChart` 里 `scale()` 的环路径数据（环是离线按 `iconSize = 18` 折好的 1px）。
 >>>>
 
 ### CHANGELOG.md
 <<<<
-## 2026 年 11 月
+## 2026 年 12 月
+
+### 2026-12-05 · 主词条图标改存完整 SVG、去掉白描边、键名统一、修元素底图不消失
 >>>>
 <<<<
 ## 2026 年 12 月
 
 ### 2026-12-05 · 主词条图标改存完整 SVG、去掉白描边、键名统一、修元素底图不消失
-
-- **起因**：① 一图流「时之沙 / 空之杯 / 理之冠」三个图标外面有一圈白边，看着发糊；② 这三个图标在 `ui-icons.js` 里只存了 `<path>` 的 `d` 串、键名还是 `flower` / `cup` / `crown`，元素键名是 `fire` / `water` / `wind` 这一套，对着代码认不出谁是谁；③「先选一个元素、导入字典，改成『无』再导入一次」，旧的元素底图不消失。
-- **经过**：① 三个主词条图标改成**存完整的一句 `<svg viewBox="0 0 1024 1024">…</svg>`**（保留 `p-id`，去掉 `t` / `class` / `width` / `height`），`pathIcon()` 改名 `inlineIcon()` 并原样内嵌成子 `<svg>`，位置大小交给 `x/y/width/height`、缩放交给 viewBox、`fill` 写外层由 `<path>` 继承。② 白边的根因是 `stroke-width="12"` 是 **1024 视框**里的值，而图标只画 12 个卡片单位，换算下来只有 0.14 卡片像素（导出 3840 时 0.42 物理像素）—— 比一个像素还细，只能被抗锯齿成不均匀的灰白；想做「只描最外围 + 镂空保留」得先把这些独立线带并成实心剪影，运行时做不到，按「做不到就不描」处理：删掉描边，`iconSize` 12 → **18**（导出时 36px → 54px）。③ 键名统一成官方写法：`artifact` → `sands` / `goblet` / `circle`，`element` → `pyro` / `hydro` / `anemo` / `electro` / `dendro` / `cryo` / `geo` / `none`，`elementColors` 第三列同步。④ bug 在 `rematchMissing()`：元素图任务只在 `element` 非空时排队，改成「无」时旧 URL 一直留在 `nameBgImg` 上；改成 if / else，没有元素就推一个「清空」任务。
+>>>>
+### CHANGELOG.md
+<<<<
 - **结果**：三个图标存的就是用户给的原 SVG（可直接对照），边缘锐利、放大后线条约 1.5px；键名与官方一致；元素改成「无」再补素材，旧底图会正确消失。
-
-## 2026 年 11 月
+>>>>
+<<<<
+- **结果**：三个图标存的就是用户给的原 SVG（可直接对照），边缘锐利、放大后线条约 1.5px；键名与官方一致；元素改成「无」再补素材，旧底图会正确消失。
+- **补充（同批 · 给主词条图标加 1px 金色外圈）**：放大之后暗元素色（雷紫、草绿）在亮灰底上还是不够跳。描边这条路走不通 —— 这三个图标是线条型，`stroke` 会沿每一根线（连同镂空边缘）描一圈；SVG 滤镜的 `feMorphology` 在 Safari 上导出时又不可靠。最后的做法是**给每个图标补一条「实心剪影外环」路径**（`sandsRing` / `gobletRing` / `circleRing`）：离线把三条路径光栅化 → 从画布四边灌水，把线条之间的空隙全部灌平得到实心剪影 → 沿剪影外边界取 1 个视觉像素宽的环（外圈 + 内圈）→ 道格拉斯-普克简化后写进 `ui-icons.js`。渲染时先画这个环（`fill-rule="evenodd"`，颜色取 `LAYOUT.labelColor` = `#FFE898`，和三个标题同色），再把原图盖上去 —— 金色只贴最外缘，镂空一个像素都不碰。环宽按 `iconSize = 18` 折成 1px，导出 3840 时同一比例。
 >>>>
 
 == DELETES ==
 
 == CHECKS ==
-! grep -q "pathIcon(" src/lib/guideChart.js
-grep -q "inlineIcon(" src/lib/guideChart.js
+grep -q "sandsRing" public/shared/ui-icons.js src/lib/guideChart.js
+grep -q "gobletRing" public/shared/ui-icons.js
+grep -q "circleRing" public/shared/ui-icons.js
+grep -q 'fill-rule="evenodd"' src/lib/guideChart.js
+grep -q 'Ring`]' src/lib/guideChart.js
+grep -q 'LAYOUT.labelColor}' src/lib/guideChart.js
+test "$(grep -c 'viewBox="0 0 1024 1024"' public/shared/ui-icons.js)" -ge 3
+test "$(grep -c "Ring: '" public/shared/ui-icons.js)" -eq 3
 ! grep -q 'stroke="#FFFFFF"' src/lib/guideChart.js
-! grep -q 'stroke-width="12"' src/lib/guideChart.js
-grep -q "iconSize: 18" src/lib/guideConsts.js
-test "$(grep -c '<svg viewBox="0 0 1024 1024"' public/shared/ui-icons.js)" -ge 3
-grep -q "sands: '<svg viewBox" public/shared/ui-icons.js
-grep -q "goblet: '<svg viewBox" public/shared/ui-icons.js
-grep -q "circle: '<svg viewBox" public/shared/ui-icons.js
-! grep -q "flower:" public/shared/ui-icons.js
-! grep -q "crown:" public/shared/ui-icons.js
-grep -q "'sands'" src/lib/guideChart.js
-grep -q "'goblet'" src/lib/guideChart.js
-grep -q "'circle'" src/lib/guideChart.js
-! grep -q "^\s*fire:$" public/shared/ui-icons.js
-! grep -q "^\s*thunder:$" public/shared/ui-icons.js
-! grep -q "^\s*rock:$" public/shared/ui-icons.js
-grep -q "^\s*pyro:$" public/shared/ui-icons.js
-grep -q "^\s*anemo:$" public/shared/ui-icons.js
-grep -q "^\s*electro:$" public/shared/ui-icons.js
-grep -q "^\s*dendro:$" public/shared/ui-icons.js
-grep -q "^\s*cryo:$" public/shared/ui-icons.js
-grep -q "^\s*geo:$" public/shared/ui-icons.js
-! grep -q "'fire'" src/lib/guideConsts.js
-grep -q "'pyro'" src/lib/guideConsts.js
-grep -q "'anemo'" src/lib/guideConsts.js
-grep -q "把旧的那张清掉" src/lib/guideStore.js
-grep -q "线条型图标不要描边" AGENTS.md
-grep -q "## 2026 年 12 月" CHANGELOG.md
+grep -q "线条型图标要「外圈」只能靠剪影" AGENTS.md
+grep -q "1px 金色外圈" CHANGELOG.md
