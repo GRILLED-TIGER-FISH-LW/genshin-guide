@@ -10,7 +10,7 @@
  * 量宽必须用同一个族，否则自适应字号会按兜底字体算。
  *
  * icons 参数是 shared/ui-icons.js 整份：
- *   icons.artifact  花 / 杯 / 冠 三个词条图标（路径数据）
+ *   icons.artifact  沙 / 杯 / 冠 三个词条图标（完整 <svg> 代码）
  *   icons.card.plusPath  配队里主角色之间的加号
  *
  * 相对旧版的删除：text() 的 data-field / data-fit-*（旧版按 DOM 节点局部改字用）、
@@ -177,12 +177,19 @@ export const placeholder = (label = '') => {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
 }
 
-/* ui-icons.js 的路径图标（1024 视框）绘制到 size 大小，填充取元素色 */
-const pathIcon = (paths, cx, cy, size, theme) => {
-  if (!paths?.length) return ''
-  const half = size / 2
-  const body = paths.map((d) => `<path d="${d}"/>`).join('')
-  return `<g transform="translate(${cx - half}, ${cy - half}) scale(${size / 1024})" fill="${theme}" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">${body}</g>`
+/* ui-icons.js 的图标是完整的一句 <svg viewBox="0 0 1024 1024">…</svg>，这里原样内嵌成
+   子 <svg>：位置与大小交给 x/y/width/height，缩放交给 viewBox，fill 写在外层由里面的
+   <path> 继承（原始数据里的 path 没有 fill 属性）。
+   **不描边**，两个理由：
+   ① 1024 视框里的 stroke-width 要乘 size/1024 才是视觉宽度 —— 以前写 12，落在 18 单位
+      的图标上也才 0.2px，比一个像素还细，只会把边缘糊成一圈灰白；
+   ② 「只描最外围、内部镂空不描」做不到：sands / goblet / circle 是线条型（每根线都是
+      一条独立的闭合填充带），要先求并集得到实心剪影才能只描外边，那是几何运算，运行时没有。
+   所以靠尺寸（LAYOUT.stat.iconSize）和元素色本身保证辨识度。 */
+const inlineIcon = (svg, cx, cy, size, theme) => {
+  if (!svg) return ''
+  const inner = String(svg).replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')
+  return `<svg x="${cx - size / 2}" y="${cy - size / 2}" width="${size}" height="${size}" viewBox="0 0 1024 1024" fill="${theme}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
 }
 
 /* =========================================================================
@@ -330,7 +337,7 @@ const statBox = (d, artIcons, x, y, w, h, iconKey, title, value) => {
 
   return `
     ${rect(x, y, w, h, LAYOUT.innerBoxFill, '', 0, boxRx)}
-    ${pathIcon(artIcons[iconKey], startX + iconSize / 2, centerY, iconSize, d.theme)}
+    ${inlineIcon(artIcons[iconKey], startX + iconSize / 2, centerY, iconSize, d.theme)}
     ${text(startX + iconSize + gap, centerY, title, labelFs, { fill: LAYOUT.labelColor, weight: 500 })}
     ${value ? wrappedCenteredText(x + boxRx, valueAreaTop, maxW, valueAreaH, value, maxW, 12, 6, '#fff') : ''}`
 }
@@ -348,9 +355,9 @@ const buildStats = (d, artIcons) => {
   const subTextW = offsetX + totalW - 10 - subTextX
 
   return `
-    ${statBox(d, artIcons, offsetX, MID_CONTENT_Y, boxW, boxH, 'flower', '时之沙', d.sandMain)}
-    ${statBox(d, artIcons, offsetX + boxW + gap, MID_CONTENT_Y, boxW, boxH, 'cup', '空之杯', d.gobMain)}
-    ${statBox(d, artIcons, offsetX + (boxW + gap) * 2, MID_CONTENT_Y, boxW, boxH, 'crown', '理之冠', d.cirMain)}
+    ${statBox(d, artIcons, offsetX, MID_CONTENT_Y, boxW, boxH, 'sands', '时之沙', d.sandMain)}
+    ${statBox(d, artIcons, offsetX + boxW + gap, MID_CONTENT_Y, boxW, boxH, 'goblet', '空之杯', d.gobMain)}
+    ${statBox(d, artIcons, offsetX + (boxW + gap) * 2, MID_CONTENT_Y, boxW, boxH, 'circle', '理之冠', d.cirMain)}
     ${rect(offsetX, subY, totalW, subH, LAYOUT.innerBoxFill, '', 0, LAYOUT.radius.inner)}
     ${text(subLabelX, subY + subH / 2, '副词条：', subLabelFs, { fill: LAYOUT.labelColor, weight: 500 })}
     ${wrappedLeftText(subTextX, subY, subTextW, subH, d.subStats, subTextW, 12, 6, '#fff', 4)}`
