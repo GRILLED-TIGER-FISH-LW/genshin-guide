@@ -411,6 +411,7 @@
 - **预览必须防抖**：`buildGuideSVG` 是 3840×2160 的整串字符串，`v-html` 一换就全部 `<image>` 重新解码。`svgRaw`（computed）+ `svg`（ref，停手 150ms 再赋值），导出前 `flushPreview()`。
 - **线条型图标不要描边**：`ui-icons.js` 的 `artifact` 组存的是**完整的一句 `<svg viewBox="0 0 1024 1024">…</svg>`**（`sands` 时之沙 / `goblet` 空之杯 / `circle` 理之冠），里面每一根线都是一条独立的闭合填充带。`inlineIcon()` 原样内嵌成子 `<svg>`，**不描边**：1024 视框里的 `stroke-width` 要乘 `size/1024` 才是视觉宽度（写 12 落在 18 单位的图标上只有 0.2px，只能糊边）；想要「只描最外围、镂空不描」必须先有实心剪影（求并集），这些数据里没有，运行时也做不到。结论：**不描边，放大图标**（`iconSize` 12 → 18）。
 - **`ui-icons.js` 的键名**：`artifact` 用 `sands` / `goblet` / `circle`，`element` 用官方写法 `pyro` / `hydro` / `anemo` / `electro` / `dendro` / `cryo` / `geo` / `none`。**改 `element` 键名要同时改 `elementColors` 的第三列**（它是键的唯一来源），否则元素图标会全空。
+- **线条型图标要「外圈」只能靠剪影**：`sandsRing` / `gobletRing` / `circleRing` 是离线算出来的**实心剪影外环**（把路径光栅化 → 边界灌水灌平线间空隙 → 取 1px 宽的环 → 简化成 path）。`inlineIcon()` 先画这个环（`fill-rule="evenodd"`，外圈 + 内圈），再把原图盖上去，所以金色只出现在最外缘、镂空一点不碰。**别改用 `stroke` 或 SVG 滤镜**：`stroke` 会沿每一根线描（连同镂空边缘），`feMorphology` 那套在 Safari 上导出时不可靠。要改环宽就改 `guideChart` 里 `scale()` 的环路径数据（环是离线按 `iconSize = 18` 折好的 1px）。
 
 ### 待办：图片处理功能拆分（2026-11-29 记录，未开始）
 
