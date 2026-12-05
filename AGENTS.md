@@ -409,6 +409,8 @@
 - **同一张图并发去重**：`pending[ck]` 共用同一个 Promise。输入框连续 blur 会重复触发，否则多条请求插队、先回来的可能还是旧结果。
 - **匹配失败不许静默**：`matchIconInfo()` 把「字典里没有这个名字（nomatch）」和「图没取下来（error）」分开，页面分别 toast。`matchIcon()` 保持原样给批量补齐用（那里静默是对的）。**失败时不要清空已有的图**（老代码 `cell.img = await matchIcon(...)` 就是这个毛病）。
 - **预览必须防抖**：`buildGuideSVG` 是 3840×2160 的整串字符串，`v-html` 一换就全部 `<image>` 重新解码。`svgRaw`（computed）+ `svg`（ref，停手 150ms 再赋值），导出前 `flushPreview()`。
+- **线条型图标不要描边**：`ui-icons.js` 的 `artifact` 组存的是**完整的一句 `<svg viewBox="0 0 1024 1024">…</svg>`**（`sands` 时之沙 / `goblet` 空之杯 / `circle` 理之冠），里面每一根线都是一条独立的闭合填充带。`inlineIcon()` 原样内嵌成子 `<svg>`，**不描边**：1024 视框里的 `stroke-width` 要乘 `size/1024` 才是视觉宽度（写 12 落在 18 单位的图标上只有 0.2px，只能糊边）；想要「只描最外围、镂空不描」必须先有实心剪影（求并集），这些数据里没有，运行时也做不到。结论：**不描边，放大图标**（`iconSize` 12 → 18）。
+- **`ui-icons.js` 的键名**：`artifact` 用 `sands` / `goblet` / `circle`，`element` 用官方写法 `pyro` / `hydro` / `anemo` / `electro` / `dendro` / `cryo` / `geo` / `none`。**改 `element` 键名要同时改 `elementColors` 的第三列**（它是键的唯一来源），否则元素图标会全空。
 
 ### 待办：图片处理功能拆分（2026-11-29 记录，未开始）
 

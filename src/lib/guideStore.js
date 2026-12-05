@@ -260,17 +260,27 @@ export async function rematchMissing(d) {
     })
   }
 
-  /* 元素图 */
-  if (!d.nameBgImgManual && !d.nameBgImgDeleted && element) {
-    const url = `${ELEMENT_DIR}${element}.png`
-    tasks.push(async () => {
-      const meta = await loadImageMeta(url)
-      return () => {
-        d.nameBgImg = url
-        d.nameBgImgMeta = meta
+  /* 元素图：选了元素就换图；选了「无」（element 为空）就把旧的那张清掉 ——
+     以前只在 element 存在时才排队，于是「先选火、再选无、再补素材」时旧底图会
+     一直留着。手传的（Manual）、手删的（Deleted）照样不动。 */
+  if (!d.nameBgImgManual && !d.nameBgImgDeleted) {
+    if (element) {
+      const url = `${ELEMENT_DIR}${element}.png`
+      tasks.push(async () => {
+        const meta = await loadImageMeta(url)
+        return () => {
+          d.nameBgImg = url
+          d.nameBgImgMeta = meta
+          d.nameBgImgManual = false
+        }
+      })
+    } else {
+      tasks.push(async () => () => {
+        d.nameBgImg = ''
+        d.nameBgImgMeta = null
         d.nameBgImgManual = false
-      }
-    })
+      })
+    }
   }
 
   /* 武器图标 */

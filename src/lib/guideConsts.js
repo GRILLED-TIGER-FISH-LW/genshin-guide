@@ -17,10 +17,10 @@ export const SVG_H = 720
 export const FONT_FAMILY_DEFAULT = '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif'
 
 /* 元素配色：色板按钮、卡片里各面板标题前的小圆点同源。
-   第三位是 shared/ui-icons.js 的 element 组键（构建期模块里按 element.fire 取） */
+   第三位是 shared/ui-icons.js 的 element 组键（构建期模块里按 element.pyro 取） */
 export const elementColors = [
-  ['火', '#EC4923', 'fire'], ['水', '#498FCC', 'water'], ['风', '#359697', 'wind'], ['雷', '#6957C2', 'thunder'],
-  ['草', '#66AD16', 'grass'], ['冰', '#35AACC', 'ice'], ['岩', '#CC9046', 'rock'], ['无', '#939393', 'none'],
+  ['火', '#EC4923', 'pyro'], ['水', '#498FCC', 'hydro'], ['风', '#359697', 'anemo'], ['雷', '#6957C2', 'electro'],
+  ['草', '#66AD16', 'dendro'], ['冰', '#35AACC', 'cryo'], ['岩', '#CC9046', 'geo'], ['无', '#939393', 'none'],
 ]
 
 export const LAYOUT = {
@@ -44,7 +44,9 @@ export const LAYOUT = {
   iconSize: 55, iconGap: 10, doubleGap: 2,
   weaponSlotY: 62.5, artifactSlotY: 207.5,
   weaponLabelOffsetY: 10, weaponLabelFs: 12,
-  stat: { boxW: 76, boxH: 62, gap: 10, subH: 45.5, subGap: 10, iconSize: 12, labelFs: 12, subLabelFs: 12 },
+  /* iconSize 从 12 提到 18：这三个圣遗物图标是「线条型」，12 个单位下线条只有
+     约 1 个卡片像素（导出 3840 也才 3px），糊得分辨不出。放大比描边管用。 */
+  stat: { boxW: 76, boxH: 62, gap: 10, subH: 45.5, subGap: 10, iconSize: 18, labelFs: 12, subLabelFs: 12 },
   talent: { colGap: 10, boxH: 62.5, labelFs: 12, valueFs: 20 },
   panel: { cols: 2, rows: 3, cellW: 115, cellH: 32.5, gapX: 10, gapY: 10, innerPadX: 10, labelFs: 12, valueFs: 12 },
   cons: { boxW: 120, boxH: 32.5, gapX: 10, gapY: 10, seqFs: 12, descFs: 10 },
