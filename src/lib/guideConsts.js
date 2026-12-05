@@ -44,9 +44,10 @@ export const LAYOUT = {
   iconSize: 55, iconGap: 10, doubleGap: 2,
   weaponSlotY: 62.5, artifactSlotY: 207.5,
   weaponLabelOffsetY: 10, weaponLabelFs: 12,
-  /* iconSize 从 12 提到 18：这三个圣遗物图标是「线条型」，12 个单位下线条只有
-     约 1 个卡片像素（导出 3840 也才 3px），糊得分辨不出。放大比描边管用。 */
-  stat: { boxW: 76, boxH: 62, gap: 10, subH: 45.5, subGap: 10, iconSize: 18, labelFs: 12, subLabelFs: 12 },
+  /* iconSize 16：和旁边的主词条标题同一档，外面再垫 1px 金边（垫片数据在
+     ui-icons.js 的 *Pad 里），整体占位 18。上一版直接放到 18 是把线条一起放大，
+     线条型图标放大后反而糊，改成「小图形 + 金边」后清楚得多。 */
+  stat: { boxW: 76, boxH: 62, gap: 10, subH: 45.5, subGap: 10, iconSize: 16, labelFs: 12, subLabelFs: 12 },
   talent: { colGap: 10, boxH: 62.5, labelFs: 12, valueFs: 20 },
   panel: { cols: 2, rows: 3, cellW: 115, cellH: 32.5, gapX: 10, gapY: 10, innerPadX: 10, labelFs: 12, valueFs: 12 },
   cons: { boxW: 120, boxH: 32.5, gapX: 10, gapY: 10, seqFs: 12, descFs: 10 },
