@@ -186,10 +186,20 @@ export const placeholder = (label = '') => {
    ② 「只描最外围、内部镂空不描」做不到：sands / goblet / circle 是线条型（每根线都是
       一条独立的闭合填充带），要先求并集得到实心剪影才能只描外边，那是几何运算，运行时没有。
    所以靠尺寸（LAYOUT.stat.iconSize）和元素色本身保证辨识度。 */
-const inlineIcon = (svg, cx, cy, size, theme) => {
+const inlineIcon = (svg, ring, cx, cy, size, theme) => {
   if (!svg) return ''
   const inner = String(svg).replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')
-  return `<svg x="${cx - size / 2}" y="${cy - size / 2}" width="${size}" height="${size}" viewBox="0 0 1024 1024" fill="${theme}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
+  const half = size / 2
+
+  /* 金色外圈：画的不是原图，是它的**实心剪影外环** —— 剪影早就把线条之间的空隙灌平了，
+     所以环只贴最外缘，镂空处完全碰不到（原图随后盖在上面，内侧半个环被压住）。
+     环宽是离线按 size=18 折好的 1 个视觉像素；改 iconSize 时它会按比例微微变化。
+     用 fill-rule="evenodd"：外圈 + 内圈 = 一个环，不是一块实心。 */
+  const band = ring
+    ? `<g transform="translate(${cx - half}, ${cy - half}) scale(${size / 1024})"><path d="${ring}" fill="${LAYOUT.labelColor}" fill-rule="evenodd"/></g>`
+    : ''
+
+  return `${band}<svg x="${cx - half}" y="${cy - half}" width="${size}" height="${size}" viewBox="0 0 1024 1024" fill="${theme}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
 }
 
 /* =========================================================================
@@ -337,7 +347,7 @@ const statBox = (d, artIcons, x, y, w, h, iconKey, title, value) => {
 
   return `
     ${rect(x, y, w, h, LAYOUT.innerBoxFill, '', 0, boxRx)}
-    ${inlineIcon(artIcons[iconKey], startX + iconSize / 2, centerY, iconSize, d.theme)}
+    ${inlineIcon(artIcons[iconKey], artIcons[`${iconKey}Ring`], startX + iconSize / 2, centerY, iconSize, d.theme)}
     ${text(startX + iconSize + gap, centerY, title, labelFs, { fill: LAYOUT.labelColor, weight: 500 })}
     ${value ? wrappedCenteredText(x + boxRx, valueAreaTop, maxW, valueAreaH, value, maxW, 12, 6, '#fff') : ''}`
 }
