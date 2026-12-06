@@ -306,6 +306,7 @@ function litRow(row, dictKey = '') {
   if (row.key && row.key !== dictKey) p.push(`key: "${escJs(row.key)}"`)
   if (row.star != null) p.push(`star: ${row.star}`)
   p.push(`order: ${row.order || 0}`)
+  if (row.sub) p.push(`sub: "${escJs(row.sub)}"`)
   if (row.url) p.push(`url: "${escJs(row.url)}"`)
   if (row.alt) p.push('alt: true')
   if (row.lock) p.push('lock: true')
@@ -356,6 +357,7 @@ function cloneRow(row) {
   if (row.alt) out.alt = true
   if (row.lock) out.lock = true
   if (row.nameLock) out.nameLock = true
+  if (row.sub) out.sub = row.sub
   if (row.card) out.card = { ...row.card }
   if (row.art) out.art = { ...row.art }
   return out
@@ -410,6 +412,7 @@ function dictToRows(dict, type) {
     if (item.alt) row.alt = true
     if (item.lock) row.lock = true
     if (item.nameLock) row.nameLock = true
+    if (item.sub) row.sub = item.sub
     const card = readSlot(item.card)
     const art = readSlot(item.art)
     if (card) row.card = card
@@ -787,6 +790,15 @@ export function useImageDict() {
     markDirty()
   }
 
+  /* 副名称：怪物专用，Boss 封面的第二行。源里没有这一列（yatta 的 specialName
+     会混进深渊变体人名），所以只认手填；清空就从条目里删掉，导出时也就不写。 */
+  function setSub(row, value) {
+    const v = String(value ?? '').trim()
+    if (v) row.sub = v
+    else delete row.sub
+    markDirty()
+  }
+
   function setStar(row, value) {
     row.star = Number(value)
     markDirty()
@@ -981,6 +993,10 @@ export function useImageDict() {
         id: Number(String(id).split('_')[0]) || 0,
         name: c.chsName,
         icon,
+        /* 图鉴分类（元素生命 / 异种魔兽 / 大世界生物…）。怪物查编号时靠它把
+           蟹 / 蜥 / 鱼 / 鸟这类「大世界生物」摘出去 —— 只看 id 前缀会误杀
+           28 区里的正经异种魔兽（如 28021801 太古硬猬兽）。 */
+        subType: c.subType || '',
         rank: (type === 'weapons' ? weaponStar(id) : null) || QUALITY_RANK[c.qualityType] || null,
         route: c.enName || '',
         source: 'lunaris',
@@ -1192,6 +1208,62 @@ export function useImageDict() {
     return map['n:' + n] || map['n:' + n.split('·')[0]] || null
   }
 
+  /* ---------------- 编号反查（只给怪物用） ----------------
+     武器的编号是固定的、圣遗物也一样，只有怪物「同一张图对应好几个编号」，所以要让人挑。
+     规则（和同步时的排除规则保持一致）：
+       · 只认 lunaris —— yatta 落后一整版，混进来只会更难挑；
+       · 只要 2 区条目（20–29：图鉴正式条目、世界 Boss、异种魔兽都在这一套）；
+       · 3 / 8 区是同一只怪另开的重复 id，28 区里的蟹 / 蜥 / 鱼 / 鸟是大世界生物，
+         这两类都不进候选（28 区的正经异种魔兽靠 subType 认，不会被误杀）；
+       · 源里的中文名只作参考显示 —— 选中后**只写编号，一个字都不改名字**。 */
+  const orderCandidates = ref([])
+  const orderTarget = ref(null)
+  const orderBusy = ref(false)
+
+  async function lookupOrders(row, silent = false) {
+    const target = row || activeRow.value
+    if (!target) return
+    const key = String(target.key || '')
+    if (!key) {
+      if (!silent) toast.error('这行还没有代号：先粘图标链接，或手填代号')
+      return
+    }
+
+    orderBusy.value = true
+    try {
+      const map = await ensureAmberIndex('monsters')
+      const WILDLIFE = ['CODEX_SUBTYPE_CRITTER', 'CODEX_SUBTYPE_ANIMAL', 'CODEX_SUBTYPE_AVIARY', 'CODEX_SUBTYPE_FISH']
+      const list = (map.byCode?.[key] || [])
+        .filter((it) => it.source !== 'amber' && /^2/.test(String(it.id)) && !WILDLIFE.includes(it.subType))
+        .sort((a, b) => Number(a.id) - Number(b.id))
+      if (!list.length) {
+        if (!silent) toast.error(`lunaris 里没有「${key}」这个代号，编号只能手填`)
+        return
+      }
+      orderTarget.value = target
+      orderCandidates.value = list
+    } catch (e) {
+      if (!silent) toast.error('查源失败：' + e.message)
+    } finally {
+      orderBusy.value = false
+    }
+  }
+
+  /* 选中候选 = 只改编号（名字不动）。setOrder 会把身份一起挪走，详情栏不会弹回列表 */
+  function pickOrder(item) {
+    const row = orderTarget.value
+    if (!row || !item) return
+    setOrder(row, Number(item.id))
+    toast.success(`编号已设为 ${item.id}（名称没动）`)
+    orderCandidates.value = []
+    orderTarget.value = null
+  }
+
+  function closeOrderLookup() {
+    orderCandidates.value = []
+    orderTarget.value = null
+  }
+
   /* 反查：这一条对应源里的哪个条目。from = 'name' | 'avatar' | 'card' */
   async function itemFrom(row, from) {
     if (from === 'name') return itemByName(row.name)
@@ -1380,15 +1452,18 @@ export function useImageDict() {
 
     const one = lines.length === 1 ? lines[0] : ''
     if (one) {
-      /* 怪物不做源匹配：源只负责给图。直接按链接 / 代号建一行，
-         名字 / 序号 / 星级手填，序号不从源带 */
+      /* 怪物不做源匹配：源只负责给图。按链接 / 代号建一行，名字手填。
+         建完顺手把候选编号摆出来（只列 lunaris 的 2 区条目），不选就保持 0。
+         名字只有「含中文」的输入才认 —— 源里的正式名和游戏里常不一样。 */
       if (tab.value === 'monsters') {
         const key = codeFrom(one, tab.value)
         const isUrl = /^https?:/i.test(one)
-        const row = { key, name: isUrl ? '' : one, order: 0, star: null, local: true }
+        const name = !isUrl && /[^\x00-\x7F]/.test(one) ? one : ''
+        const row = { key, name, order: 0, star: null, local: true }
         data.monsters.push(row)
         markDirty()
         activeKey.value = identOf('monsters', row)
+        await lookupOrders(row, true)
         return true
       }
       const cands = await resolveAdd(one)
@@ -1840,6 +1915,13 @@ export function useImageDict() {
     setNameLock,
     setLock,
     setStar,
+    setSub,
+    lookupOrders,
+    pickOrder,
+    closeOrderLookup,
+    orderCandidates,
+    orderTarget,
+    orderBusy,
     resolveAdd,
     addItem,
     addCandidates,

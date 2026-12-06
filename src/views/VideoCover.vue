@@ -185,15 +185,17 @@ async function matchBoss() {
   }
 
   try {
-    const url = await cover.findMonsterIcon(name)
-    if (!url) {
+    const found = await cover.findMonster(name)
+    if (!found.url) {
       s.bossAvatar = null
       ElMessage.error(`未找到「${name}」的怪物图标`)
       return
     }
-    const img = await cover.loadImage(url)
+    const img = await cover.loadImage(found.url)
     if (!img) throw new Error('图标解码失败')
-    s.bossAvatar = { url, w: img.width, h: img.height }
+    s.bossAvatar = { url: found.url, w: img.width, h: img.height }
+    /* 第二行是副名称：空着才用字典里的补，手填过的不覆盖 */
+    if (!s.sub2.trim() && found.sub) s.sub2 = found.sub
   } catch (err) {
     s.bossAvatar = null
     ElMessage.error(`图标加载失败：${err.message}`)

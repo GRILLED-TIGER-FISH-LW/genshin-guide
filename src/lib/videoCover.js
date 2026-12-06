@@ -241,11 +241,17 @@ function imageLib() {
   return imageLibTask
 }
 
-export async function findMonsterIcon(name) {
+/* 怪物：图标 + 字典里的副名称（Boss 封面第二行用）。
+   副名称是手填字段（源里没有），所以只从字典取，取不到就是空串。 */
+export async function findMonster(name) {
   const lib = await imageLib()
   if (!lib?.fromName) throw new Error('图标库缺少 fromName')
   const found = await lib.fromName('monsters', name)
-  return found?.dataURL || ''
+  return { url: found?.dataURL || '', sub: found?.sub || '' }
+}
+
+export async function findMonsterIcon(name) {
+  return (await findMonster(name)).url
 }
 
 /* =========================================================================
