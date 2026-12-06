@@ -430,8 +430,8 @@ function dictToRows(dict, type) {
     return migrateRow(row, type)
   })
 
-  /* 怪物：老字典的键是 8 位编号、order 也是编号。现在身份换成代号、编号退化成
-     1…N 的顺序号 —— 按原来的编号升序排一遍再重编号，顺序和以前一致。 */
+  /* 怪物：编号就是位置 —— 读进来按原编号排一遍再重编 1…N，顺序和以前一致；
+     老字典（键是 8 位编号、order 也是编号）也在这里一次迁掉。 */
   if (type === 'monsters') {
     rows.sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.key).localeCompare(String(b.key)))
     rows.forEach((r, i) => {
@@ -595,6 +595,17 @@ export function useImageDict() {
   const sorted = computed(() =>
     data[tab.value].slice().sort((a, b) => (a.order || 99999999) - (b.order || 99999999)),
   )
+
+  /* 编号框宽度跟着当前分类的最大位数走（角色 3 位、武器 / 圣遗物 5 位、怪物 1–2 位）：
+     视图那边按这个位数算像素宽度，不再一律写死 112px。 */
+  const orderDigits = computed(() => {
+    let max = 2
+    for (const r of data[tab.value] || []) {
+      const n = String(r.order || 0).length
+      if (n > max) max = n
+    }
+    return max
+  })
 
   const keyword = computed(() => search.value.trim().toLowerCase())
 
@@ -777,6 +788,9 @@ export function useImageDict() {
         row.order = next
         if (next > 0) row.name = findNameByOrder(next, row) || row.name
       }
+    } else if (tab.value === 'monsters') {
+      /* 怪物：编号是位置，改数字 = 插到那一位，后面的依次让位 */
+      placeMonster(row, next)
     } else {
       row.order = next
     }
@@ -819,27 +833,38 @@ export function useImageDict() {
     markDirty()
   }
 
-  /* 怪物：身份是代号，order 只是 1…N 的顺序号 —— 上下移动换个位置再统一重排，
-     所以「编号」永远等于它在列表里的第几行，不用手填、也不会跳号。 */
-  function renumberMonsters() {
-    data.monsters.forEach((r, i) => {
-      if (r.order !== i + 1) r.order = i + 1
+  /* 怪物的编号是**位置**（第几行）：改一个数字，后面的依次让位 ——
+     50 行里把新加的第 51 行改成 20，原来的 20 变 21、21 变 22……整列永远是 1…N 连续。
+     所以「上移 / 下移」= 把编号 ±1，走的是同一套插入逻辑。 */
+  function monstersInOrder() {
+    return data.monsters.slice().sort((a, b) => (a.order || 0) - (b.order || 0))
+  }
+
+  function nextMonsterOrder() {
+    return data.monsters.length + 1
+  }
+
+  /* 把 row 插到第 position 位（1 起）：先摘出来、插进去，再整列重编 1…N */
+  function placeMonster(row, position) {
+    const rest = monstersInOrder().filter((r) => r !== row)
+    const at = Math.min(Math.max(1, position || 1), rest.length + 1) - 1
+    rest.splice(at, 0, row)
+    rest.forEach((r, i) => {
+      r.order = i + 1
     })
+    markDirty()
   }
 
   function canMove(row, delta) {
-    const i = data.monsters.indexOf(row)
+    const list = monstersInOrder()
+    const i = list.indexOf(row)
     const j = i + delta
-    return i >= 0 && j >= 0 && j < data.monsters.length
+    return i >= 0 && j >= 0 && j < list.length
   }
 
   function moveMonster(row, delta) {
     if (!canMove(row, delta)) return
-    const list = data.monsters
-    const i = list.indexOf(row)
-    list.splice(i + delta, 0, list.splice(i, 1)[0])
-    renumberMonsters()
-    markDirty()
+    placeMonster(row, monstersInOrder().indexOf(row) + delta + 1)
   }
 
   function setStar(row, value) {
@@ -850,7 +875,11 @@ export function useImageDict() {
   function removeRow(row) {
     const idx = data[tab.value].indexOf(row)
     if (idx >= 0) data[tab.value].splice(idx, 1)
-    if (tab.value === 'monsters') renumberMonsters()
+    if (tab.value === 'monsters') {
+      monstersInOrder().forEach((r, i) => {
+        r.order = i + 1
+      })
+    }
     if (identOf(tab.value, row) === activeKey.value) activeKey.value = ''
     markDirty()
     toast.success('已删除')
@@ -1454,9 +1483,8 @@ export function useImageDict() {
         }
         const isUrl = /^https?:/i.test(one)
         const name = !isUrl && /[^\x00-\x7F]/.test(one) ? one : ''
-        const row = { key, name, order: 0, star: null, local: true }
+        const row = { key, name, order: nextMonsterOrder(), star: null, local: true }
         data.monsters.push(row)
-        renumberMonsters()
         markDirty()
         activeKey.value = identOf('monsters', row)
         return true
@@ -1911,6 +1939,7 @@ export function useImageDict() {
     setSub,
     moveMonster,
     canMove,
+    orderDigits,
     resolveAdd,
     addItem,
     addCandidates,
