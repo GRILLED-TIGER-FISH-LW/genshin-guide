@@ -65,6 +65,7 @@ const {
   setSub,
   moveMonster,
   canMove,
+  orderDigits,
   addCandidates,
   pickAddCandidate,
   removeRow,
@@ -108,6 +109,9 @@ const conflicts = ref([])
 const useSource = ref([])
 
 const isCharTab = computed(() => tab.value === 'characters')
+
+/* 编号框宽度 = 位数 × 9px + 两侧内边距与步进按钮（44px）；四类共用同一个控件 */
+const orderWidth = computed(() => `${orderDigits.value * 9 + 44}px`)
 
 /* 地址框的草稿：只对「当前选中的那条 + 那个槽位」有效，切行 / 切换页签自动作废 */
 const draft = ref({ key: '', value: '' })
@@ -369,6 +373,12 @@ onMounted(init)
             <span class="flex flex-wrap items-center gap-1">
               <el-text size="small" class="ah-text-muted">No.{{ row.order || 0 }}</el-text>
               <el-text v-if="row.star" size="small" class="text-gold">{{ row.star }}★</el-text>
+              <el-text v-if="tab === 'monsters' && row.sub" size="small" truncated class="ah-text-muted">
+                {{ row.sub }}
+              </el-text>
+              <el-tag v-else-if="tab === 'monsters'" size="small" type="info" effect="plain">
+                缺副名称
+              </el-tag>
               <el-tag v-if="slotAlt(row, '')" size="small" type="warning" effect="plain">备用源</el-tag>
               <el-tag v-if="isCharTab && missingCard(row)" size="small" type="info" effect="plain">
                 缺名片
@@ -399,18 +409,15 @@ onMounted(init)
 
           <div class="grid grid-cols-1 gap-2 rounded-panel border border-line bg-surface p-3">
             <div class="flex min-w-0 items-center gap-2">
-              <!-- 怪物的「编号」就是它在列表里的第几行，只读；改顺序用下面的上下移动 -->
-              <el-text v-if="tab === 'monsters'" class="shrink-0" aria-label="编号">
-                No.{{ activeRow.order || 0 }}
-              </el-text>
+              <!-- 编号：四类同一个控件，手填数字；宽度按当前分类的最大位数算。
+                   怪物填的是「第几位」—— 改完后面的行依次让位 -->
               <el-input-number
-                v-else
                 :model-value="activeRow.order || 0"
-                :min="0"
+                :min="tab === 'monsters' ? 1 : 0"
                 size="small"
                 controls-position="right"
-                style="width: 112px"
-                aria-label="序号"
+                :style="{ width: orderWidth, minWidth: '56px' }"
+                aria-label="编号"
                 @change="setOrder(activeRow, $event)"
               />
               <el-input
@@ -432,7 +439,7 @@ onMounted(init)
                 下移
               </el-button>
               <el-text size="small" truncated class="min-w-0 flex-1 ah-text-muted">
-                编号 = 顺序，不用手填
+                编号 = 第几位，改完后面的依次让位
               </el-text>
             </div>
 
