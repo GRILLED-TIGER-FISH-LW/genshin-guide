@@ -178,11 +178,17 @@ function codeFrom(input, type = '', slot = '') {
 /* 英文名：头像表是 'Amber'，名片表是 'Amber: Bunny' / 'Kirara: Neko Box' —— 取冒号前那段 */
 const routeKey = (s) => String(s || '').split(':')[0].trim().toLowerCase()
 
-/* 一条条目的识别码（去重用）：
-   角色 = 代号（头像代号唯一，能一一对应）；武器 / 圣遗物 / 怪物 = ID ——
-   这三个分类只有 ID 是唯一的，同一张图会被好几条共用，按代号去重会把条目吃掉。 */
-const identOf = (type, row) =>
-  type === 'characters' ? row.key || '' : String(row.order || row.key || '')
+/* 一条条目的识别码（= 字典的键，去重用）。四类不一样：
+     · 角色        用**中文名**。头像代号本身就不准（Ambor / Noel / Feiyan），
+                   对着字典认不出谁是谁；名字空着才退英文名，最后才退代号。
+     · 武器 / 圣遗物 用**编号**。源里就有、全局唯一，拿它当键还能天然排序。
+     · 怪物        用**代号**。怪物根本没有「编号」这回事（地方传奇连图鉴条目
+                   都不收，三家园鉴站都查不到），所以 order 只是 1…N 的顺序号。 */
+const identOf = (type, row) => {
+  if (type === 'characters') return row.name || row.en || row.key || ''
+  if (type === 'monsters') return row.key || ''
+  return String(row.order || row.key || '')
+}
 
 /* 仓库内路径（shared/… / ../shared/… / /genshin-guide/shared/…）→ 站点绝对路径。
    http 开头的不动。 */
@@ -307,6 +313,7 @@ function litRow(row, dictKey = '') {
   if (row.star != null) p.push(`star: ${row.star}`)
   p.push(`order: ${row.order || 0}`)
   if (row.sub) p.push(`sub: "${escJs(row.sub)}"`)
+  if (row.en) p.push(`en: "${escJs(row.en)}"`)
   if (row.url) p.push(`url: "${escJs(row.url)}"`)
   if (row.alt) p.push('alt: true')
   if (row.lock) p.push('lock: true')
@@ -358,6 +365,7 @@ function cloneRow(row) {
   if (row.lock) out.lock = true
   if (row.nameLock) out.nameLock = true
   if (row.sub) out.sub = row.sub
+  if (row.en) out.en = row.en
   if (row.card) out.card = { ...row.card }
   if (row.art) out.art = { ...row.art }
   return out
@@ -399,13 +407,15 @@ function migrateRow(row, type) {
 
 function dictToRows(dict, type) {
   const obj = dict[type] || {}
-  return Object.keys(obj).map((k) => {
+  const keyed = type === 'weapons' || type === 'artifacts'
+  const rows = Object.keys(obj).map((k) => {
     const item = obj[k] || {}
-    /* 角色：键就是代号；三个分类：键是 ID，代号存在条目里的 key
-       （老字典没有这个字段 → 退回用键当代号，照样读得进来） */
-    const key = type === 'characters' ? k : item.key || k
-    const order = item.order || (type === 'characters' ? 0 : parseInt(k, 10) || 0)
+    /* 代号一律存在条目里的 key（老字典没这个字段 → 退回用键当代号）。
+       只有武器 / 圣遗物的键是编号，可以拿键推 order。 */
+    const key = item.key || k
+    const order = item.order || (keyed ? parseInt(k, 10) || 0 : 0)
     const row = { key, name: item.name || '', order }
+    if (item.en) row.en = item.en
     if (item.star != null) row.star = item.star
     if (item.local) row.local = true
     if (item.url) row.url = item.url
@@ -419,6 +429,16 @@ function dictToRows(dict, type) {
     if (art) row.art = art
     return migrateRow(row, type)
   })
+
+  /* 怪物：老字典的键是 8 位编号、order 也是编号。现在身份换成代号、编号退化成
+     1…N 的顺序号 —— 按原来的编号升序排一遍再重编号，顺序和以前一致。 */
+  if (type === 'monsters') {
+    rows.sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.key).localeCompare(String(b.key)))
+    rows.forEach((r, i) => {
+      r.order = i + 1
+    })
+  }
+  return rows
 }
 
 function readLog() {
@@ -799,6 +819,29 @@ export function useImageDict() {
     markDirty()
   }
 
+  /* 怪物：身份是代号，order 只是 1…N 的顺序号 —— 上下移动换个位置再统一重排，
+     所以「编号」永远等于它在列表里的第几行，不用手填、也不会跳号。 */
+  function renumberMonsters() {
+    data.monsters.forEach((r, i) => {
+      if (r.order !== i + 1) r.order = i + 1
+    })
+  }
+
+  function canMove(row, delta) {
+    const i = data.monsters.indexOf(row)
+    const j = i + delta
+    return i >= 0 && j >= 0 && j < data.monsters.length
+  }
+
+  function moveMonster(row, delta) {
+    if (!canMove(row, delta)) return
+    const list = data.monsters
+    const i = list.indexOf(row)
+    list.splice(i + delta, 0, list.splice(i, 1)[0])
+    renumberMonsters()
+    markDirty()
+  }
+
   function setStar(row, value) {
     row.star = Number(value)
     markDirty()
@@ -807,6 +850,7 @@ export function useImageDict() {
   function removeRow(row) {
     const idx = data[tab.value].indexOf(row)
     if (idx >= 0) data[tab.value].splice(idx, 1)
+    if (tab.value === 'monsters') renumberMonsters()
     if (identOf(tab.value, row) === activeKey.value) activeKey.value = ''
     markDirty()
     toast.success('已删除')
@@ -993,10 +1037,6 @@ export function useImageDict() {
         id: Number(String(id).split('_')[0]) || 0,
         name: c.chsName,
         icon,
-        /* 图鉴分类（元素生命 / 异种魔兽 / 大世界生物…）。怪物查编号时靠它把
-           蟹 / 蜥 / 鱼 / 鸟这类「大世界生物」摘出去 —— 只看 id 前缀会误杀
-           28 区里的正经异种魔兽（如 28021801 太古硬猬兽）。 */
-        subType: c.subType || '',
         rank: (type === 'weapons' ? weaponStar(id) : null) || QUALITY_RANK[c.qualityType] || null,
         route: c.enName || '',
         source: 'lunaris',
@@ -1076,7 +1116,7 @@ export function useImageDict() {
   /* API 条目 → 字段。**不带任何排除规则**，手动粘贴也用它。 */
   function deriveFields(type, item, cards = null) {
     if (type === 'characters') {
-      const out = { name: item.name, star: item.rank || 5, order: nameToOrder[item.name] || 0 }
+      const out = { name: item.name, en: item.route || '', star: item.rank || 5, order: nameToOrder[item.name] || 0 }
       const card = item.cardCode || cardCodeFor(item, cards)
       if (card) out.card = { key: card, url: '' }
       return out
@@ -1208,62 +1248,6 @@ export function useImageDict() {
     return map['n:' + n] || map['n:' + n.split('·')[0]] || null
   }
 
-  /* ---------------- 编号反查（只给怪物用） ----------------
-     武器的编号是固定的、圣遗物也一样，只有怪物「同一张图对应好几个编号」，所以要让人挑。
-     规则（和同步时的排除规则保持一致）：
-       · 只认 lunaris —— yatta 落后一整版，混进来只会更难挑；
-       · 只要 2 区条目（20–29：图鉴正式条目、世界 Boss、异种魔兽都在这一套）；
-       · 3 / 8 区是同一只怪另开的重复 id，28 区里的蟹 / 蜥 / 鱼 / 鸟是大世界生物，
-         这两类都不进候选（28 区的正经异种魔兽靠 subType 认，不会被误杀）；
-       · 源里的中文名只作参考显示 —— 选中后**只写编号，一个字都不改名字**。 */
-  const orderCandidates = ref([])
-  const orderTarget = ref(null)
-  const orderBusy = ref(false)
-
-  async function lookupOrders(row, silent = false) {
-    const target = row || activeRow.value
-    if (!target) return
-    const key = String(target.key || '')
-    if (!key) {
-      if (!silent) toast.error('这行还没有代号：先粘图标链接，或手填代号')
-      return
-    }
-
-    orderBusy.value = true
-    try {
-      const map = await ensureAmberIndex('monsters')
-      const WILDLIFE = ['CODEX_SUBTYPE_CRITTER', 'CODEX_SUBTYPE_ANIMAL', 'CODEX_SUBTYPE_AVIARY', 'CODEX_SUBTYPE_FISH']
-      const list = (map.byCode?.[key] || [])
-        .filter((it) => it.source !== 'amber' && /^2/.test(String(it.id)) && !WILDLIFE.includes(it.subType))
-        .sort((a, b) => Number(a.id) - Number(b.id))
-      if (!list.length) {
-        if (!silent) toast.error(`lunaris 里没有「${key}」这个代号，编号只能手填`)
-        return
-      }
-      orderTarget.value = target
-      orderCandidates.value = list
-    } catch (e) {
-      if (!silent) toast.error('查源失败：' + e.message)
-    } finally {
-      orderBusy.value = false
-    }
-  }
-
-  /* 选中候选 = 只改编号（名字不动）。setOrder 会把身份一起挪走，详情栏不会弹回列表 */
-  function pickOrder(item) {
-    const row = orderTarget.value
-    if (!row || !item) return
-    setOrder(row, Number(item.id))
-    toast.success(`编号已设为 ${item.id}（名称没动）`)
-    orderCandidates.value = []
-    orderTarget.value = null
-  }
-
-  function closeOrderLookup() {
-    orderCandidates.value = []
-    orderTarget.value = null
-  }
-
   /* 反查：这一条对应源里的哪个条目。from = 'name' | 'avatar' | 'card' */
   async function itemFrom(row, from) {
     if (from === 'name') return itemByName(row.name)
@@ -1379,6 +1363,7 @@ export function useImageDict() {
       order: f.order || 0,
       star: f.star,
     }
+    if (f.en) row.en = f.en
     /* 源里这条只有备用源有 → 图也走备用源 */
     if (item.source === 'amber') row.alt = true
     if (f.card) row.card = { ...f.card }
@@ -1452,18 +1437,28 @@ export function useImageDict() {
 
     const one = lines.length === 1 ? lines[0] : ''
     if (one) {
-      /* 怪物不做源匹配：源只负责给图。按链接 / 代号建一行，名字手填。
-         建完顺手把候选编号摆出来（只列 lunaris 的 2 区条目），不选就保持 0。
-         名字只有「含中文」的输入才认 —— 源里的正式名和游戏里常不一样。 */
+      /* 怪物不做源匹配：源只负责给图。按链接 / 代号建一行，名字手填、编号自动
+         排到末尾（顺序号）。名字只有「含中文」的输入才认 —— 源里的正式名和游戏
+         里常不一样。身份就是代号，所以同一只怪不要建两行。 */
       if (tab.value === 'monsters') {
         const key = codeFrom(one, tab.value)
+        if (!key) {
+          toast.error('没认出代号：粘这只怪的图标链接，或直接填代号（如 Slime_Moon_01）')
+          return false
+        }
+        const same = data.monsters.find((r) => r.key === key)
+        if (same) {
+          activeKey.value = identOf('monsters', same)
+          toast.error(`「${same.name || key}」已经在列表里了`)
+          return false
+        }
         const isUrl = /^https?:/i.test(one)
         const name = !isUrl && /[^\x00-\x7F]/.test(one) ? one : ''
         const row = { key, name, order: 0, star: null, local: true }
         data.monsters.push(row)
+        renumberMonsters()
         markDirty()
         activeKey.value = identOf('monsters', row)
-        await lookupOrders(row, true)
         return true
       }
       const cands = await resolveAdd(one)
@@ -1658,7 +1653,7 @@ export function useImageDict() {
           const row = { ...item }
           delete row.source
           if (item.source === 'amber') row.alt = true
-          merged[idKey] = row
+          merged[identOf(type, row)] = row
           return
         }
         if (prev.lock) {
@@ -1670,6 +1665,7 @@ export function useImageDict() {
         /* 这条只有备用源有，而本地这行还没定图 → 图走备用源 */
         if (item.source === 'amber' && !prev.url && !prev.alt) next.alt = true
         if (item.name) next.name = item.name
+        if (item.en) next.en = item.en
         if (item.star != null) next.star = item.star
         if (item.order) next.order = item.order
 
@@ -1718,12 +1714,9 @@ export function useImageDict() {
         merged[k] = cloneRow(byIdent[k])
       })
 
-      data[type] = Object.keys(merged).map((k) => {
-        const row = cloneRow(merged[k])
-        /* 角色：识别码就是代号，字典键 = 代号；三个分类：识别码是 ID，
-           key 仍是图标代号（拼图用），不能拿 k 覆盖它 */
-        return type === 'characters' ? { ...row, key: k } : row
-      })
+      /* 键是识别码（角色 = 中文名、武器 / 圣遗物 = 编号、怪物 = 代号），
+         key 始终是图标代号（拼图用）—— 谁也不能拿 k 覆盖它 */
+      data[type] = Object.keys(merged).map((k) => cloneRow(merged[k]))
     })
 
     /* ---- 源里没有的角色（未实装）：同步补不到名片，这里按「代号同名代换」再试一次 ---- */
@@ -1916,12 +1909,8 @@ export function useImageDict() {
     setLock,
     setStar,
     setSub,
-    lookupOrders,
-    pickOrder,
-    closeOrderLookup,
-    orderCandidates,
-    orderTarget,
-    orderBusy,
+    moveMonster,
+    canMove,
     resolveAdd,
     addItem,
     addCandidates,
