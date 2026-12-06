@@ -6,10 +6,14 @@
 #   DELETES  一行一个路径（文件或目录都行）
 #   CHECKS   一行一条命令，非 0 即中止
 #
-# 基准：main @ a18c629
-#   （PR #64 reorg: dict-ui 已合并；之后两次「Add files via upload」是你导出的 image-dict.js）
-# 这批只做一件临时的事：视频封面 Boss 模式的头像大小可调，地址带 ?dbg=avatar 才出现。
-#   正常打开页面看不到、行为不变；调完把数值写死，这 3 块连同调试面板一起删。
+# 基准：main @ 04040ef（PR #65 reorg: dbg-avatar 已合并 —— 调试入口已在里，这批删掉它）
+# 这批做两件事：
+#   ① Boss 头像 scale 定稿 0.56，临时的 ?dbg=avatar 调试入口（脚本 + 面板）全删
+#   ② 导出文件名：
+#        一图流  = 001.兹白_20261207.png / 001.兹白.json      （编号.角色名，点号只此一种）
+#        视频封面 = No.001_兹白_20261207.png（两条副标题用 _ 拼，主标题不进文件名）
+#        合集封面 = 主标题_副标题_20261207.png
+#        封面系配置 JSON 与 PNG 同名；日期戳统一 YYYYMMDD
 #
 # 跑法：改这个文件 → 提交 → Actions → Reorg → Run workflow（清单名 = 分支名）
 
@@ -20,20 +24,16 @@
 ### src/lib/videoCover.js
 <<<<
         x: 2650,
-        scale: 0.5,
-        rounded: 100,
->>>>
-<<<<
-        x: 2650,
         /* 临时调试：地址带 ?dbg=avatar 时由滑杆给值，平时就是 0.5 */
         scale: s.bossAvatarScale ?? 0.5,
         rounded: 100,
 >>>>
-### src/views/VideoCover.vue
 <<<<
-const svgEl = ref(null)
-const bgImg = ref(null)
+        x: 2650,
+        scale: 0.56,
+        rounded: 100,
 >>>>
+### src/views/VideoCover.vue
 <<<<
 const svgEl = ref(null)
 const bgImg = ref(null)
@@ -49,10 +49,11 @@ const avatarScaleDbg = computed({
   },
 })
 >>>>
-### src/views/VideoCover.vue
 <<<<
-      <!-- ① 攻略模式 -->
+const svgEl = ref(null)
+const bgImg = ref(null)
 >>>>
+### src/views/VideoCover.vue
 <<<<
       <!-- 临时调试：Boss 头像大小（?dbg=avatar 才出现） -->
       <section
@@ -71,11 +72,149 @@ const avatarScaleDbg = computed({
 
       <!-- ① 攻略模式 -->
 >>>>
+<<<<
+      <!-- ① 攻略模式 -->
+>>>>
+### src/lib/videoCover.js
+<<<<
+/* 文件名：副标题 → 第一行 → 主标题 → 兜底 */
+export function pngName(s) {
+  const raw = s.sub2?.trim() || s.sub1?.trim() || s.mainText?.trim() || '视频封面'
+  return `${raw.replace(/[\r\n]+/g, '').replace(/[\\/:*?"<>|]/g, '_')}_${stamp()}.png`
+}
+>>>>
+<<<<
+/* 文件名 = 两条副标题 + 日期戳（PNG 与配置 JSON 同一套，只换扩展名）。
+   只用副标题，不用主标题 —— 主标题在角色 / Boss 模式下是模式固定文案。
+   角色攻略的副标题本身就是 `No.001` + 角色名，拼出来是 `No.001_兹白_20261207`；
+   「编号.角色名」那种点号只属于一图流（见 CharacterGuide 的 exportName）。
+   多行文字按行拆开、用空格接回去；空的分量跳过；全空才退回「视频封面」。 */
+export function coverBaseName(s) {
+  const parts = [s.sub1, s.sub2]
+    .map((t) => String(t || '').split(/[\r\n]+/).map((x) => x.trim()).filter(Boolean).join(' '))
+    .filter(Boolean)
+  const raw = (parts.join('_') || '视频封面').replace(/[\\/:*?"<>|]/g, '_')
+  return `${raw}_${stamp()}`
+}
+
+export function pngName(s) {
+  return `${coverBaseName(s)}.png`
+}
+>>>>
+### src/lib/videoCover.js
+<<<<
+  return {
+    text: JSON.stringify(out, null, 2),
+    filename: `视频封面配置_${stamp()}.json`,
+  }
+>>>>
+<<<<
+  return {
+    text: JSON.stringify(out, null, 2),
+    /* 与导出的 PNG 同名，只换扩展名 */
+    filename: `${coverBaseName(s)}.json`,
+  }
+>>>>
+### src/lib/collectionCover.js
+<<<<
+/* 文件名取主标题第一行，去掉文件名不接受的字符 */
+export function pngName(title) {
+  const first = String(title || '').split(/\r?\n/).find((line) => line.trim()) || '合集封面'
+  const d = new Date()
+  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
+  return `${first.trim().replace(/[\\/:*?"<>|]/g, '_')}_${stamp}.png`
+}
+>>>>
+<<<<
+/* 文件名 = 主标题 + 副标题 + 日期戳（两个标题都拼上，`_` 连；全空才退回「合集封面」） */
+export function pngName(title, subtitle) {
+  const parts = [title, subtitle]
+    .map((t) => String(t || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).join(' '))
+    .filter(Boolean)
+  const raw = (parts.join('_') || '合集封面').replace(/[\\/:*?"<>|]/g, '_')
+  const d = new Date()
+  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
+  return `${raw}_${stamp}.png`
+}
+>>>>
+### src/views/CollectionCover.vue
+<<<<
+    cover.download(blob, cover.pngName(title.value))
+>>>>
+<<<<
+    cover.download(blob, cover.pngName(title.value, subtitle.value))
+>>>>
+### src/views/CharacterGuide.vue
+<<<<
+const dayStamp = () => {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+>>>>
+<<<<
+/* 日期戳统一 YYYYMMDD（与视频封面 / 合集封面同一个写法） */
+const dayStamp = () => {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
+}
+>>>>
+### src/views/CharacterGuide.vue
+<<<<
+    const name = (s.charName.trim() || '角色卡').replace(/[\\/:*?"<>|]/g, '_')
+    download(blob, `${name}_${dayStamp()}.png`)
+>>>>
+<<<<
+    /* 导出名与配置同一套：三位编号.角色名（编号取字典 order），查不到编号就只用名字 */
+    const base = (await exportName()).replace(/\.json$/, '').replace(/[\\/:*?"<>|]/g, '_')
+    download(blob, `${base}_${dayStamp()}.png`)
+>>>>
+### CHANGELOG.md
+<<<<
+### 2026-12-07 · 图片字典：识别码按分类重定（角色用中文名、怪物用代号）；编号可手填、框宽自适应；副名称列
+>>>>
+<<<<
+### 2026-12-07 · 图片字典：识别码按分类重定（角色用中文名、怪物用代号）；编号可手填；副名称列；导出文件名统一
+>>>>
+### CHANGELOG.md
+<<<<
+- **经过**：① 先做过一版「查编号」（按代号查 lunaris 的 2 区条目、只改编号不改名），按上面的结论**整个撤掉** —— 详情栏的按钮、候选弹窗、`subType` 字段、`lookupOrders` / `pickOrder` 全删。② 识别码按分类重定：**角色 = 中文名**（名字空着才退英文名 `en`、最后才退代号）、**武器 / 圣遗物 = 编号**、**怪物 = 代号**。③ 怪物：`order` 退化成 **1…N 的顺序号**，详情栏不给数字框，改成「上移 / 下移」，移动后统一重排；新增排到末尾；同代号再加会选中已有那行而不是建第二行；删除后也重排；老字典（键是 8 位编号）读入时按原编号升序重排成 1…N，旧编号直接丢掉。④ 角色：字典键从代号换成中文名，导出成 `"安柏": { name: "安柏", key: "Ambor", en: "Amber", … }`；改名就是换身份，靠 `commitName` 里的 `reselect` 兜住；同步仍按名字合并，代号对不上只记一条「代号冲突」让你挑。⑤ 字典行加可选字段 `sub`（副名称，手填）：怪物页签多一行输入框，导出写进条目、导入读回来；Boss 模式第一行匹配成功后，**第二行空着才**用它补。⑥ 怪物编号改成和其余三类一样的手填数字框（同一个 `el-input-number`），填的是**第几位**：改成 20，原来的 20 变 21、21 变 22，后面的依次让位，整列永远 1…N 连续（上移 / 下移等于把编号 ±1，走同一套插入逻辑）；编号框宽度按当前分类的最大位数自适应（角色 3 位、武器 / 圣遗物 5 位、怪物 1–2 位，不再是写死的 112px）。⑦ 怪物列表行显示副名称，没填的挂一个「缺副名称」标签。
+>>>>
+<<<<
+- **经过**：① 先做过一版「查编号」（按代号查 lunaris 的 2 区条目、只改编号不改名），按上面的结论**整个撤掉** —— 详情栏的按钮、候选弹窗、`subType` 字段、`lookupOrders` / `pickOrder` 全删。② 识别码按分类重定：**角色 = 中文名**（名字空着才退英文名 `en`、最后才退代号）、**武器 / 圣遗物 = 编号**、**怪物 = 代号**。③ 怪物：`order` 退化成 **1…N 的顺序号**，详情栏不给数字框，改成「上移 / 下移」，移动后统一重排；新增排到末尾；同代号再加会选中已有那行而不是建第二行；删除后也重排；老字典（键是 8 位编号）读入时按原编号升序重排成 1…N，旧编号直接丢掉。④ 角色：字典键从代号换成中文名，导出成 `"安柏": { name: "安柏", key: "Ambor", en: "Amber", … }`；改名就是换身份，靠 `commitName` 里的 `reselect` 兜住；同步仍按名字合并，代号对不上只记一条「代号冲突」让你挑。⑤ 字典行加可选字段 `sub`（副名称，手填）：怪物页签多一行输入框，导出写进条目、导入读回来；Boss 模式第一行匹配成功后，**第二行空着才**用它补。⑥ 怪物编号改成和其余三类一样的手填数字框（同一个 `el-input-number`），填的是**第几位**：改成 20，原来的 20 变 21、21 变 22，后面的依次让位，整列永远 1…N 连续（上移 / 下移等于把编号 ±1，走同一套插入逻辑）；编号框宽度按当前分类的最大位数自适应（角色 3 位、武器 / 圣遗物 5 位、怪物 1–2 位，不再是写死的 112px）。⑦ 怪物列表行显示副名称，没填的挂一个「缺副名称」标签。⑧ 导出文件名统一（日期戳一律 `YYYYMMDD`）：**角色一图流** = `001.兹白_20261207.png`（三位编号**.**角色名，编号取字典 order、查不到就只用名字，和导出的配置 JSON 同一套）；**视频封面** = 两条副标题用 `_` 拼 + 日期（`No.001_兹白_20261207.png` / `虹彩史莱姆_创造之光的余晖_20261207.png` / 自定义的两行同理），**合集封面** = 主标题 + 副标题 + 日期；封面系的配置 JSON 与 PNG 同名、只换扩展名。点号只用在「编号.角色名」这一种。顺带把 Boss 头像的 `scale` 定稿成 **0.56**，临时的 `?dbg=avatar` 调试入口连同滑杆一起删掉。
+>>>>
+### CHANGELOG.md
+<<<<
+- **结果**：怪物不靠编号也排得清清楚楚（编号就是第几位，插一行进去后面的自动让位），字典里不再有查不到的编号；编号框宽度跟着当前分类的最大位数走，四类共用同一个控件；怪物列表一眼能看出谁还没填副名称；角色一眼认得出谁是谁；副名称有地方存、Boss 封面第二行能自动带出来；四类的键（中文名 / 编号 / 编号 / 代号）写进 `AGENTS.md`，免得下次再混。
+>>>>
+<<<<
+- **结果**：怪物不靠编号也排得清清楚楚（编号就是第几位，插一行进去后面的自动让位）；角色一眼认得出谁是谁；副名称有地方存、Boss 封面第二行能自动带出来；Boss 头像大小定型；四类导出（一图流图 / 一图流配置 / 封面图 / 封面配置）的文件名一眼能看出是谁的、哪天的。
+>>>>
+### AGENTS.md
+<<<<
+- 模糊层：半分辨率 + JPEG + 按「图 + 参数」缓存，只在参数变化时重算。
+>>>>
+<<<<
+- 模糊层：半分辨率 + JPEG + 按「图 + 参数」缓存，只在参数变化时重算。
+- **导出文件名**（日期戳一律 `YYYYMMDD`）：角色一图流 = `001.兹白_20261207.png`（三位编号**.**角色名，编号取字典 `order`，查不到就只用名字），配置 JSON 同名只换扩展名；视频封面 = **两条副标题**用 `_` 拼 + 日期（`No.001_兹白_20261207.png`；主标题是模式固定文案，不进文件名），配置 JSON 同名；合集封面 = 主标题 + 副标题 + 日期。**点号只用在「编号.角色名」**，其余一律下划线。
+>>>>
 
 == DELETES ==
 
 == CHECKS ==
-grep -q "s.bossAvatarScale ?? 0.5" src/lib/videoCover.js
-grep -q "dbg=avatar" src/views/VideoCover.vue
-grep -q "avatarScaleDbg" src/views/VideoCover.vue
-test "$(grep -c '<section' src/views/VideoCover.vue)" -eq "$(grep -c '</section>' src/views/VideoCover.vue)"
+grep -q "scale: 0.56," src/lib/videoCover.js
+! grep -q "bossAvatarScale" src/lib/videoCover.js
+! grep -q "avatarScaleDbg\|dbg=avatar" src/views/VideoCover.vue
+grep -q "const parts = \[s.sub1, s.sub2\]" src/lib/videoCover.js
+! grep -q "s.mainText?.trim()" src/lib/videoCover.js
+grep -q "export function coverBaseName" src/lib/videoCover.js
+grep -q "coverBaseName(s)}.json" src/lib/videoCover.js
+grep -q "export function pngName(title, subtitle)" src/lib/collectionCover.js
+grep -q "const parts = \[title, subtitle\]" src/lib/collectionCover.js
+grep -q "cover.pngName(title.value, subtitle.value)" src/views/CollectionCover.vue
+grep -q "const base = (await exportName())" src/views/CharacterGuide.vue
+grep -qF "return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`" src/views/CharacterGuide.vue
+grep -q "^### 2026-12-07 · 图片字典：识别码按分类重定" CHANGELOG.md
+test "$(grep -c '^### ' CHANGELOG.md)" -eq 4
+grep -q "点号只用在「编号.角色名」" AGENTS.md
