@@ -179,12 +179,15 @@ export function drawCover(canvas, { bgImg, key, title, subtitle, fontName } = {}
 
 export const toPng = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
 
-/* 文件名取主标题第一行，去掉文件名不接受的字符 */
-export function pngName(title) {
-  const first = String(title || '').split(/\r?\n/).find((line) => line.trim()) || '合集封面'
+/* 文件名 = 主标题 + 副标题 + 日期戳（两个标题都拼上，`_` 连；全空才退回「合集封面」） */
+export function pngName(title, subtitle) {
+  const parts = [title, subtitle]
+    .map((t) => String(t || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).join(' '))
+    .filter(Boolean)
+  const raw = (parts.join('_') || '合集封面').replace(/[\\/:*?"<>|]/g, '_')
   const d = new Date()
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
-  return `${first.trim().replace(/[\\/:*?"<>|]/g, '_')}_${stamp}.png`
+  return `${raw}_${stamp}.png`
 }
 
 export function download(blob, filename) {
