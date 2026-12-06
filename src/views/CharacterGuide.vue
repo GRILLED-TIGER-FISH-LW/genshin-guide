@@ -308,10 +308,11 @@ async function clearAll() {
   saveState.value = '已清空'
 }
 
+/* 日期戳统一 YYYYMMDD（与视频封面 / 合集封面同一个写法） */
 const dayStamp = () => {
   const d = new Date()
   const p = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
 }
 
 /* 导出前把图片字段清空：配置 JSON 只存文字（名字 / 数值 / 描述），
@@ -408,8 +409,9 @@ async function exportPng() {
     const blob = await svgToPng(clone, SVG_W * PNG_SCALE, SVG_H * PNG_SCALE)
     if (!blob) throw new Error('画布导出失败')
 
-    const name = (s.charName.trim() || '角色卡').replace(/[\\/:*?"<>|]/g, '_')
-    download(blob, `${name}_${dayStamp()}.png`)
+    /* 导出名与配置同一套：三位编号.角色名（编号取字典 order），查不到编号就只用名字 */
+    const base = (await exportName()).replace(/\.json$/, '').replace(/[\\/:*?"<>|]/g, '_')
+    download(blob, `${base}_${dayStamp()}.png`)
     toast.success('图片已导出')
   } catch (err) {
     toast.error(`导出失败：${err.message}`)

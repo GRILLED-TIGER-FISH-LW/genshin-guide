@@ -24,17 +24,6 @@ const dicts = reactive({ orders: {}, art: {}, namecards: {}, logos: [] })
 const svgEl = ref(null)
 const bgImg = ref(null)
 
-/* 临时调试（地址带 ?dbg=avatar 才出现）：调 Boss 头像大小。
-   调完把这段、模板里那块调试面板、以及 videoCover.js 里 collectFloats 的
-   bossAvatarScale 一起删掉，把量好的数值写死成 scale。 */
-const avatarDbg = /(?:[?#&])dbg=avatar/.test(location.hash + location.search)
-const avatarScaleDbg = computed({
-  get: () => Math.round((s.bossAvatarScale ?? 0.5) * 100),
-  set: (v) => {
-    s.bossAvatarScale = (Number(v) || 50) / 100
-  },
-})
-
 /* 模糊/亮度滑杆带动 3840×2160 的模糊运算，预览等 80ms 再跟 */
 const heavy = ref({ blur: s.midBlur, brightness: s.midBrightness })
 let heavyTimer = 0
@@ -847,21 +836,6 @@ onMounted(async () => {
     </div>
 
     <main class="grid min-h-0 grid-cols-1 content-start gap-4 overflow-y-auto p-3 pb-24">
-      <!-- 临时调试：Boss 头像大小（?dbg=avatar 才出现） -->
-      <section
-        v-if="avatarDbg"
-        class="grid grid-cols-1 gap-2 rounded-panel border border-dashed border-line-2 bg-surface p-3"
-      >
-        <el-text size="small" class="ah-text-muted">
-          调试 · Boss 头像大小：scale = 头像高 ÷ 画布高（当前 {{ (avatarScaleDbg / 100).toFixed(2) }}，
-          导出 1080 高时约 {{ Math.round((avatarScaleDbg / 100) * 1080) }}px）
-        </el-text>
-        <div class="flex min-w-0 items-center gap-3">
-          <el-slider v-model="avatarScaleDbg" :min="20" :max="120" :step="1" class="min-w-0 flex-1" />
-          <el-input-number v-model="avatarScaleDbg" :min="20" :max="120" size="small" style="width: 96px" />
-        </div>
-      </section>
-
       <!-- ① 攻略模式 -->
       <section class="grid grid-cols-1 gap-2">
         <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">攻略模式</el-text>

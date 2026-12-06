@@ -159,7 +159,7 @@ async function exportPng() {
     if (!blob) throw new Error('画布导出失败')
     if (blob.size > 5 * 1024 * 1024) throw new Error('图片超过 5MB，请降低分辨率')
 
-    cover.download(blob, cover.pngName(title.value))
+    cover.download(blob, cover.pngName(title.value, subtitle.value))
     ElMessage.success('导出成功')
   } catch (err) {
     ElMessage.error(`导出失败：${err.message}`)

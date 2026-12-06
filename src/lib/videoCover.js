@@ -470,8 +470,7 @@ export function collectFloats(s) {
         w: s.bossAvatar.w,
         h: s.bossAvatar.h,
         x: 2650,
-        /* 临时调试：地址带 ?dbg=avatar 时由滑杆给值，平时就是 0.5 */
-        scale: s.bossAvatarScale ?? 0.5,
+        scale: 0.56,
         rounded: 100,
         underMiddle: true,
       })
@@ -633,10 +632,21 @@ export async function svgToPng(svgEl, fontCss) {
   }
 }
 
-/* 文件名：副标题 → 第一行 → 主标题 → 兜底 */
+/* 文件名 = 两条副标题 + 日期戳（PNG 与配置 JSON 同一套，只换扩展名）。
+   只用副标题，不用主标题 —— 主标题在角色 / Boss 模式下是模式固定文案。
+   角色攻略的副标题本身就是 `No.001` + 角色名，拼出来是 `No.001_兹白_20261207`；
+   「编号.角色名」那种点号只属于一图流（见 CharacterGuide 的 exportName）。
+   多行文字按行拆开、用空格接回去；空的分量跳过；全空才退回「视频封面」。 */
+export function coverBaseName(s) {
+  const parts = [s.sub1, s.sub2]
+    .map((t) => String(t || '').split(/[\r\n]+/).map((x) => x.trim()).filter(Boolean).join(' '))
+    .filter(Boolean)
+  const raw = (parts.join('_') || '视频封面').replace(/[\\/:*?"<>|]/g, '_')
+  return `${raw}_${stamp()}`
+}
+
 export function pngName(s) {
-  const raw = s.sub2?.trim() || s.sub1?.trim() || s.mainText?.trim() || '视频封面'
-  return `${raw.replace(/[\r\n]+/g, '').replace(/[\\/:*?"<>|]/g, '_')}_${stamp()}.png`
+  return `${coverBaseName(s)}.png`
 }
 
 /* =========================================================================
@@ -647,7 +657,8 @@ export function exportConfig(s) {
   const out = { ...s, fontData: '' }
   return {
     text: JSON.stringify(out, null, 2),
-    filename: `视频封面配置_${stamp()}.json`,
+    /* 与导出的 PNG 同名，只换扩展名 */
+    filename: `${coverBaseName(s)}.json`,
   }
 }
 
