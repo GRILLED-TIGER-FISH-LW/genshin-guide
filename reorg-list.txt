@@ -6,11 +6,13 @@
 #   DELETES  一行一个路径（文件或目录都行）
 #   CHECKS   一行一条命令，非 0 即中止
 #
-# 基准：main @ 43a6636（PR #61 reorg: icon-pad 已合并）
-# 这批 dict-order 做两件事（方案 C）：
-#   ① 怪物编号反查：只列 lunaris 的 2 区编号，选中只改 order，名字一个字都不动
-#   ② 副名称 sub 列（手填）：字典能存、导出带、Boss 封面第二行空着时自动补
-# 不做：名字反查、怪物自动建行、武器/圣遗物/角色的任何改动
+# 基准：main @ abc627e（PR #62 reorg: dict-order 已合并 —— 编号反查 + 副名称已在里）
+# 这批 dict-id 一次做完四件事：
+#   ① 撤掉编号反查（按钮 / 候选弹窗 / subType / lookupOrders 全删）
+#   ② 识别码按分类重定：角色 = 中文名、武器 / 圣遗物 = 编号、怪物 = 代号
+#   ③ 怪物：order 退化成 1…N 顺序号，详情栏用「上移 / 下移」调，旧 8 位编号丢弃
+#   ④ 角色导出带 en 英文名（中文名空着时兜底用）
+# 保留：副名称 sub（上一批已合，这批不动它）
 #
 # 跑法：改这个文件 → 提交 → Actions → Reorg → Run workflow（清单名 = 分支名）
 
@@ -20,66 +22,158 @@
 == EDITS ==
 ### src/composables/useImageDict.js
 <<<<
-  p.push(`order: ${row.order || 0}`)
+/* 一条条目的识别码（去重用）：
+   角色 = 代号（头像代号唯一，能一一对应）；武器 / 圣遗物 / 怪物 = ID ——
+   这三个分类只有 ID 是唯一的，同一张图会被好几条共用，按代号去重会把条目吃掉。 */
+const identOf = (type, row) =>
+  type === 'characters' ? row.key || '' : String(row.order || row.key || '')
 >>>>
 <<<<
-  p.push(`order: ${row.order || 0}`)
+/* 一条条目的识别码（= 字典的键，去重用）。四类不一样：
+     · 角色        用**中文名**。头像代号本身就不准（Ambor / Noel / Feiyan），
+                   对着字典认不出谁是谁；名字空着才退英文名，最后才退代号。
+     · 武器 / 圣遗物 用**编号**。源里就有、全局唯一，拿它当键还能天然排序。
+     · 怪物        用**代号**。怪物根本没有「编号」这回事（地方传奇连图鉴条目
+                   都不收，三家园鉴站都查不到），所以 order 只是 1…N 的顺序号。 */
+const identOf = (type, row) => {
+  if (type === 'characters') return row.name || row.en || row.key || ''
+  if (type === 'monsters') return row.key || ''
+  return String(row.order || row.key || '')
+}
+>>>>
+### src/composables/useImageDict.js
+<<<<
   if (row.sub) p.push(`sub: "${escJs(row.sub)}"`)
 >>>>
+<<<<
+  if (row.sub) p.push(`sub: "${escJs(row.sub)}"`)
+  if (row.en) p.push(`en: "${escJs(row.en)}"`)
+>>>>
 ### src/composables/useImageDict.js
 <<<<
-  if (row.nameLock) out.nameLock = true
->>>>
-<<<<
-  if (row.nameLock) out.nameLock = true
   if (row.sub) out.sub = row.sub
 >>>>
+<<<<
+  if (row.sub) out.sub = row.sub
+  if (row.en) out.en = row.en
+>>>>
 ### src/composables/useImageDict.js
 <<<<
-    if (item.nameLock) row.nameLock = true
->>>>
-<<<<
+function dictToRows(dict, type) {
+  const obj = dict[type] || {}
+  return Object.keys(obj).map((k) => {
+    const item = obj[k] || {}
+    /* 角色：键就是代号；三个分类：键是 ID，代号存在条目里的 key
+       （老字典没有这个字段 → 退回用键当代号，照样读得进来） */
+    const key = type === 'characters' ? k : item.key || k
+    const order = item.order || (type === 'characters' ? 0 : parseInt(k, 10) || 0)
+    const row = { key, name: item.name || '', order }
+    if (item.star != null) row.star = item.star
+    if (item.local) row.local = true
+    if (item.url) row.url = item.url
+    if (item.alt) row.alt = true
+    if (item.lock) row.lock = true
     if (item.nameLock) row.nameLock = true
     if (item.sub) row.sub = item.sub
+    const card = readSlot(item.card)
+    const art = readSlot(item.art)
+    if (card) row.card = card
+    if (art) row.art = art
+    return migrateRow(row, type)
+  })
+}
 >>>>
-### src/composables/useImageDict.js
 <<<<
-  function setNameLock(row, value) {
-    row.nameLock = !!value
-    markDirty()
-  }
->>>>
-<<<<
-  function setNameLock(row, value) {
-    row.nameLock = !!value
-    markDirty()
-  }
+function dictToRows(dict, type) {
+  const obj = dict[type] || {}
+  const keyed = type === 'weapons' || type === 'artifacts'
+  const rows = Object.keys(obj).map((k) => {
+    const item = obj[k] || {}
+    /* 代号一律存在条目里的 key（老字典没这个字段 → 退回用键当代号）。
+       只有武器 / 圣遗物的键是编号，可以拿键推 order。 */
+    const key = item.key || k
+    const order = item.order || (keyed ? parseInt(k, 10) || 0 : 0)
+    const row = { key, name: item.name || '', order }
+    if (item.en) row.en = item.en
+    if (item.star != null) row.star = item.star
+    if (item.local) row.local = true
+    if (item.url) row.url = item.url
+    if (item.alt) row.alt = true
+    if (item.lock) row.lock = true
+    if (item.nameLock) row.nameLock = true
+    if (item.sub) row.sub = item.sub
+    const card = readSlot(item.card)
+    const art = readSlot(item.art)
+    if (card) row.card = card
+    if (art) row.art = art
+    return migrateRow(row, type)
+  })
 
-  /* 副名称：怪物专用，Boss 封面的第二行。源里没有这一列（yatta 的 specialName
-     会混进深渊变体人名），所以只认手填；清空就从条目里删掉，导出时也就不写。 */
-  function setSub(row, value) {
-    const v = String(value ?? '').trim()
-    if (v) row.sub = v
-    else delete row.sub
-    markDirty()
+  /* 怪物：老字典的键是 8 位编号、order 也是编号。现在身份换成代号、编号退化成
+     1…N 的顺序号 —— 按原来的编号升序排一遍再重编号，顺序和以前一致。 */
+  if (type === 'monsters') {
+    rows.sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.key).localeCompare(String(b.key)))
+    rows.forEach((r, i) => {
+      r.order = i + 1
+    })
   }
+  return rows
+}
 >>>>
 ### src/composables/useImageDict.js
 <<<<
-  async function itemByName(name) {
-    const n = String(name || '').trim()
-    if (!n) return null
-    const map = await ensureAmberIndex(tab.value)
-    return map['n:' + n] || map['n:' + n.split('·')[0]] || null
-  }
+      const out = { name: item.name, star: item.rank || 5, order: nameToOrder[item.name] || 0 }
 >>>>
 <<<<
-  async function itemByName(name) {
-    const n = String(name || '').trim()
-    if (!n) return null
-    const map = await ensureAmberIndex(tab.value)
-    return map['n:' + n] || map['n:' + n.split('·')[0]] || null
-  }
+      const out = { name: item.name, en: item.route || '', star: item.rank || 5, order: nameToOrder[item.name] || 0 }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+      name: f.name || fallbackName || '',
+      order: f.order || 0,
+      star: f.star,
+    }
+>>>>
+<<<<
+      name: f.name || fallbackName || '',
+      order: f.order || 0,
+      star: f.star,
+    }
+    if (f.en) row.en = f.en
+>>>>
+### src/composables/useImageDict.js
+<<<<
+        if (item.name) next.name = item.name
+>>>>
+<<<<
+        if (item.name) next.name = item.name
+        if (item.en) next.en = item.en
+>>>>
+### src/composables/useImageDict.js
+<<<<
+          if (item.source === 'amber') row.alt = true
+          merged[idKey] = row
+>>>>
+<<<<
+          if (item.source === 'amber') row.alt = true
+          merged[identOf(type, row)] = row
+>>>>
+### src/composables/useImageDict.js
+<<<<
+      data[type] = Object.keys(merged).map((k) => {
+        const row = cloneRow(merged[k])
+        /* 角色：识别码就是代号，字典键 = 代号；三个分类：识别码是 ID，
+           key 仍是图标代号（拼图用），不能拿 k 覆盖它 */
+        return type === 'characters' ? { ...row, key: k } : row
+      })
+>>>>
+<<<<
+      /* 键是识别码（角色 = 中文名、武器 / 圣遗物 = 编号、怪物 = 代号），
+         key 始终是图标代号（拼图用）—— 谁也不能拿 k 覆盖它 */
+      data[type] = Object.keys(merged).map((k) => cloneRow(merged[k]))
+>>>>
+### src/composables/useImageDict.js
+<<<<
 
   /* ---------------- 编号反查（只给怪物用） ----------------
      武器的编号是固定的、圣遗物也一样，只有怪物「同一张图对应好几个编号」，所以要让人挑。
@@ -136,38 +230,77 @@
     orderCandidates.value = []
     orderTarget.value = null
   }
+
+>>>>
+<<<<
+
 >>>>
 ### src/composables/useImageDict.js
 <<<<
-      out[id] = {
-        id: Number(String(id).split('_')[0]) || 0,
-        name: c.chsName,
-        icon,
->>>>
-<<<<
-      out[id] = {
-        id: Number(String(id).split('_')[0]) || 0,
-        name: c.chsName,
         icon,
         /* 图鉴分类（元素生命 / 异种魔兽 / 大世界生物…）。怪物查编号时靠它把
            蟹 / 蜥 / 鱼 / 鸟这类「大世界生物」摘出去 —— 只看 id 前缀会误杀
            28 区里的正经异种魔兽（如 28021801 太古硬猬兽）。 */
         subType: c.subType || '',
+        rank:
+>>>>
+<<<<
+        icon,
+        rank:
 >>>>
 ### src/composables/useImageDict.js
 <<<<
-      /* 怪物不做源匹配：源只负责给图。直接按链接 / 代号建一行，
-         名字 / 序号 / 星级手填，序号不从源带 */
-      if (tab.value === 'monsters') {
-        const key = codeFrom(one, tab.value)
-        const isUrl = /^https?:/i.test(one)
-        const row = { key, name: isUrl ? '' : one, order: 0, star: null, local: true }
-        data.monsters.push(row)
-        markDirty()
-        activeKey.value = identOf('monsters', row)
-        return true
-      }
+  function setSub(row, value) {
+    const v = String(value ?? '').trim()
+    if (v) row.sub = v
+    else delete row.sub
+    markDirty()
+  }
 >>>>
+<<<<
+  function setSub(row, value) {
+    const v = String(value ?? '').trim()
+    if (v) row.sub = v
+    else delete row.sub
+    markDirty()
+  }
+
+  /* 怪物：身份是代号，order 只是 1…N 的顺序号 —— 上下移动换个位置再统一重排，
+     所以「编号」永远等于它在列表里的第几行，不用手填、也不会跳号。 */
+  function renumberMonsters() {
+    data.monsters.forEach((r, i) => {
+      if (r.order !== i + 1) r.order = i + 1
+    })
+  }
+
+  function canMove(row, delta) {
+    const i = data.monsters.indexOf(row)
+    const j = i + delta
+    return i >= 0 && j >= 0 && j < data.monsters.length
+  }
+
+  function moveMonster(row, delta) {
+    if (!canMove(row, delta)) return
+    const list = data.monsters
+    const i = list.indexOf(row)
+    list.splice(i + delta, 0, list.splice(i, 1)[0])
+    renumberMonsters()
+    markDirty()
+  }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  function removeRow(row) {
+    const idx = data[tab.value].indexOf(row)
+    if (idx >= 0) data[tab.value].splice(idx, 1)
+>>>>
+<<<<
+  function removeRow(row) {
+    const idx = data[tab.value].indexOf(row)
+    if (idx >= 0) data[tab.value].splice(idx, 1)
+    if (tab.value === 'monsters') renumberMonsters()
+>>>>
+### src/composables/useImageDict.js
 <<<<
       /* 怪物不做源匹配：源只负责给图。按链接 / 代号建一行，名字手填。
          建完顺手把候选编号摆出来（只列 lunaris 的 2 区条目），不选就保持 0。
@@ -184,14 +317,34 @@
         return true
       }
 >>>>
+<<<<
+      /* 怪物不做源匹配：源只负责给图。按链接 / 代号建一行，名字手填、编号自动
+         排到末尾（顺序号）。名字只有「含中文」的输入才认 —— 源里的正式名和游戏
+         里常不一样。身份就是代号，所以同一只怪不要建两行。 */
+      if (tab.value === 'monsters') {
+        const key = codeFrom(one, tab.value)
+        if (!key) {
+          toast.error('没认出代号：粘这只怪的图标链接，或直接填代号（如 Slime_Moon_01）')
+          return false
+        }
+        const same = data.monsters.find((r) => r.key === key)
+        if (same) {
+          activeKey.value = identOf('monsters', same)
+          toast.error(`「${same.name || key}」已经在列表里了`)
+          return false
+        }
+        const isUrl = /^https?:/i.test(one)
+        const name = !isUrl && /[^\x00-\x7F]/.test(one) ? one : ''
+        const row = { key, name, order: 0, star: null, local: true }
+        data.monsters.push(row)
+        renumberMonsters()
+        markDirty()
+        activeKey.value = identOf('monsters', row)
+        return true
+      }
+>>>>
 ### src/composables/useImageDict.js
 <<<<
-    setLock,
-    setStar,
->>>>
-<<<<
-    setLock,
-    setStar,
     setSub,
     lookupOrders,
     pickOrder,
@@ -200,14 +353,13 @@
     orderTarget,
     orderBusy,
 >>>>
+<<<<
+    setSub,
+    moveMonster,
+    canMove,
+>>>>
 ### src/views/ImageDict.vue
 <<<<
-  setName,
-  setStar,
->>>>
-<<<<
-  setName,
-  setStar,
   setSub,
   lookupOrders,
   pickOrder,
@@ -216,18 +368,13 @@
   orderTarget,
   orderBusy,
 >>>>
+<<<<
+  setSub,
+  moveMonster,
+  canMove,
+>>>>
 ### src/views/ImageDict.vue
 <<<<
-                @input="activeRow.name = $event"
-                @blur="commitName(activeRow)"
-              />
-            </div>
->>>>
-<<<<
-                @input="activeRow.name = $event"
-                @blur="commitName(activeRow)"
-              />
-            </div>
 
             <!-- 编号反查：只有怪物需要（同一张图好几个编号）。只改编号，名字不动 -->
             <div v-if="tab === 'monsters'" class="flex min-w-0 items-center gap-2">
@@ -240,22 +387,58 @@
               </el-text>
             </div>
 
-            <!-- 副名称：Boss 封面的第二行。源里没有这一列，只认手填 -->
-            <div v-if="tab === 'monsters'" class="grid gap-1">
-              <el-text size="small" class="ah-text-muted">副名称（Boss 封面第二行）</el-text>
-              <el-input
-                :model-value="activeRow.sub || ''"
-                size="small"
-                placeholder="如：创造之光的余晖"
-                aria-label="副名称"
-                @input="setSub(activeRow, $event)"
-              />
-            </div>
+>>>>
+<<<<
+
 >>>>
 ### src/views/ImageDict.vue
 <<<<
-    <SyncReport v-model="reportOpen" :log="log" />
+              <el-input-number
+                :model-value="activeRow.order || 0"
+                :min="0"
+                size="small"
+                controls-position="right"
+                style="width: 112px"
+                aria-label="序号"
+                @change="setOrder(activeRow, $event)"
+              />
 >>>>
+<<<<
+              <!-- 怪物的「编号」就是它在列表里的第几行，只读；改顺序用下面的上下移动 -->
+              <el-text v-if="tab === 'monsters'" class="shrink-0" aria-label="编号">
+                No.{{ activeRow.order || 0 }}
+              </el-text>
+              <el-input-number
+                v-else
+                :model-value="activeRow.order || 0"
+                :min="0"
+                size="small"
+                controls-position="right"
+                style="width: 112px"
+                aria-label="序号"
+                @change="setOrder(activeRow, $event)"
+              />
+>>>>
+### src/views/ImageDict.vue
+<<<<
+            <!-- 副名称：Boss 封面的第二行。源里没有这一列，只认手填 -->
+>>>>
+<<<<
+            <div v-if="tab === 'monsters'" class="flex min-w-0 items-center gap-2">
+              <el-button size="small" :disabled="!canMove(activeRow, -1)" @click="moveMonster(activeRow, -1)">
+                上移
+              </el-button>
+              <el-button size="small" :disabled="!canMove(activeRow, 1)" @click="moveMonster(activeRow, 1)">
+                下移
+              </el-button>
+              <el-text size="small" truncated class="min-w-0 flex-1 ah-text-muted">
+                编号 = 顺序，不用手填
+              </el-text>
+            </div>
+
+            <!-- 副名称：Boss 封面的第二行。源里没有这一列，只认手填 -->
+>>>>
+### src/views/ImageDict.vue
 <<<<
     <el-dialog
       :model-value="!!orderCandidates.length"
@@ -297,117 +480,73 @@
       </template>
     </el-dialog>
 
-    <SyncReport v-model="reportOpen" :log="log" />
->>>>
-### public/shared/image-loader.js
-<<<<
-    var dataURL = await load(type, m.key, opts);
-    return { key: m.key, name: m.name, star: m.star, dataURL: dataURL };
->>>>
-<<<<
-    var dataURL = await load(type, m.key, opts);
-    /* sub = 副名称（怪物专用，手填字段；老字典没有就是空串） */
-    var row = (window.IMAGE_DICT[type] || {})[m.key] || {};
-    return { key: m.key, name: m.name, star: m.star, sub: row.sub || "", dataURL: dataURL };
->>>>
-### src/lib/videoCover.js
-<<<<
-export async function findMonsterIcon(name) {
-  const lib = await imageLib()
-  if (!lib?.fromName) throw new Error('图标库缺少 fromName')
-  const found = await lib.fromName('monsters', name)
-  return found?.dataURL || ''
-}
->>>>
-<<<<
-/* 怪物：图标 + 字典里的副名称（Boss 封面第二行用）。
-   副名称是手填字段（源里没有），所以只从字典取，取不到就是空串。 */
-export async function findMonster(name) {
-  const lib = await imageLib()
-  if (!lib?.fromName) throw new Error('图标库缺少 fromName')
-  const found = await lib.fromName('monsters', name)
-  return { url: found?.dataURL || '', sub: found?.sub || '' }
-}
 
-export async function findMonsterIcon(name) {
-  return (await findMonster(name)).url
-}
->>>>
-### src/views/VideoCover.vue
-<<<<
-  try {
-    const url = await cover.findMonsterIcon(name)
-    if (!url) {
-      s.bossAvatar = null
-      ElMessage.error(`未找到「${name}」的怪物图标`)
-      return
-    }
-    const img = await cover.loadImage(url)
-    if (!img) throw new Error('图标解码失败')
-    s.bossAvatar = { url, w: img.width, h: img.height }
-  } catch (err) {
 >>>>
 <<<<
-  try {
-    const found = await cover.findMonster(name)
-    if (!found.url) {
-      s.bossAvatar = null
-      ElMessage.error(`未找到「${name}」的怪物图标`)
-      return
-    }
-    const img = await cover.loadImage(found.url)
-    if (!img) throw new Error('图标解码失败')
-    s.bossAvatar = { url: found.url, w: img.width, h: img.height }
-    /* 第二行是副名称：空着才用字典里的补，手填过的不覆盖 */
-    if (!s.sub2.trim() && found.sub) s.sub2 = found.sub
-  } catch (err) {
+
 >>>>
 ### CHANGELOG.md
-<<<<
-### 2026-12-05 · 主词条图标：完整 SVG + 1px 金色垫片 + 全局视觉居中 + 键名统一 + 修元素底图
->>>>
 <<<<
 ### 2026-12-07 · 图片字典：怪物编号反查（只改编号）+ 副名称手填列
 
 - **起因**：① 怪物在字典里按 ID 存，而同一张图标常对应好几个编号（lunaris 842 条里 69% 的图标被多条共用，最极端的一个图标带 26 个编号），编号只能靠记忆手敲，敲错没人发现；② 源里的正式名和游戏里看到的常不一样（`20012301` 在 lunaris 叫「历经百战的虹彩史莱姆」，游戏里是「虹彩史莱姆」+ 副名称「创造之光的余晖」），所以名字不能从源里带；③ Boss 封面的第二行（副名称）一直靠临时打字，字典里没地方存。
 - **经过**：① 详情栏（只在怪物页签）加「查编号」按钮：按这一行的**代号**去 lunaris 查同一张图的所有条目，只列 **2 区**（20–29：图鉴正式条目、世界 Boss、异种魔兽都在这一套）—— 3 / 8 区是同一只怪另开的重复 id，28 区里的蟹 / 蜥 / 鱼 / 鸟是大世界生物，都不进候选（按 `subType` 摘，28 区里的正经异种魔兽不会被误杀）；候选按编号升序，**编号大字在前、源里的中文名只在后面当参考**，点一条**只把 `order` 改成这个编号，名字一个字都不动**，改完自动重新选中这一行（`setOrder` 本来就会跟着挪身份）。② 新增怪物（粘链接 / 代号 / ID）建完行就顺手把候选摆出来，不选就保持 0。③ 名字彻底不从源带：新增时只有「含中文」的输入才落进 `name`，纯 ID / 代号不再被当成名字。④ 字典行加可选字段 `sub`（副名称，手填）：编辑器怪物页签多一行输入框，导出写进条目、导入读回来，旧字典没有这个字段照样读；视频封面 Boss 模式第一行匹配成功后，**第二行空着才**用它补上，手填过的不覆盖。
 - **结果**：怪物编号不用再手敲 —— 点一下就有编号 + 参考名，而且只改编号，不会顺手把名字一起改错；副名称终于有地方存，Boss 封面第二行能自动带出来；导出 / 导入往来自洽（`sub` 没填就不写进字典）。
+>>>>
+<<<<
+### 2026-12-07 · 图片字典：识别码按分类重定（角色用中文名、怪物用代号）；怪物靠上下移动排顺序；副名称列
 
-### 2026-12-05 · 主词条图标：完整 SVG + 1px 金色垫片 + 全局视觉居中 + 键名统一 + 修元素底图
+- **起因**：① 怪物在字典里按 ID 存，而同一张图标常对应好几个编号（lunaris 842 条里 69% 的图标被多条共用），编号只能靠记忆手敲；② 真做出来才发现**编号这条路走不通**：地方传奇（斑劫 / 拉斯科尔尼科夫这类）在 lunaris、yatta、genshin-db 三家园鉴站里全都没有条目，B 站 WIKI 收它们但页面里根本不写编号 —— 源里查不到，反查就是个半残功能；③ 角色拿头像代号当键（`Ambor` / `Noel` / `Feiyan`），这些内部写法本身就不准；④ Boss 封面的第二行（副名称）没地方存。
+- **经过**：① 先做过一版「查编号」（按代号查 lunaris 的 2 区条目、只改编号不改名），按上面的结论**整个撤掉** —— 详情栏的按钮、候选弹窗、`subType` 字段、`lookupOrders` / `pickOrder` 全删。② 识别码按分类重定：**角色 = 中文名**（名字空着才退英文名 `en`、最后才退代号）、**武器 / 圣遗物 = 编号**、**怪物 = 代号**。③ 怪物：`order` 退化成 **1…N 的顺序号**，详情栏不给数字框，改成「上移 / 下移」，移动后统一重排；新增排到末尾；同代号再加会选中已有那行而不是建第二行；删除后也重排；老字典（键是 8 位编号）读入时按原编号升序重排成 1…N，旧编号直接丢掉。④ 角色：字典键从代号换成中文名，导出成 `"安柏": { name: "安柏", key: "Ambor", en: "Amber", … }`；改名就是换身份，靠 `commitName` 里的 `reselect` 兜住；同步仍按名字合并，代号对不上只记一条「代号冲突」让你挑。⑤ 字典行加可选字段 `sub`（副名称，手填）：怪物页签多一行输入框，导出写进条目、导入读回来；Boss 模式第一行匹配成功后，**第二行空着才**用它补。
+- **结果**：怪物不靠编号也排得清清楚楚（编号 = 第几行，随时上下调），字典里不再有查不到的编号；角色一眼认得出谁是谁；副名称有地方存、Boss 封面第二行能自动带出来；四类的键（中文名 / 编号 / 编号 / 代号）写进 `AGENTS.md`，免得下次再混。
 >>>>
 ### AGENTS.md
 <<<<
-- **新增后要选中新行**：`activeKey` 跟着 `identOf` 走，否则用户得再点一次才能编辑。
+- **识别码**：角色 = 代号；圣遗物 / 武器 / 怪物 = **ID**（怪物同一个图标代号常被好几条共用，按代号归并会选错行）。
 >>>>
 <<<<
-- **新增后要选中新行**：`activeKey` 跟着 `identOf` 走，否则用户得再点一次才能编辑。
+- **识别码（= 字典的键）按分类定**：**角色 = 中文名**（空着才退英文名 `en`、最后退代号；头像代号 `Ambor` / `Noel` / `Feiyan` 本身就不准）；**武器 / 圣遗物 = 编号**（源里唯一，`11101` / `10001`，还能天然排序）；**怪物 = 代号**（怪物没有编号这回事，`order` 只是 1…N 的顺序号，详情栏用上移 / 下移改）。
+>>>>
+### AGENTS.md
+<<<<
+- **改序号必须连身份一起挪**：`identOf` 对非角色就是**序号**，改序号等于改行的身份；
+>>>>
+<<<<
+- **改编号必须连身份一起挪（只对武器 / 圣遗物）**：`identOf` 对武器 / 圣遗物就是**编号**（角色是中文名、怪物是代号，都不受影响），改编号等于改行的身份；
+>>>>
+### AGENTS.md
+<<<<
 - **怪物的编号只能「反查 + 挑选」，名字只能手填**：同一个图标代号对应好几个编号是常态（lunaris 842 条里 69% 的图标被多条共用，最多一个图标带 26 个编号）。查编号只认 lunaris 的 **2 区**（20–29）—— 3 / 8 区是重复 id、28 区里的蟹 / 蜥 / 鱼 / 鸟是大世界生物，都按 `subType` 摘掉；但 28 区里的异种魔兽（如 `28021801 太古硬猬兽`）要留，别拿 id 前缀一刀切。**候选里那个源中文名只作参考，选中只写 `order`**：源里的正式名（「历经百战的虹彩史莱姆」）和游戏里显示的名字（「虹彩史莱姆」）本来就不一致
-- **副名称是手填列（`sub`）**：源里没有这一列（yatta 的 `specialName` 会混进深渊变体人名），只认手填；Boss 封面的第二行只在空着时用它补，不覆盖手填
+>>>>
+<<<<
+- **怪物没有「编号」可查，别再试**：地方传奇（斑劫 / 拉斯科尔尼科夫这类）在 lunaris / yatta / genshin-db 三家都**没有图鉴条目**，B 站 WIKI 有页面但**不写编号**，编号只存在于游戏拆包数据里（ambr / hakush 那类站的 URL 里带）。所以怪物一律按**代号**当身份、`order` 只是 1…N 的顺序号；源旁边的中文名和游戏里显示的往往也不一样（`20012301` 源里叫「历经百战的虹彩史莱姆」）
 >>>>
 
 == DELETES ==
 
 == CHECKS ==
-grep -q "function setSub" src/composables/useImageDict.js
-grep -q "async function lookupOrders" src/composables/useImageDict.js
-grep -q "lookupOrders(activeRow)" src/views/ImageDict.vue
-grep -q "orderCandidates" src/views/ImageDict.vue
-grep -q "activeRow.sub" src/views/ImageDict.vue
-test "$(grep -c "name: isUrl ? '' : one" src/composables/useImageDict.js)" -eq 1
-grep -q "await lookupOrders(row, true)" src/composables/useImageDict.js
+grep -q "if (type === 'monsters') return row.key" src/composables/useImageDict.js
+grep -q "row.name || row.en || row.key" src/composables/useImageDict.js
+grep -q "characters') return row.name" src/composables/useImageDict.js
+! grep -q "lookupOrders" src/composables/useImageDict.js src/views/ImageDict.vue
+! grep -q "orderCandidates" src/composables/useImageDict.js src/views/ImageDict.vue
+! grep -q "subType: c.subType" src/composables/useImageDict.js
+! grep -q "查编号" src/views/ImageDict.vue
+grep -q "function renumberMonsters" src/composables/useImageDict.js
+grep -q "function moveMonster" src/composables/useImageDict.js
+grep -q "moveMonster(activeRow, -1)" src/views/ImageDict.vue
+grep -q "canMove(activeRow, 1)" src/views/ImageDict.vue
+grep -q 'rows.sort((a, b) => (a.order || 0) - (b.order || 0)' src/composables/useImageDict.js
+grep -q "if (tab.value === .monsters.) renumberMonsters()" src/composables/useImageDict.js
+grep -q "if (row.en) p.push" src/composables/useImageDict.js
+grep -q "if (row.en) out.en = row.en" src/composables/useImageDict.js
+grep -q "if (item.en) row.en = item.en" src/composables/useImageDict.js
+grep -q "en: item.route" src/composables/useImageDict.js
+! grep -q 'type === .characters. ? { ...row, key: k }' src/composables/useImageDict.js
+grep -q "if (row.sub) p.push" src/composables/useImageDict.js
+grep -q "setSub" src/views/ImageDict.vue
 grep -qF "sub: row.sub || \"\"" public/shared/image-loader.js
-grep -q "findMonster(name)" src/lib/videoCover.js
-! grep -q "cover.findMonsterIcon(name)" src/views/VideoCover.vue
-grep -q "found.sub" src/views/VideoCover.vue
-grep -q "sub: \"\${escJs(row.sub)}\"" src/composables/useImageDict.js
-test "$(grep -c '<el-dialog' src/views/ImageDict.vue)" -eq "$(grep -c '</el-dialog>' src/views/ImageDict.vue)"
-grep -q 'v-for="c in orderCandidates"' src/views/ImageDict.vue
-grep -q "pickOrder(c)" src/views/ImageDict.vue
-grep -q "orderCandidates.value = list" src/composables/useImageDict.js
-grep -q "subType: c.subType" src/composables/useImageDict.js
-grep -q "CODEX_SUBTYPE_CRITTER" src/composables/useImageDict.js
-grep -q "orderCandidates," src/composables/useImageDict.js
-grep -q "^### 2026-12-07 · 图片字典" CHANGELOG.md
+grep -q "^### 2026-12-07 · 图片字典：识别码按分类重定" CHANGELOG.md
 test "$(grep -c '^### ' CHANGELOG.md)" -eq 4
-grep -q "副名称是手填列" AGENTS.md
-grep -q "名字只能手填" AGENTS.md
+grep -q "怪物没有「编号」可查" AGENTS.md
+grep -q "角色 = 中文名" AGENTS.md
