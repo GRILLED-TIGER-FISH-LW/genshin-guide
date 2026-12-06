@@ -6,12 +6,10 @@
 #   DELETES  一行一个路径（文件或目录都行）
 #   CHECKS   一行一条命令，非 0 即中止
 #
-# 基准：main @ f0d6df7（PR #63 reorg: dict-id 已合并）
-# 这批 dict-ui 只动编辑器，三件事：
-#   ① 怪物编号 = 第几位（手填数字框，和其余三类同一个控件）：改成 20，原来的 20 变 21、
-#      21 变 22……后面的依次让位；上移 / 下移 = ±1，走同一套插入逻辑
-#   ② 编号框宽度按当前分类的最大位数自适应（不再写死 112px）
-#   ③ 怪物列表行显示副名称，没填的挂「缺副名称」标签
+# 基准：main @ a18c629
+#   （PR #64 reorg: dict-ui 已合并；之后两次「Add files via upload」是你导出的 image-dict.js）
+# 这批只做一件临时的事：视频封面 Boss 模式的头像大小可调，地址带 ?dbg=avatar 才出现。
+#   正常打开页面看不到、行为不变；调完把数值写死，这 3 块连同调试面板一起删。
 #
 # 跑法：改这个文件 → 提交 → Actions → Reorg → Run workflow（清单名 = 分支名）
 
@@ -19,298 +17,65 @@
 == MOVES ==
 
 == EDITS ==
-### src/composables/useImageDict.js
+### src/lib/videoCover.js
 <<<<
-  const sorted = computed(() =>
-    data[tab.value].slice().sort((a, b) => (a.order || 99999999) - (b.order || 99999999)),
-  )
+        x: 2650,
+        scale: 0.5,
+        rounded: 100,
 >>>>
 <<<<
-  const sorted = computed(() =>
-    data[tab.value].slice().sort((a, b) => (a.order || 99999999) - (b.order || 99999999)),
-  )
+        x: 2650,
+        /* 临时调试：地址带 ?dbg=avatar 时由滑杆给值，平时就是 0.5 */
+        scale: s.bossAvatarScale ?? 0.5,
+        rounded: 100,
+>>>>
+### src/views/VideoCover.vue
+<<<<
+const svgEl = ref(null)
+const bgImg = ref(null)
+>>>>
+<<<<
+const svgEl = ref(null)
+const bgImg = ref(null)
 
-  /* 编号框宽度跟着当前分类的最大位数走（角色 3 位、武器 / 圣遗物 5 位、怪物 1–2 位）：
-     视图那边按这个位数算像素宽度，不再一律写死 112px。 */
-  const orderDigits = computed(() => {
-    let max = 2
-    for (const r of data[tab.value] || []) {
-      const n = String(r.order || 0).length
-      if (n > max) max = n
-    }
-    return max
-  })
+/* 临时调试（地址带 ?dbg=avatar 才出现）：调 Boss 头像大小。
+   调完把这段、模板里那块调试面板、以及 videoCover.js 里 collectFloats 的
+   bossAvatarScale 一起删掉，把量好的数值写死成 scale。 */
+const avatarDbg = /(?:[?#&])dbg=avatar/.test(location.hash + location.search)
+const avatarScaleDbg = computed({
+  get: () => Math.round((s.bossAvatarScale ?? 0.5) * 100),
+  set: (v) => {
+    s.bossAvatarScale = (Number(v) || 50) / 100
+  },
+})
 >>>>
-### src/composables/useImageDict.js
+### src/views/VideoCover.vue
 <<<<
-  /* 怪物：身份是代号，order 只是 1…N 的顺序号 —— 上下移动换个位置再统一重排，
-     所以「编号」永远等于它在列表里的第几行，不用手填、也不会跳号。 */
-  function renumberMonsters() {
-    data.monsters.forEach((r, i) => {
-      if (r.order !== i + 1) r.order = i + 1
-    })
-  }
+      <!-- ① 攻略模式 -->
+>>>>
+<<<<
+      <!-- 临时调试：Boss 头像大小（?dbg=avatar 才出现） -->
+      <section
+        v-if="avatarDbg"
+        class="grid grid-cols-1 gap-2 rounded-panel border border-dashed border-line-2 bg-surface p-3"
+      >
+        <el-text size="small" class="ah-text-muted">
+          调试 · Boss 头像大小：scale = 头像高 ÷ 画布高（当前 {{ (avatarScaleDbg / 100).toFixed(2) }}，
+          导出 1080 高时约 {{ Math.round((avatarScaleDbg / 100) * 1080) }}px）
+        </el-text>
+        <div class="flex min-w-0 items-center gap-3">
+          <el-slider v-model="avatarScaleDbg" :min="20" :max="120" :step="1" class="min-w-0 flex-1" />
+          <el-input-number v-model="avatarScaleDbg" :min="20" :max="120" size="small" style="width: 96px" />
+        </div>
+      </section>
 
-  function canMove(row, delta) {
-    const i = data.monsters.indexOf(row)
-    const j = i + delta
-    return i >= 0 && j >= 0 && j < data.monsters.length
-  }
-
-  function moveMonster(row, delta) {
-    if (!canMove(row, delta)) return
-    const list = data.monsters
-    const i = list.indexOf(row)
-    list.splice(i + delta, 0, list.splice(i, 1)[0])
-    renumberMonsters()
-    markDirty()
-  }
->>>>
-<<<<
-  /* 怪物的编号是**位置**（第几行）：改一个数字，后面的依次让位 ——
-     50 行里把新加的第 51 行改成 20，原来的 20 变 21、21 变 22……整列永远是 1…N 连续。
-     所以「上移 / 下移」= 把编号 ±1，走的是同一套插入逻辑。 */
-  function monstersInOrder() {
-    return data.monsters.slice().sort((a, b) => (a.order || 0) - (b.order || 0))
-  }
-
-  function nextMonsterOrder() {
-    return data.monsters.length + 1
-  }
-
-  /* 把 row 插到第 position 位（1 起）：先摘出来、插进去，再整列重编 1…N */
-  function placeMonster(row, position) {
-    const rest = monstersInOrder().filter((r) => r !== row)
-    const at = Math.min(Math.max(1, position || 1), rest.length + 1) - 1
-    rest.splice(at, 0, row)
-    rest.forEach((r, i) => {
-      r.order = i + 1
-    })
-    markDirty()
-  }
-
-  function canMove(row, delta) {
-    const list = monstersInOrder()
-    const i = list.indexOf(row)
-    const j = i + delta
-    return i >= 0 && j >= 0 && j < list.length
-  }
-
-  function moveMonster(row, delta) {
-    if (!canMove(row, delta)) return
-    placeMonster(row, monstersInOrder().indexOf(row) + delta + 1)
-  }
->>>>
-### src/composables/useImageDict.js
-<<<<
-    if (tab.value === 'characters') {
-      const name = (row.name || '').trim()
-      if (name) row.order = findOrderByName(name, row) || next
-      else {
-        row.order = next
-        if (next > 0) row.name = findNameByOrder(next, row) || row.name
-      }
-    } else {
-      row.order = next
-    }
->>>>
-<<<<
-    if (tab.value === 'characters') {
-      const name = (row.name || '').trim()
-      if (name) row.order = findOrderByName(name, row) || next
-      else {
-        row.order = next
-        if (next > 0) row.name = findNameByOrder(next, row) || row.name
-      }
-    } else if (tab.value === 'monsters') {
-      /* 怪物：编号是位置，改数字 = 插到那一位，后面的依次让位 */
-      placeMonster(row, next)
-    } else {
-      row.order = next
-    }
->>>>
-### src/composables/useImageDict.js
-<<<<
-    if (idx >= 0) data[tab.value].splice(idx, 1)
-    if (tab.value === 'monsters') renumberMonsters()
->>>>
-<<<<
-    if (idx >= 0) data[tab.value].splice(idx, 1)
-    if (tab.value === 'monsters') {
-      monstersInOrder().forEach((r, i) => {
-        r.order = i + 1
-      })
-    }
->>>>
-### src/composables/useImageDict.js
-<<<<
-        const row = { key, name, order: 0, star: null, local: true }
-        data.monsters.push(row)
-        renumberMonsters()
->>>>
-<<<<
-        const row = { key, name, order: nextMonsterOrder(), star: null, local: true }
-        data.monsters.push(row)
->>>>
-### src/composables/useImageDict.js
-<<<<
-  /* 怪物：老字典的键是 8 位编号、order 也是编号。现在身份换成代号、编号退化成
-     1…N 的顺序号 —— 按原来的编号升序排一遍再重编号，顺序和以前一致。 */
-  if (type === 'monsters') {
-    rows.sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.key).localeCompare(String(b.key)))
-    rows.forEach((r, i) => {
-      r.order = i + 1
-    })
-  }
->>>>
-<<<<
-  /* 怪物：编号就是位置 —— 读进来按原编号排一遍再重编 1…N，顺序和以前一致；
-     老字典（键是 8 位编号、order 也是编号）也在这里一次迁掉。 */
-  if (type === 'monsters') {
-    rows.sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.key).localeCompare(String(b.key)))
-    rows.forEach((r, i) => {
-      r.order = i + 1
-    })
-  }
->>>>
-### src/composables/useImageDict.js
-<<<<
-    setSub,
-    moveMonster,
-    canMove,
->>>>
-<<<<
-    setSub,
-    moveMonster,
-    canMove,
-    orderDigits,
->>>>
-### src/views/ImageDict.vue
-<<<<
-  setSub,
-  moveMonster,
-  canMove,
->>>>
-<<<<
-  setSub,
-  moveMonster,
-  canMove,
-  orderDigits,
->>>>
-### src/views/ImageDict.vue
-<<<<
-const isCharTab = computed(() => tab.value === 'characters')
->>>>
-<<<<
-const isCharTab = computed(() => tab.value === 'characters')
-
-/* 编号框宽度 = 位数 × 9px + 两侧内边距与步进按钮（44px）；四类共用同一个控件 */
-const orderWidth = computed(() => `${orderDigits.value * 9 + 44}px`)
->>>>
-### src/views/ImageDict.vue
-<<<<
-            <div class="flex min-w-0 items-center gap-2">
-              <!-- 怪物的「编号」就是它在列表里的第几行，只读；改顺序用下面的上下移动 -->
-              <el-text v-if="tab === 'monsters'" class="shrink-0" aria-label="编号">
-                No.{{ activeRow.order || 0 }}
-              </el-text>
-              <el-input-number
-                v-else
-                :model-value="activeRow.order || 0"
-                :min="0"
-                size="small"
-                controls-position="right"
-                style="width: 112px"
-                aria-label="序号"
-                @change="setOrder(activeRow, $event)"
-              />
->>>>
-<<<<
-            <div class="flex min-w-0 items-center gap-2">
-              <!-- 编号：四类同一个控件，手填数字；宽度按当前分类的最大位数算。
-                   怪物填的是「第几位」—— 改完后面的行依次让位 -->
-              <el-input-number
-                :model-value="activeRow.order || 0"
-                :min="tab === 'monsters' ? 1 : 0"
-                size="small"
-                controls-position="right"
-                :style="{ width: orderWidth, minWidth: '56px' }"
-                aria-label="编号"
-                @change="setOrder(activeRow, $event)"
-              />
->>>>
-### src/views/ImageDict.vue
-<<<<
-              <el-text size="small" truncated class="min-w-0 flex-1 ah-text-muted">
-                编号 = 顺序，不用手填
-              </el-text>
->>>>
-<<<<
-              <el-text size="small" truncated class="min-w-0 flex-1 ah-text-muted">
-                编号 = 第几位，改完后面的依次让位
-              </el-text>
->>>>
-### src/views/ImageDict.vue
-<<<<
-              <el-text v-if="row.star" size="small" class="text-gold">{{ row.star }}★</el-text>
->>>>
-<<<<
-              <el-text v-if="row.star" size="small" class="text-gold">{{ row.star }}★</el-text>
-              <el-text v-if="tab === 'monsters' && row.sub" size="small" truncated class="ah-text-muted">
-                {{ row.sub }}
-              </el-text>
-              <el-tag v-else-if="tab === 'monsters'" size="small" type="info" effect="plain">
-                缺副名称
-              </el-tag>
->>>>
-### CHANGELOG.md
-<<<<
-### 2026-12-07 · 图片字典：识别码按分类重定（角色用中文名、怪物用代号）；怪物靠上下移动排顺序；副名称列
->>>>
-<<<<
-### 2026-12-07 · 图片字典：识别码按分类重定（角色用中文名、怪物用代号）；编号可手填、框宽自适应；副名称列
->>>>
-### CHANGELOG.md
-<<<<
-- **经过**：① 先做过一版「查编号」（按代号查 lunaris 的 2 区条目、只改编号不改名），按上面的结论**整个撤掉** —— 详情栏的按钮、候选弹窗、`subType` 字段、`lookupOrders` / `pickOrder` 全删。② 识别码按分类重定：**角色 = 中文名**（名字空着才退英文名 `en`、最后才退代号）、**武器 / 圣遗物 = 编号**、**怪物 = 代号**。③ 怪物：`order` 退化成 **1…N 的顺序号**，详情栏不给数字框，改成「上移 / 下移」，移动后统一重排；新增排到末尾；同代号再加会选中已有那行而不是建第二行；删除后也重排；老字典（键是 8 位编号）读入时按原编号升序重排成 1…N，旧编号直接丢掉。④ 角色：字典键从代号换成中文名，导出成 `"安柏": { name: "安柏", key: "Ambor", en: "Amber", … }`；改名就是换身份，靠 `commitName` 里的 `reselect` 兜住；同步仍按名字合并，代号对不上只记一条「代号冲突」让你挑。⑤ 字典行加可选字段 `sub`（副名称，手填）：怪物页签多一行输入框，导出写进条目、导入读回来；Boss 模式第一行匹配成功后，**第二行空着才**用它补。
->>>>
-<<<<
-- **经过**：① 先做过一版「查编号」（按代号查 lunaris 的 2 区条目、只改编号不改名），按上面的结论**整个撤掉** —— 详情栏的按钮、候选弹窗、`subType` 字段、`lookupOrders` / `pickOrder` 全删。② 识别码按分类重定：**角色 = 中文名**（名字空着才退英文名 `en`、最后才退代号）、**武器 / 圣遗物 = 编号**、**怪物 = 代号**。③ 怪物：`order` 退化成 **1…N 的顺序号**，详情栏不给数字框，改成「上移 / 下移」，移动后统一重排；新增排到末尾；同代号再加会选中已有那行而不是建第二行；删除后也重排；老字典（键是 8 位编号）读入时按原编号升序重排成 1…N，旧编号直接丢掉。④ 角色：字典键从代号换成中文名，导出成 `"安柏": { name: "安柏", key: "Ambor", en: "Amber", … }`；改名就是换身份，靠 `commitName` 里的 `reselect` 兜住；同步仍按名字合并，代号对不上只记一条「代号冲突」让你挑。⑤ 字典行加可选字段 `sub`（副名称，手填）：怪物页签多一行输入框，导出写进条目、导入读回来；Boss 模式第一行匹配成功后，**第二行空着才**用它补。⑥ 怪物编号改成和其余三类一样的手填数字框（同一个 `el-input-number`），填的是**第几位**：改成 20，原来的 20 变 21、21 变 22，后面的依次让位，整列永远 1…N 连续（上移 / 下移等于把编号 ±1，走同一套插入逻辑）；编号框宽度按当前分类的最大位数自适应（角色 3 位、武器 / 圣遗物 5 位、怪物 1–2 位，不再是写死的 112px）。⑦ 怪物列表行显示副名称，没填的挂一个「缺副名称」标签。
->>>>
-### CHANGELOG.md
-<<<<
-- **结果**：怪物不靠编号也排得清清楚楚（编号 = 第几行，随时上下调），字典里不再有查不到的编号；角色一眼认得出谁是谁；副名称有地方存、Boss 封面第二行能自动带出来；四类的键（中文名 / 编号 / 编号 / 代号）写进 `AGENTS.md`，免得下次再混。
->>>>
-<<<<
-- **结果**：怪物不靠编号也排得清清楚楚（编号就是第几位，插一行进去后面的自动让位），字典里不再有查不到的编号；编号框宽度跟着当前分类的最大位数走，四类共用同一个控件；怪物列表一眼能看出谁还没填副名称；角色一眼认得出谁是谁；副名称有地方存、Boss 封面第二行能自动带出来；四类的键（中文名 / 编号 / 编号 / 代号）写进 `AGENTS.md`，免得下次再混。
->>>>
-### AGENTS.md
-<<<<
-**怪物 = 代号**（怪物没有编号这回事，`order` 只是 1…N 的顺序号，详情栏用上移 / 下移改）。
->>>>
-<<<<
-**怪物 = 代号**（怪物没有编号这回事，`order` 是**手填的「第几位」**：改一个数字后面的依次让位、整列永远 1…N 连续；上移 / 下移等于 ±1，走同一套插入逻辑；编号框宽度按最大位数自适应）。
+      <!-- ① 攻略模式 -->
 >>>>
 
 == DELETES ==
 
 == CHECKS ==
-! grep -q "renumberMonsters" src/composables/useImageDict.js
-grep -q "function placeMonster" src/composables/useImageDict.js
-grep -q "placeMonster(row, next)" src/composables/useImageDict.js
-grep -q "placeMonster(row, monstersInOrder().indexOf(row) + delta + 1)" src/composables/useImageDict.js
-grep -q "function nextMonsterOrder" src/composables/useImageDict.js
-grep -q "order: nextMonsterOrder()" src/composables/useImageDict.js
-! grep -q "r.order !== i + 1" src/composables/useImageDict.js
-! grep -q "No.{{ activeRow.order || 0 }}" src/views/ImageDict.vue
-grep -q "const orderWidth = computed" src/views/ImageDict.vue
-grep -q ":style=\"{ width: orderWidth" src/views/ImageDict.vue
-grep -q ":min=\"tab === 'monsters' ? 1 : 0\"" src/views/ImageDict.vue
-! grep -q 'style="width: 112px"' src/views/ImageDict.vue
-grep -q "const orderDigits = computed" src/composables/useImageDict.js
-grep -q "缺副名称" src/views/ImageDict.vue
-grep -q "row.sub" src/views/ImageDict.vue
-grep -q "^### 2026-12-07 · 图片字典：识别码按分类重定" CHANGELOG.md
-test "$(grep -c '^### ' CHANGELOG.md)" -eq 4
-grep -q "手填的「第几位」" AGENTS.md
-grep -q "依次让位" CHANGELOG.md
+grep -q "s.bossAvatarScale ?? 0.5" src/lib/videoCover.js
+grep -q "dbg=avatar" src/views/VideoCover.vue
+grep -q "avatarScaleDbg" src/views/VideoCover.vue
+test "$(grep -c '<section' src/views/VideoCover.vue)" -eq "$(grep -c '</section>' src/views/VideoCover.vue)"
