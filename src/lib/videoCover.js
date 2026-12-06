@@ -470,7 +470,8 @@ export function collectFloats(s) {
         w: s.bossAvatar.w,
         h: s.bossAvatar.h,
         x: 2650,
-        scale: 0.5,
+        /* 临时调试：地址带 ?dbg=avatar 时由滑杆给值，平时就是 0.5 */
+        scale: s.bossAvatarScale ?? 0.5,
         rounded: 100,
         underMiddle: true,
       })
