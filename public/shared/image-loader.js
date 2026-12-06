@@ -278,7 +278,9 @@
     var m = match(type, name);
     if (!m) return null;
     var dataURL = await load(type, m.key, opts);
-    return { key: m.key, name: m.name, star: m.star, dataURL: dataURL };
+    /* sub = 副名称（怪物专用，手填字段；老字典没有就是空串） */
+    var row = (window.IMAGE_DICT[type] || {})[m.key] || {};
+    return { key: m.key, name: m.name, star: m.star, sub: row.sub || "", dataURL: dataURL };
   }
 
   function getCached(type, key) {

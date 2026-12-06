@@ -62,6 +62,13 @@ const {
   setOrder,
   setName,
   setStar,
+  setSub,
+  lookupOrders,
+  pickOrder,
+  closeOrderLookup,
+  orderCandidates,
+  orderTarget,
+  orderBusy,
   addCandidates,
   pickAddCandidate,
   removeRow,
@@ -416,6 +423,29 @@ onMounted(init)
               />
             </div>
 
+            <!-- 编号反查：只有怪物需要（同一张图好几个编号）。只改编号，名字不动 -->
+            <div v-if="tab === 'monsters'" class="flex min-w-0 items-center gap-2">
+              <el-button size="small" :loading="orderBusy" @click="lookupOrders(activeRow)">
+                <template #icon><el-icon><Search /></el-icon></template>
+                查编号
+              </el-button>
+              <el-text size="small" truncated class="min-w-0 flex-1 ah-text-muted">
+                按代号查 lunaris，只改编号
+              </el-text>
+            </div>
+
+            <!-- 副名称：Boss 封面的第二行。源里没有这一列，只认手填 -->
+            <div v-if="tab === 'monsters'" class="grid gap-1">
+              <el-text size="small" class="ah-text-muted">副名称（Boss 封面第二行）</el-text>
+              <el-input
+                :model-value="activeRow.sub || ''"
+                size="small"
+                placeholder="如：创造之光的余晖"
+                aria-label="副名称"
+                @input="setSub(activeRow, $event)"
+              />
+            </div>
+
             <div v-if="tab !== 'monsters'" class="flex min-w-0 items-center gap-2">
               <el-text size="small" class="ah-text-muted shrink-0">星级</el-text>
               <el-input-number
@@ -592,6 +622,46 @@ onMounted(init)
         <div class="flex justify-end gap-2">
           <el-button @click="conflictOpen = false">取消</el-button>
           <el-button type="primary" @click="confirmConflicts">应用选择</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      :model-value="!!orderCandidates.length"
+      title="选一个编号"
+      width="92%"
+      align-center
+      @update:model-value="closeOrderLookup"
+    >
+      <div class="grid grid-cols-1 gap-2">
+        <el-text size="small" class="ah-text-muted">
+          代号 {{ orderTarget?.key || '' }} 在 lunaris 里有 {{ orderCandidates.length }} 个编号。
+          选中只改编号，名字一个字都不动。
+        </el-text>
+
+        <button
+          v-for="c in orderCandidates"
+          :key="c.id"
+          type="button"
+          class="flex min-w-0 items-center gap-2 rounded-ctl border p-2 text-left"
+          :class="
+            Number(c.id) === Number(orderTarget?.order)
+              ? 'border-line-2 bg-surface-2'
+              : 'border-line bg-surface hover:bg-hover'
+          "
+          @click="pickOrder(c)"
+        >
+          <el-text class="shrink-0 font-mono text-ink">{{ c.id }}</el-text>
+          <el-text size="small" truncated class="min-w-0 flex-1 ah-text-muted">{{ c.name }}</el-text>
+          <el-text v-if="Number(c.id) === Number(orderTarget?.order)" size="small" class="shrink-0">
+            已选
+          </el-text>
+        </button>
+      </div>
+
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <el-button @click="closeOrderLookup">取消</el-button>
         </div>
       </template>
     </el-dialog>
