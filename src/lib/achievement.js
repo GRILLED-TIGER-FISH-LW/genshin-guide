@@ -20,20 +20,23 @@ export * from './fonts.js'
 
 export const TEXT1 = '成就达成'
 
-/* 底图宽/高的百分比 → 默认布局 */
+/* 默认布局：底图宽/高的百分比。定稿值就是下面这几条 ——
+   在 2137 × 477 的底图上正好是 第一行 95px @ (630, 70)、第二行 120px @ (630, 180)，行距 1.0。
+   写成比例是为了底图换分辨率时不跑（p 是像素值，v 是底图尺寸）。 */
+const p = (px, v) => px / v
 const RATIOS = {
-  line1: { size: 0.0443, x: 0.2961, y: 0.1515 },
-  line2: { size: 0.0567, x: 0.2961, y: 0.3788 },
+  line1: { size: p(95, 2137), x: p(630, 2137), y: p(70, 477) },
+  line2: { size: p(120, 2137), x: p(630, 2137), y: p(180, 477) },
 }
 const COLORS = { line1: '#C19A6B', line2: '#6E6259' }
 
 /* 行距 = 字号 × 这个值（只有手动换行时用得上） */
-export const LINE_H = 1.35
+export const LINE_H = 1
 
 /* 底图：仓库里的这一张（public/images/gi/achievement/bg.png） */
 export const DEFAULT_BG = 'images/gi/achievement/bg.png'
-/* 底图还没上传时先用这个尺寸占位（跟老工具的默认一致） */
-export const FALLBACK = { w: 1280, h: 400 }
+/* 底图还没上传 / 读不到时先用这个尺寸占位（= 仓库里那张 bg.png 的实际尺寸） */
+export const FALLBACK = { w: 2137, h: 477 }
 /* 导出倍数 */
 export const SCALE = 3
 

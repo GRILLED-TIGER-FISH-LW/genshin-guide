@@ -104,7 +104,7 @@
 | `src/styles/tokens.css` | 令牌唯一真源，**与另一仓库逐字节相同** |
 | `src/components/Btn.vue` | 档位 `sm/md/lg`；变体 `primary/secondary/ghost/danger/float/float-danger`；纯图标用 `square` + **`#icon` 具名插槽** |
 | `src/components/{Field,Dropdown,Seg,Radios,Slider,Modal,Icon}` | 表单与控件 |
-| `src/components/{PreviewFrame,DockCta}` | 工具页外壳：预览框（16:9 + 右上角浮动工具栏 + 点一下淡出）、底部悬浮主操作 |
+| `src/components/{PreviewFrame,DockCta}` | 工具页外壳：预览框（**比例可选，默认 16:9** + 白灰棋盘格底纹 + 右上角浮动工具栏 + 点一下淡出）、底部悬浮主操作 |
 | `src/components/{AppNav,AppDrawer,FrameLayer,ToastHost,SyncReport}` | 应用外壳 |
 | `src/lib/fonts.js` | 字体：清单 / 取字节 / 装进文档 / 导出用的 `@font-face` 文本 |
 | `src/lib/assets.js` | 资源层：图片尺寸 / 远程图转 dataURL / 存文件 / SVG→PNG |
@@ -356,6 +356,8 @@
 
 搬家法（已验证）：**模板 1:1 搬、纯绘制与导出引擎留在 `src/lib/`、碰 DOM 的那部分换成共享控件**（旧 `app.js` 里 `bindEvents` / `syncInputsFromState` / `renderXxx` / `injectIcons` / `showToast` / `showConfirm` 这一大票全是废代码，直接删）。
 角色一图流那批补充两条：**① 30KB 级的坐标代码留在引擎里拼字符串、`v-html` 预览**（搬进模板不划算）；**② 老界面的骨架（组头 / 收起展开 / 条目的操作按钮位置）照抄，别自己重新设计** —— 那套结构用户已经用熟了。
+**预览框的比例与底纹**：`PreviewFrame` 的 `ratio` 默认 `16 / 9`，一图流与两个封面不用传；画面不是 16:9 的工具（成就制作那张 2137×477 的卡片）把自己的 `W / H` 传进来，否则上下会留一圈空底。底纹是**白灰棋盘格**（两个 45° 渐变错半格，颜色走 `--color-surface` / `--color-sunken`，夜里自动变深），透明的地方一眼看得出；画面不透明时它被完全盖住，等于没变。**画面不许自己铺死底色**：没内容就得是透明（合集封面的 `EMPTY_BG` 撤了），否则预览里永远看不到棋盘格。**例外**：视频封面那层 `#1c1c22` 是海报设计的一部分（白字要靠它），故意留着。
+
 **③ 旧的按钮一颗都别丢**：搬之前把旧页面每个 panel 里的按钮列一遍对着打勾。一图流的「匹配样式图」就是搬家时漏掉的，2026-11-09 才补回成「从字典补素材」。**顺带看它按下去是「重算」还是「补缺」**：那颗按钮是重算（旧 `matchStyleImages()` 不带 `onlyEmpty` 一律覆盖），而 `rematchMissing` 是补缺，接错就是「改了名字再按没反应」—— 同一天又补了一批 `force`。
 
 ### 其他小事
@@ -374,7 +376,9 @@
 
 - **`src/lib/ink.js` 是唯一入口**：`inkBox` / `inkBlock` / `inkDy` / `baselineForTop`。SVG 的 `dominant-baseline="middle"` 取的是 **x-height 的一半**，既不是字身中心也不是墨迹中心，换个字体（原神补全 / 汉仪文黑 85W）就整体偏。凡是要「看着居中」或「看着顶到某个位置」的文字，都拿墨迹反推字母基线。
 - **一图流已经是这套**（`guideChart.js` 里的 `inkBox` / `inkDy` / `inkDyLines`，2026-12-05 那批），实现等价、暂不合并；**哪天动那个文件，顺手改成从 `ink.js` 引**。
-- **两个封面还不是**：视频封面的胶囊文字用 `capFontSize * 0.35` 这个经验系数、签名行直接用给定基线；合集封面是 canvas 的 `textBaseline='middle'` + 拿 `line.fs` 当行高居中。换字体会偏 1–3px，待下一批统一。
+- **两个封面现在也是了**（2026-12-07）：合集封面的标题块逐行算「字身框中心 + 墨迹半差」；视频封面的胶囊文字用 `inkDy()`，不再拿 `capFontSize * 0.35` 猜。
+- **还有一处故意留基线**：视频封面的主标题 / 副标题 / 签名栏是**显式基线**（`s.mainY + i * mainLineGap`、`sigY`）—— 那是按眼睛调的位置，一行文字本来就该用基线定位；多行之间共用一个基线网格才对，别拿墨迹去「修正」它。
+- **换字体要清墨迹缓存**：收在 `fonts.js` 的 `installFont` / `dropFont` 里，别在调用处各写一遍。
 - **多行共用一个 asc**：每行各算各的，行距会被墨迹差异拉得一行一个样 —— 这就是 `inkBlock` 存在的理由。
 - 装 / 换字体后要 `clearInk()`，否则量到的是回退字体的边界。
 - **成就制作（`src/lib/achievement.js`）的坐标语义**：`x` = 文字左端（字身起点），`y` = **墨迹顶**；一个输入框里敲回车就是多行，所有行共用同一个 x、第一行的墨迹顶 = y，往下按 `字号 × lineH` 排开（**不会把上一行顶上去**）。默认字号 / 位置是照老 canvas 工具的比例（底图宽 / 高的百分比）搬的，换分辨率不跑。

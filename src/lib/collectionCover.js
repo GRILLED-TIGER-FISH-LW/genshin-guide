@@ -9,13 +9,12 @@
  * 免得调用方改 import。
  * ========================================================================= */
 
+import { inkBox } from './ink.js'
+
 export * from './fonts.js'
 
 export const W = 2560
 export const H = 1440
-
-/* 没有背景图时的底色 */
-const EMPTY_BG = '#1c1c22'
 
 /* ------------------------------------------------------------------ 素材 */
 
@@ -114,7 +113,9 @@ function drawText(ctx, title, subtitle, fontName) {
   if (!lines.length) return
 
   ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
+  /* 基线自己算（下面每行按墨迹算）。不用 textBaseline='middle' ——
+     它取的是 x-height 的一半，既不是字身中心也不是墨迹中心，换字体会整体偏 */
+  ctx.textBaseline = 'alphabetic'
   ctx.lineJoin = 'round'
   ctx.miterLimit = 2
 
@@ -142,14 +143,17 @@ function drawText(ctx, title, subtitle, fontName) {
   let y = H / 2 - total / 2
   for (let i = 0; i < measured.length; i++) {
     const line = measured[i]
-    y += line.fs / 2
+    /* 这一行在块里的位置不变（行高仍是它自己的字号），只把基线从「字身框中心」
+       换成「墨迹中心」—— 每行都墨迹居中，整块自然也是墨迹居中 */
+    const ink = inkBox(line.text, line.fs, font)
+    const base = y + line.fs / 2 + (ink.asc - ink.desc) / 2
     ctx.font = `${line.fs}px ${font}`
     ctx.strokeStyle = '#000'
     ctx.lineWidth = 50
-    ctx.strokeText(line.text, W / 2, y)
+    ctx.strokeText(line.text, W / 2, base)
     ctx.fillStyle = line.color
-    ctx.fillText(line.text, W / 2, y)
-    y += line.fs / 2
+    ctx.fillText(line.text, W / 2, base)
+    y += line.fs
     if (i < measured.length - 1) y += measured[i + 1].group === line.group ? gap : groupGap
   }
 }
@@ -167,10 +171,9 @@ export function drawCover(canvas, { bgImg, key, title, subtitle, fontName } = {}
     /* 只取中心 W×H：四周那圈 pad 是给模糊核留的余量，模糊后是半透明的，
        直接画整张会让预览和导出的图片四周出现半透明边缘 */
     ctx.drawImage(bg.canvas, bg.pad, bg.pad, W, H, 0, 0, W, H)
-  } else {
-    ctx.fillStyle = EMPTY_BG
-    ctx.fillRect(0, 0, W, H)
   }
+  /* 没有背景图时什么都不铺：画布保持透明，预览里露出来的是预览框的棋盘格，
+     导出也就是透明 PNG（原来这里铺的是 EMPTY_BG 的死深色） */
 
   drawText(ctx, String(title ?? ''), String(subtitle ?? ''), fontName)
 }

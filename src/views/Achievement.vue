@@ -20,21 +20,16 @@ import { loadImageMeta, download } from '../lib/assets.js'
  *   换行 = 一个输入框里敲回车：所有行同一个 x，第一行的墨迹顶就是 y，
  *   往下依次排开，不会把上一行顶上去。
  *
- * 【调试面板】地址带 ?dbg=ach 才出现：演示图叠加 + 两行的字号 / X / Y / 颜色，
- *   外加一行实时读数。定稿后把数值写进 achievement.js 的默认值，这块整块删掉。
+ * 【定稿】两行的字号 / 位置 / 颜色已经写死在 achievement.js 的 RATIOS / COLORS 里
+ *   （底图 2137 × 477 上 = 95px @ (630,70)、120px @ (630,180)，行距 1.0）。
+ *   调试用的 ?dbg=ach 面板（叠演示图对位置那套）已整块删掉；要再对一次就改 RATIOS。
  * ========================================================================= */
-
-const dbg = /(?:[?#&])dbg=ach/.test(location.hash + location.search)
 
 const svgEl = ref(null)
 const name = ref('')
 const bgSrc = ref('')
 const bgMeta = ref({ w: ach.FALLBACK.w, h: ach.FALLBACK.h })
 const bgInput = ref(null)
-const demoInput = ref(null)
-const demoSrc = ref('')
-const demoOn = ref(true)
-const demoOpacity = ref(55)
 
 const fontList = ref([])
 const fontFile = ref('')
@@ -132,27 +127,7 @@ async function onPickBg(e) {
 
 function clearBg() {
   bgSrc.value = ''
-  demoSrc.value = ''
   applySize(ach.FALLBACK.w, ach.FALLBACK.h)
-}
-
-/* ------------------------------------------------------------------ 演示图（调试用） */
-
-async function onPickDemo(e) {
-  const file = e.target.files?.[0]
-  e.target.value = ''
-  if (!file) return
-  try {
-    demoSrc.value = await new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(reader.result)
-      reader.onerror = () => reject(new Error('读取失败'))
-      reader.readAsDataURL(file)
-    })
-    demoOn.value = true
-  } catch (err) {
-    ElMessage.error(err.message)
-  }
 }
 
 /* ------------------------------------------------------------------ 字体 */
@@ -254,31 +229,6 @@ function askReset() {
     .catch(() => {})
 }
 
-/* 调试期用：把当前参数存成一个 json，方便回传 */
-function exportParams() {
-  const payload = {
-    base: { w: W.value, h: H.value, file: ach.DEFAULT_BG },
-    lineH: L.lineH,
-    line1: { text: ach.TEXT1, ...L.line1 },
-    line2: { text: name.value, ...L.line2 },
-  }
-  download(
-    new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
-    `ach-params_${ach.stamp()}.json`,
-  )
-}
-
-/* 调试面板里的三个滑杆：字号 / X / Y */
-const FIELDS = [
-  { k: 'size', label: '字号', min: 6, step: 1, unit: 'px', max: () => 400 },
-  { k: 'x', label: 'X', min: 0, step: 1, unit: 'px', max: () => W.value },
-  { k: 'y', label: 'Y', min: 0, step: 1, unit: 'px', max: () => H.value },
-]
-const LINES = [
-  { key: 'line1', label: '第一行 · 成就达成' },
-  { key: 'line2', label: '第二行 · 成就名' },
-]
-
 onMounted(async () => {
   try {
     fontList.value = await ach.fetchFontList()
@@ -294,7 +244,7 @@ onMounted(async () => {
   <div class="relative grid h-full min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
     <!-- 预览固定在顶部，只有表单区滚动 -->
     <div class="grid grid-cols-1 border-b border-line bg-canvas p-3">
-      <PreviewFrame>
+      <PreviewFrame :ratio="W / H">
         <svg
           ref="svgEl"
           :viewBox="`0 0 ${W} ${H}`"
@@ -315,19 +265,6 @@ onMounted(async () => {
             preserveAspectRatio="none"
           />
 
-          <!-- 演示图：只给眼睛看，导出前会被摘掉 -->
-          <image
-            v-if="dbg && demoOn && demoSrc"
-            data-demo
-            :href="demoSrc"
-            x="0"
-            y="0"
-            :width="W"
-            :height="H"
-            preserveAspectRatio="none"
-            :opacity="demoOpacity / 100"
-          />
-
           <text
             v-for="t in textNodes"
             :key="t.id"
@@ -344,7 +281,7 @@ onMounted(async () => {
           v-if="!bgSrc"
           tag="p"
           size="small"
-          class="pointer-events-none absolute inset-x-0 bottom-2 text-center text-white/50"
+          class="pointer-events-none absolute inset-x-0 bottom-2 text-center ah-text-muted"
         >
           还没放底图，先在下面传一张
         </el-text>
@@ -431,106 +368,6 @@ onMounted(async () => {
         </el-card>
       </section>
 
-      <!-- 调试面板（?dbg=ach） -->
-      <section v-if="dbg" class="grid grid-cols-1 gap-2">
-        <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">调试 · 对演示图</el-text>
-
-        <el-card shadow="never">
-          <div class="grid grid-cols-1 gap-3">
-            <div class="flex min-h-9 items-center gap-3">
-              <button
-                type="button"
-                class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-                :class="demoSrc ? 'border-line' : 'border-dashed border-line-2'"
-                aria-label="上传演示图"
-                @click="demoInput?.click()"
-              >
-                <img v-if="demoSrc" :src="demoSrc" alt="" class="size-full object-cover" />
-              </button>
-
-              <el-text size="small" class="min-w-0 flex-1 truncate" :class="demoSrc ? 'ah-text-ink' : 'ah-text-muted'">
-                {{ demoSrc ? '演示图已叠上（只给眼睛看，不进导出）' : '点左侧小图上传演示图' }}
-              </el-text>
-
-              <el-switch v-model="demoOn" :disabled="!demoSrc" size="small" />
-
-              <input
-                ref="demoInput"
-                type="file"
-                accept="image/*"
-                class="sr-only"
-                tabindex="-1"
-                aria-hidden="true"
-                @change="onPickDemo"
-              />
-            </div>
-
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
-              <el-text size="small" class="text-body">透明度</el-text>
-              <el-slider v-model="demoOpacity" :min="0" :max="100" :step="5" :show-tooltip="false" />
-              <el-input-number v-model="demoOpacity" size="small" :min="0" :max="100" :controls-position="right" />
-              <el-text size="small" class="ah-text-muted">%</el-text>
-            </div>
-
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
-              <el-text size="small" class="text-body">行距</el-text>
-              <el-slider v-model="L.lineH" :min="1" :max="2.5" :step="0.05" :show-tooltip="false" />
-              <el-input-number v-model="L.lineH" size="small" :min="1" :max="2.5" :step="0.05" :controls-position="right" />
-              <el-text size="small" class="ah-text-muted">× 字号</el-text>
-            </div>
-          </div>
-        </el-card>
-
-        <el-card v-for="p in LINES" :key="p.key" shadow="never">
-          <div class="grid grid-cols-1 gap-3">
-            <el-text size="small" class="font-medium text-ink">{{ p.label }}</el-text>
-
-            <div
-              v-for="f in FIELDS"
-              :key="f.k"
-              class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2"
-            >
-              <el-text size="small" class="text-body">{{ f.label }}</el-text>
-              <el-slider
-                v-model="L[p.key][f.k]"
-                :min="f.min"
-                :max="f.max(p)"
-                :step="f.step"
-                :show-tooltip="false"
-              />
-              <el-input-number
-                v-model="L[p.key][f.k]"
-                size="small"
-                :min="f.min"
-                :max="f.max(p)"
-                :step="f.step"
-                :controls-position="right"
-              />
-              <el-text size="small" class="ah-text-muted">{{ f.unit }}</el-text>
-            </div>
-
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-2">
-              <el-text size="small" class="text-body">颜色</el-text>
-              <el-text size="small" class="ah-text-muted">{{ L[p.key].color }}</el-text>
-              <el-color-picker v-model="L[p.key].color" size="small" />
-            </div>
-          </div>
-        </el-card>
-
-        <el-card shadow="never">
-          <div class="grid grid-cols-1 gap-2">
-            <el-text size="small" class="break-all text-body">
-              1行 {{ L.line1.size }}px @ ({{ L.line1.x }}, {{ L.line1.y }}) {{ L.line1.color }}
-              · 2行 {{ L.line2.size }}px @ ({{ L.line2.x }}, {{ L.line2.y }}) {{ L.line2.color }}
-              · 行距 {{ L.lineH.toFixed(2) }}
-            </el-text>
-            <div class="flex flex-wrap gap-2">
-              <el-button size="small" @click="resetLayout">恢复默认</el-button>
-              <el-button size="small" @click="exportParams">导出参数</el-button>
-            </div>
-          </div>
-        </el-card>
-      </section>
     </main>
 
     <DockCta :loading="exporting" :disabled="!bgSrc" @click="exportPng">导出成就图片</DockCta>

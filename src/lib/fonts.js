@@ -8,6 +8,7 @@
 
 import { ref } from 'vue'
 import assets from 'virtual:gg-assets'
+import { clearInk } from './ink.js'
 
 export const withTs = (url) => `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`
 
@@ -62,6 +63,8 @@ export async function installFont({ name, data } = {}) {
     document.fonts.add(face)
     installed = face
     fontRev.value += 1
+    /* 墨迹缓存按 (内容, 字号, 字体) 存 —— 换了字体必须清，否则量到的是回退字体的边界 */
+    clearInk()
     return true
   } catch {
     return false
@@ -77,4 +80,5 @@ export function dropFont() {
   }
   installed = null
   fontRev.value += 1
+  clearInk()
 }
