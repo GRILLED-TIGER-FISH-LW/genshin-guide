@@ -246,7 +246,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
           v-if="!bg"
           tag="p"
           size="small"
-          class="pointer-events-none absolute inset-x-0 bottom-2 text-center text-white/50"
+          class="pointer-events-none absolute inset-x-0 bottom-2 text-center ah-text-muted"
         >
           还没上传背景图，先在下面选一张
         </el-text>

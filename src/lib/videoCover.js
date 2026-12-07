@@ -16,6 +16,7 @@
 
 import assets from 'virtual:gg-assets'
 import { loadGlobalScript } from '../composables/useData.js'
+import { inkDy } from './ink.js'
 
 export const W = 3840
 export const H = 2160
@@ -431,7 +432,8 @@ export function capsule(s) {
     logoX: s.capX + inset,
     logoY: s.capY + (s.capH - LOGO_SIZE) / 2,
     textRightX: s.capX + w - inset,
-    textBaseline: s.capY + s.capH / 2 + s.capFontSize * 0.35,
+    /* 基线 = 胶囊中心 + 墨迹半差：以前是「字号 × 0.35」的经验系数，换字体会偏 */
+    textBaseline: s.capY + s.capH / 2 + inkDy(s.capText, s.capFontSize, font),
   }
 }
 
