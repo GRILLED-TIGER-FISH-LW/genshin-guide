@@ -82,6 +82,10 @@ const {
   init,
   loadDict,
   syncFromAmber,
+  check,
+  checking,
+  runCheck,
+  CHECK_LABEL,
   applyConflicts,
   exportDict,
   identOf,
@@ -98,6 +102,10 @@ const TABS = [
 const SLOT_LABEL = { '': '头像', card: '名片', art: '立绘' }
 
 const reportOpen = ref(false)
+/* 每次打开「日志」都重跑一次图源自检：数据可能刚载入 / 刚同步过，旧结果会误导 */
+watch(reportOpen, (v) => {
+  if (v && !checking.value) runCheck()
+})
 const addOpen = ref(false)
 const addText = ref('')
 const syncing = ref(false)
@@ -635,7 +643,72 @@ onMounted(init)
       </template>
     </el-dialog>
 
-    <SyncReport v-model="reportOpen" :log="log" />
+    <SyncReport v-model="reportOpen" :log="log">
+      <!-- 图源自检：数据坏 / 代号错 / 取不到，三种「无图」各打一枪 -->
+      <template #check>
+        <section class="grid grid-cols-1 gap-2 rounded-panel border border-line bg-surface p-3">
+          <div class="flex min-w-0 items-center gap-2">
+            <el-text class="min-w-0 flex-1 font-medium text-ink">图源自检</el-text>
+            <el-button size="small" :loading="checking" @click="runCheck">重新检测</el-button>
+          </div>
+
+          <el-text v-if="!check" size="small" class="ah-text-muted">
+            查三件事：三个图源通不通、有没有生成不出地址的格子、当前页签的地址能不能加载。
+          </el-text>
+
+          <template v-else>
+            <el-text size="small" class="text-ink">{{ check.verdict }}</el-text>
+
+            <ul class="grid grid-cols-1 gap-1.5 border-t border-line pt-2">
+              <li v-for="s in check.sources" :key="s.name" class="grid grid-cols-1 gap-0.5">
+                <span class="flex min-w-0 items-baseline gap-1.5">
+                  <span class="shrink-0" :class="s.state === 'ok' ? 'text-ink' : 'text-danger'">
+                    {{ s.state === 'ok' ? '✓' : '✗' }}
+                  </span>
+                  <span class="shrink-0 text-body">{{ s.name }}</span>
+                  <span class="min-w-0 flex-1 truncate ah-text-muted">{{ CHECK_LABEL[s.state] }}</span>
+                </span>
+                <span class="break-all pl-4 ah-text-muted">{{ s.url }}</span>
+              </li>
+            </ul>
+
+            <div v-if="check.noSrc.length" class="grid grid-cols-1 gap-1 border-t border-line pt-2">
+              <el-text size="small" class="text-body">
+                地址为空 {{ check.noSrc.length }} 格（缩略图整块空白，不是「无图」）
+              </el-text>
+              <ul class="grid grid-cols-1 gap-0.5 pl-3">
+                <li v-for="(r, i) in check.noSrc.slice(0, 6)" :key="i" class="ah-text-muted">
+                  {{ LABELS[r.type] }} · {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
+                </li>
+              </ul>
+              <el-text v-if="check.noSrc.length > 6" size="small" class="ah-text-muted">
+                …还有 {{ check.noSrc.length - 6 }} 格
+              </el-text>
+            </div>
+
+            <div class="grid grid-cols-1 gap-1 border-t border-line pt-2">
+              <el-text size="small" class="text-body">
+                抽样 {{ check.sample.length }} 条（{{ LABELS[tab] }}{{ isCharTab ? ' · 头像与立绘' : ' · 头像' }}）
+              </el-text>
+              <ul class="grid grid-cols-1 gap-1.5 pl-3">
+                <li v-for="(r, i) in check.sample" :key="i" class="grid grid-cols-1 gap-0.5">
+                  <span class="flex min-w-0 items-baseline gap-1.5">
+                    <span class="shrink-0" :class="r.state === 'ok' ? 'text-ink' : 'text-danger'">
+                      {{ r.state === 'ok' ? '✓' : '✗' }}
+                    </span>
+                    <span class="min-w-0 flex-1 truncate text-body">
+                      {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
+                    </span>
+                    <span class="shrink-0 ah-text-muted">{{ CHECK_LABEL[r.state] }}</span>
+                  </span>
+                  <span class="break-all ah-text-muted">{{ r.url || '（空）' }}</span>
+                </li>
+              </ul>
+            </div>
+          </template>
+        </section>
+      </template>
+    </SyncReport>
   </div>
 </template>
 
