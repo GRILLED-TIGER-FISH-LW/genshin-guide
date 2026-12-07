@@ -49,35 +49,11 @@ export const TOOLS = [
     ],
   },
   {
-    key: 'image-tools',
-    label: '图片处理',
-    icon: 'solar:gallery',
-    frame: 'tools/image-tools.html',
-    subtools: [
-      { key: 'background', label: '背景修改' },
-      { key: 'blend', label: '双图羽化' },
-      { key: 'overlay', label: '对位裁切' },
-      { key: 'collage', label: '图层拼接' },
-      { key: 'weapon-icon', label: '武器图标' },
-      { key: 'weapon-card', label: '武器卡片' },
-      { key: 'achievement', label: '成就制作' },
-    ],
-  },
-  {
-    key: 'chart',
-    label: '图表',
-    icon: 'solar:chart',
-    frame: 'tools/chart.html',
-    subtools: [
-      { key: 'radar', label: '雷达图' },
-      { key: 'bar', label: '柱状图' },
-    ],
-  },
-  {
-    key: 'tier',
-    label: '角色梯队',
-    icon: 'solar:ranking',
-    frame: 'tools/tier.html',
+    key: 'achievement',
+    label: '成就制作',
+    icon: 'solar:cup-star',
+    /* 已搬进 SPA：用真组件。原来是「图片处理」的第 7 个子功能 */
+    component: () => import('./views/Achievement.vue'),
   },
 ]
 

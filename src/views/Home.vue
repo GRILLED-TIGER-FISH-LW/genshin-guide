@@ -8,9 +8,7 @@ const DESC = {
   character: '培养材料总览',
   'image-dict': '维护与查漏',
   'video-cover': '视频与合集封面',
-  'image-tools': '批处理与合成',
-  chart: '雷达图与柱状图',
-  tier: '强度分档',
+  achievement: '成就达成卡片',
 }
 </script>
 
