@@ -6,215 +6,414 @@
 #   DELETES  一行一个路径（文件或目录都行）
 #   CHECKS   一行一条命令，非 0 即中止
 #
-# 基准：main @ 04040ef（PR #65 reorg: dbg-avatar 已合并 —— 调试入口已在里，这批删掉它）
-# 这批做两件事：
-#   ① Boss 头像 scale 定稿 0.56，临时的 ?dbg=avatar 调试入口（脚本 + 面板）全删
-#   ② 导出文件名：
-#        一图流  = 001.兹白_20261207.png / 001.兹白.json      （编号.角色名，点号只此一种）
-#        视频封面 = No.001_兹白_20261207.png（两条副标题用 _ 拼，主标题不进文件名）
-#        合集封面 = 主标题_副标题_20261207.png
-#        封面系配置 JSON 与 PNG 同名；日期戳统一 YYYYMMDD
+# 基准：main @ 1e46e37（PR #66 reorg: export-name 已合并）
+# 这批两件事，都是「字典里全是无图」这条线：
+#   ① tidySrc 化简链接时把代号写回 key —— 原来只清 url 不记代号，一条「有链接、没代号」的
+#      老行会变成两头空：slotSrc 返回空串、模板 v-if 连 <img> 都不建，缩略图整块空白。
+#   ② 「日志」弹窗顶部加一块「图源自检」：三个源（主源 lunaris / 备用源 yatta / 立绘官网直链）
+#      的样张 + 地址为空的格子 + 当前页签抽 4 条真地址；失败再补一次 no-cors 的 fetch，
+#      把「设备到不了」和「代号写错了」分开。每次打开「日志」自动跑一次。
 #
 # 跑法：改这个文件 → 提交 → Actions → Reorg → Run workflow（清单名 = 分支名）
-
 
 == MOVES ==
 
 == EDITS ==
-### src/lib/videoCover.js
+### src/composables/useImageDict.js
 <<<<
-        x: 2650,
-        /* 临时调试：地址带 ?dbg=avatar 时由滑杆给值，平时就是 0.5 */
-        scale: s.bossAvatarScale ?? 0.5,
-        rounded: 100,
+  function tidySrc(o, type, slot) {
+    if (!o.url || !/^https?:\/\//i.test(o.url)) return
+    const kind = urlKind(type, slot, o.url, codeFrom(o.key, type, slot))
+    if (kind === 'main') {
+      o.url = ''
+      delete o.alt
+    } else if (kind === 'alt') {
+      o.url = ''
+      o.alt = true
+    }
+  }
 >>>>
 <<<<
-        x: 2650,
-        scale: 0.56,
-        rounded: 100,
+  function tidySrc(o, type, slot) {
+    if (!o.url || !/^https?:\/\//i.test(o.url)) return
+    const kind = urlKind(type, slot, o.url, codeFrom(o.key, type, slot))
+    if (kind === 'url') return
+    /* 代号必须写回去：只清 url 不记代号，一条「有链接、没代号」的老行会变成两头空 ——
+       缩略图整块空白（连「无图」两个字都没有），切备用源也没用 */
+    o.key = codeFrom(o.key, type, slot) || codeFrom(o.url, type, slot)
+    o.url = ''
+    if (kind === 'alt') o.alt = true
+    else delete o.alt
+  }
 >>>>
-### src/views/VideoCover.vue
+### src/composables/useImageDict.js
 <<<<
-const svgEl = ref(null)
-const bgImg = ref(null)
+  /* 名片代号能不能用（主源、备用源各试一次） */
+  async function cardOk(code) {
+    if (!code) return false
+    const c = slotCfg('characters', 'card')
+    return (await probe(joinSrc(c.src, code))) || (await probe(joinSrc(c.alt, code)))
+  }
+>>>>
+<<<<
+  /* 名片代号能不能用（主源、备用源各试一次） */
+  async function cardOk(code) {
+    if (!code) return false
+    const c = slotCfg('characters', 'card')
+    return (await probe(joinSrc(c.src, code))) || (await probe(joinSrc(c.alt, code)))
+  }
 
-/* 临时调试（地址带 ?dbg=avatar 才出现）：调 Boss 头像大小。
-   调完把这段、模板里那块调试面板、以及 videoCover.js 里 collectFloats 的
-   bossAvatarScale 一起删掉，把量好的数值写死成 scale。 */
-const avatarDbg = /(?:[?#&])dbg=avatar/.test(location.hash + location.search)
-const avatarScaleDbg = computed({
-  get: () => Math.round((s.bossAvatarScale ?? 0.5) * 100),
-  set: (v) => {
-    s.bossAvatarScale = (Number(v) || 50) / 100
-  },
+  /* ---------------- 图源自检 ---------------- */
+  /* 「字典里全是无图」有三种完全不同的原因，光看页面分不出来：
+       ① 数据坏：代号（key）丢了 → 地址根本生成不出来，模板的 v-if 连 <img> 都不建，
+                 缩略图是整块空白，页面上**不会**出现「无图」两个字
+       ② 地址错：代号写成了中文 / 源里没这个代号 → 请求发出去了，服务器回 404
+       ③ 取不到：这台设备到不了图源（DNS / 代理 / 拦截插件）→ 请求根本没发出去
+     自检对三件事各打一枪：三个源的样张、生成不出地址的格子（纯本地算，不联网）、
+     当前页签抽几条真地址。图加载失败时 JS 拿不到状态码，所以失败后再补一次
+     no-cors 的 fetch：有响应 = 服务器到了（图不存在），直接抛错 = 根本没到。 */
+
+  /* 一个地址能不能用：'ok' 图出来了 · 'http' 服务器到了但图没出来 · 'net' 请求没发出去 */
+  function probeImg(url) {
+    return new Promise((done) => {
+      if (!url) {
+        done('empty')
+        return
+      }
+      let settled = false
+      const finish = (v) => {
+        if (settled) return
+        settled = true
+        done(v)
+      }
+      const timer = setTimeout(() => finish('net'), 8000)
+      const img = new Image()
+      img.onload = () => {
+        clearTimeout(timer)
+        finish('ok')
+      }
+      img.onerror = async () => {
+        clearTimeout(timer)
+        try {
+          await fetch(url, { mode: 'no-cors', cache: 'no-store' })
+          finish('http')
+        } catch {
+          finish('net')
+        }
+      }
+      img.src = url
+    })
+  }
+
+  /* 立绘没有源规则（官网直链存在条目里），样张就用字典里现成的那一条；
+     字典还没载入时退回班尼特那张 */
+  function artSample() {
+    const row = (data.characters || []).find((r) => /^https?:\/\//i.test(r.art?.url || ''))
+    return row
+      ? row.art.url
+      : 'https://webstatic.hoyoverse.com/upload/uploadstatic/contentweb/20200312/2020031220001589124.png'
+  }
+
+  function verdictOf(sources, noSrc, sample, noData) {
+    const okCount = sources.filter((s) => s.state === 'ok').length
+    const all = (v) => sources.every((s) => s.state === v)
+    if (all('net')) {
+      return '三个图源一个都没到：这台设备连不上它们（DNS / 代理 / 拦截插件），跟字典无关。'
+    }
+    if (all('http')) {
+      return '三个图源都有响应，但样张一张都取不到（404 / 403）：图源改了地址规则，或者有东西在改写图片请求（代理 / 拦截插件）。'
+    }
+    if (noData) {
+      return '本地一条数据都没有：先点「载入」从仓库载入再跑自检（上面三行样张仍能看出这台设备取不取得到图源）。'
+    }
+    if (!okCount) {
+      return '图源有响应但一张图都没给：中间有东西在拦（代理 / 拦截插件 / 认证页），换个网络或开无痕再试。'
+    }
+    const bad = sample.filter((r) => r.state !== 'ok').length
+    if (!bad && !noSrc.length) {
+      return '图源通、地址也能加载：这台设备取图没有问题。页面里还是无图，就开无痕窗口再试（多半是扩展拦了第三方图片）。'
+    }
+    if (!bad) {
+      return `图源通、地址也能加载；另有 ${noSrc.length} 格地址是空的（见下，多半是还没实装、没有立绘的角色）。`
+    }
+    if (noSrc.length) {
+      return `有 ${noSrc.length} 格生成不出地址，抽样的 ${bad} 条也加载不了：先点「载入」从仓库重载，再跑一次自检。`
+    }
+    return '地址发得出去、图却没出来：这些代号在源里没有对应的图（代号写错或源里没收录）。'
+  }
+
+  async function runCheck() {
+    if (checking.value) return
+    checking.value = true
+    check.value = null
+    try {
+      const canaries = [
+        { name: '主源 lunaris · 头像', url: joinSrc(DEFAULT_CONFIG.characters, 'Ambor') },
+        { name: '备用源 yatta · 头像', url: joinSrc(DEFAULT_CONFIG.characters.alt, 'Ambor') },
+        { name: '立绘 · 官网直链', url: artSample() },
+      ]
+      const sources = await Promise.all(
+        canaries.map(async (c) => ({ ...c, state: await probeImg(c.url) })),
+      )
+
+      /* ① 数据：地址都生成不出来的格子（纯本地算） */
+      const noSrc = []
+      TYPES.forEach((t) => {
+        data[t].forEach((row) => {
+          ;(t === 'characters' ? SLOTS : ['']).forEach((s) => {
+            if (!slotSrc(t, row, s).src) {
+              noSrc.push({ type: t, name: row.name || row.key || '(未命名)', slot: s })
+            }
+          })
+        })
+      })
+
+      /* ② 抽样：当前页签前 4 条（角色连立绘一起），看这台设备上能不能真加载 */
+      const targets = []
+      data[tab.value].slice(0, 4).forEach((row) => {
+        ;(tab.value === 'characters' ? ['', 'art'] : ['']).forEach((s) => {
+          targets.push({
+            name: row.name || row.key || '(未命名)',
+            slot: s,
+            url: slotSrc(tab.value, row, s).src,
+          })
+        })
+      })
+      const sample = await Promise.all(
+        targets.map(async (t) => ({ ...t, state: await probeImg(t.url) })),
+      )
+
+      check.value = {
+        at: Date.now(),
+        sources,
+        noSrc,
+        sample,
+        verdict: verdictOf(sources, noSrc, sample, TYPES.every((t) => !data[t].length)),
+      }
+    } finally {
+      checking.value = false
+    }
+  }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  const loading = ref(true)
+  const busy = ref('')
+>>>>
+<<<<
+  const loading = ref(true)
+  const busy = ref('')
+  /* 图源自检：结果（结构见 runCheck）与「正在检测」标记 */
+  const check = ref(null)
+  const checking = ref(false)
+>>>>
+### src/composables/useImageDict.js
+<<<<
+const TYPES = ['characters', 'artifacts', 'weapons', 'monsters']
+const LABELS = { characters: '角色', artifacts: '圣遗物', weapons: '武器', monsters: '怪物' }
+>>>>
+<<<<
+const TYPES = ['characters', 'artifacts', 'weapons', 'monsters']
+const LABELS = { characters: '角色', artifacts: '圣遗物', weapons: '武器', monsters: '怪物' }
+
+/* 图源自检的三种失败态 */
+const CHECK_LABEL = {
+  ok: '能取到',
+  http: '请求到了，图没出来（404 / 403）',
+  net: '请求没发出去（DNS / 连接 / 被拦）',
+  empty: '生成不出地址（代号丢了）',
+}
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    data,
+    log,
+>>>>
+<<<<
+    data,
+    log,
+    check,
+    checking,
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    init,
+    loadDict,
+    syncFromAmber,
+>>>>
+<<<<
+    init,
+    loadDict,
+    runCheck,
+    syncFromAmber,
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    LABELS,
+    SLOTS,
+    SLOT_LABELS,
+    FILTERS,
+>>>>
+<<<<
+    LABELS,
+    SLOTS,
+    SLOT_LABELS,
+    CHECK_LABEL,
+    FILTERS,
+>>>>
+### src/components/SyncReport.vue
+<<<<
+  <el-dialog v-model="open" title="同步日志" width="92%" align-center>
+    <el-empty v-if="!log.length"
+>>>>
+<<<<
+  <el-dialog v-model="open" title="同步日志" width="92%" align-center>
+    <!-- 图片字典那边从这里塞「图源自检」；别的用法不传，就当没有 -->
+    <div v-if="$slots.check" class="mb-3"><slot name="check" /></div>
+
+    <el-empty v-if="!log.length"
+>>>>
+### src/views/ImageDict.vue
+<<<<
+  init,
+  loadDict,
+  syncFromAmber,
+>>>>
+<<<<
+  init,
+  loadDict,
+  syncFromAmber,
+  check,
+  checking,
+  runCheck,
+  CHECK_LABEL,
+>>>>
+### src/views/ImageDict.vue
+<<<<
+const reportOpen = ref(false)
+const addOpen = ref(false)
+>>>>
+<<<<
+const reportOpen = ref(false)
+/* 每次打开「日志」都重跑一次图源自检：数据可能刚载入 / 刚同步过，旧结果会误导 */
+watch(reportOpen, (v) => {
+  if (v && !checking.value) runCheck()
 })
+const addOpen = ref(false)
+>>>>
+### src/views/ImageDict.vue
+<<<<
+    <SyncReport v-model="reportOpen" :log="log" />
 >>>>
 <<<<
-const svgEl = ref(null)
-const bgImg = ref(null)
->>>>
-### src/views/VideoCover.vue
-<<<<
-      <!-- 临时调试：Boss 头像大小（?dbg=avatar 才出现） -->
-      <section
-        v-if="avatarDbg"
-        class="grid grid-cols-1 gap-2 rounded-panel border border-dashed border-line-2 bg-surface p-3"
-      >
-        <el-text size="small" class="ah-text-muted">
-          调试 · Boss 头像大小：scale = 头像高 ÷ 画布高（当前 {{ (avatarScaleDbg / 100).toFixed(2) }}，
-          导出 1080 高时约 {{ Math.round((avatarScaleDbg / 100) * 1080) }}px）
-        </el-text>
-        <div class="flex min-w-0 items-center gap-3">
-          <el-slider v-model="avatarScaleDbg" :min="20" :max="120" :step="1" class="min-w-0 flex-1" />
-          <el-input-number v-model="avatarScaleDbg" :min="20" :max="120" size="small" style="width: 96px" />
-        </div>
-      </section>
+    <SyncReport v-model="reportOpen" :log="log">
+      <!-- 图源自检：数据坏 / 代号错 / 取不到，三种「无图」各打一枪 -->
+      <template #check>
+        <section class="grid grid-cols-1 gap-2 rounded-panel border border-line bg-surface p-3">
+          <div class="flex min-w-0 items-center gap-2">
+            <el-text class="min-w-0 flex-1 font-medium text-ink">图源自检</el-text>
+            <el-button size="small" :loading="checking" @click="runCheck">重新检测</el-button>
+          </div>
 
-      <!-- ① 攻略模式 -->
->>>>
-<<<<
-      <!-- ① 攻略模式 -->
->>>>
-### src/lib/videoCover.js
-<<<<
-/* 文件名：副标题 → 第一行 → 主标题 → 兜底 */
-export function pngName(s) {
-  const raw = s.sub2?.trim() || s.sub1?.trim() || s.mainText?.trim() || '视频封面'
-  return `${raw.replace(/[\r\n]+/g, '').replace(/[\\/:*?"<>|]/g, '_')}_${stamp()}.png`
-}
->>>>
-<<<<
-/* 文件名 = 两条副标题 + 日期戳（PNG 与配置 JSON 同一套，只换扩展名）。
-   只用副标题，不用主标题 —— 主标题在角色 / Boss 模式下是模式固定文案。
-   角色攻略的副标题本身就是 `No.001` + 角色名，拼出来是 `No.001_兹白_20261207`；
-   「编号.角色名」那种点号只属于一图流（见 CharacterGuide 的 exportName）。
-   多行文字按行拆开、用空格接回去；空的分量跳过；全空才退回「视频封面」。 */
-export function coverBaseName(s) {
-  const parts = [s.sub1, s.sub2]
-    .map((t) => String(t || '').split(/[\r\n]+/).map((x) => x.trim()).filter(Boolean).join(' '))
-    .filter(Boolean)
-  const raw = (parts.join('_') || '视频封面').replace(/[\\/:*?"<>|]/g, '_')
-  return `${raw}_${stamp()}`
-}
+          <el-text v-if="!check" size="small" class="ah-text-muted">
+            查三件事：三个图源通不通、有没有生成不出地址的格子、当前页签的地址能不能加载。
+          </el-text>
 
-export function pngName(s) {
-  return `${coverBaseName(s)}.png`
-}
->>>>
-### src/lib/videoCover.js
-<<<<
-  return {
-    text: JSON.stringify(out, null, 2),
-    filename: `视频封面配置_${stamp()}.json`,
-  }
->>>>
-<<<<
-  return {
-    text: JSON.stringify(out, null, 2),
-    /* 与导出的 PNG 同名，只换扩展名 */
-    filename: `${coverBaseName(s)}.json`,
-  }
->>>>
-### src/lib/collectionCover.js
-<<<<
-/* 文件名取主标题第一行，去掉文件名不接受的字符 */
-export function pngName(title) {
-  const first = String(title || '').split(/\r?\n/).find((line) => line.trim()) || '合集封面'
-  const d = new Date()
-  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
-  return `${first.trim().replace(/[\\/:*?"<>|]/g, '_')}_${stamp}.png`
-}
->>>>
-<<<<
-/* 文件名 = 主标题 + 副标题 + 日期戳（两个标题都拼上，`_` 连；全空才退回「合集封面」） */
-export function pngName(title, subtitle) {
-  const parts = [title, subtitle]
-    .map((t) => String(t || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).join(' '))
-    .filter(Boolean)
-  const raw = (parts.join('_') || '合集封面').replace(/[\\/:*?"<>|]/g, '_')
-  const d = new Date()
-  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
-  return `${raw}_${stamp}.png`
-}
->>>>
-### src/views/CollectionCover.vue
-<<<<
-    cover.download(blob, cover.pngName(title.value))
->>>>
-<<<<
-    cover.download(blob, cover.pngName(title.value, subtitle.value))
->>>>
-### src/views/CharacterGuide.vue
-<<<<
-const dayStamp = () => {
-  const d = new Date()
-  const p = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
->>>>
-<<<<
-/* 日期戳统一 YYYYMMDD（与视频封面 / 合集封面同一个写法） */
-const dayStamp = () => {
-  const d = new Date()
-  const p = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
-}
->>>>
-### src/views/CharacterGuide.vue
-<<<<
-    const name = (s.charName.trim() || '角色卡').replace(/[\\/:*?"<>|]/g, '_')
-    download(blob, `${name}_${dayStamp()}.png`)
->>>>
-<<<<
-    /* 导出名与配置同一套：三位编号.角色名（编号取字典 order），查不到编号就只用名字 */
-    const base = (await exportName()).replace(/\.json$/, '').replace(/[\\/:*?"<>|]/g, '_')
-    download(blob, `${base}_${dayStamp()}.png`)
+          <template v-else>
+            <el-text size="small" class="text-ink">{{ check.verdict }}</el-text>
+
+            <ul class="grid grid-cols-1 gap-1.5 border-t border-line pt-2">
+              <li v-for="s in check.sources" :key="s.name" class="grid grid-cols-1 gap-0.5">
+                <span class="flex min-w-0 items-baseline gap-1.5">
+                  <span class="shrink-0" :class="s.state === 'ok' ? 'text-ink' : 'text-danger'">
+                    {{ s.state === 'ok' ? '✓' : '✗' }}
+                  </span>
+                  <span class="shrink-0 text-body">{{ s.name }}</span>
+                  <span class="min-w-0 flex-1 truncate ah-text-muted">{{ CHECK_LABEL[s.state] }}</span>
+                </span>
+                <span class="break-all pl-4 ah-text-muted">{{ s.url }}</span>
+              </li>
+            </ul>
+
+            <div v-if="check.noSrc.length" class="grid grid-cols-1 gap-1 border-t border-line pt-2">
+              <el-text size="small" class="text-body">
+                地址为空 {{ check.noSrc.length }} 格（缩略图整块空白，不是「无图」）
+              </el-text>
+              <ul class="grid grid-cols-1 gap-0.5 pl-3">
+                <li v-for="(r, i) in check.noSrc.slice(0, 6)" :key="i" class="ah-text-muted">
+                  {{ LABELS[r.type] }} · {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
+                </li>
+              </ul>
+              <el-text v-if="check.noSrc.length > 6" size="small" class="ah-text-muted">
+                …还有 {{ check.noSrc.length - 6 }} 格
+              </el-text>
+            </div>
+
+            <div class="grid grid-cols-1 gap-1 border-t border-line pt-2">
+              <el-text size="small" class="text-body">
+                抽样 {{ check.sample.length }} 条（{{ LABELS[tab] }}{{ isCharTab ? ' · 头像与立绘' : ' · 头像' }}）
+              </el-text>
+              <ul class="grid grid-cols-1 gap-1.5 pl-3">
+                <li v-for="(r, i) in check.sample" :key="i" class="grid grid-cols-1 gap-0.5">
+                  <span class="flex min-w-0 items-baseline gap-1.5">
+                    <span class="shrink-0" :class="r.state === 'ok' ? 'text-ink' : 'text-danger'">
+                      {{ r.state === 'ok' ? '✓' : '✗' }}
+                    </span>
+                    <span class="min-w-0 flex-1 truncate text-body">
+                      {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
+                    </span>
+                    <span class="shrink-0 ah-text-muted">{{ CHECK_LABEL[r.state] }}</span>
+                  </span>
+                  <span class="break-all ah-text-muted">{{ r.url || '（空）' }}</span>
+                </li>
+              </ul>
+            </div>
+          </template>
+        </section>
+      </template>
+    </SyncReport>
 >>>>
 ### CHANGELOG.md
 <<<<
-### 2026-12-07 · 图片字典：识别码按分类重定（角色用中文名、怪物用代号）；编号可手填、框宽自适应；副名称列
+。顺带把 Boss 头像的 `scale` 定稿成 **0.56**，临时的 `?dbg=avatar` 调试入口连同滑杆一起删掉。
 >>>>
 <<<<
-### 2026-12-07 · 图片字典：识别码按分类重定（角色用中文名、怪物用代号）；编号可手填；副名称列；导出文件名统一
->>>>
-### CHANGELOG.md
-<<<<
-- **经过**：① 先做过一版「查编号」（按代号查 lunaris 的 2 区条目、只改编号不改名），按上面的结论**整个撤掉** —— 详情栏的按钮、候选弹窗、`subType` 字段、`lookupOrders` / `pickOrder` 全删。② 识别码按分类重定：**角色 = 中文名**（名字空着才退英文名 `en`、最后才退代号）、**武器 / 圣遗物 = 编号**、**怪物 = 代号**。③ 怪物：`order` 退化成 **1…N 的顺序号**，详情栏不给数字框，改成「上移 / 下移」，移动后统一重排；新增排到末尾；同代号再加会选中已有那行而不是建第二行；删除后也重排；老字典（键是 8 位编号）读入时按原编号升序重排成 1…N，旧编号直接丢掉。④ 角色：字典键从代号换成中文名，导出成 `"安柏": { name: "安柏", key: "Ambor", en: "Amber", … }`；改名就是换身份，靠 `commitName` 里的 `reselect` 兜住；同步仍按名字合并，代号对不上只记一条「代号冲突」让你挑。⑤ 字典行加可选字段 `sub`（副名称，手填）：怪物页签多一行输入框，导出写进条目、导入读回来；Boss 模式第一行匹配成功后，**第二行空着才**用它补。⑥ 怪物编号改成和其余三类一样的手填数字框（同一个 `el-input-number`），填的是**第几位**：改成 20，原来的 20 变 21、21 变 22，后面的依次让位，整列永远 1…N 连续（上移 / 下移等于把编号 ±1，走同一套插入逻辑）；编号框宽度按当前分类的最大位数自适应（角色 3 位、武器 / 圣遗物 5 位、怪物 1–2 位，不再是写死的 112px）。⑦ 怪物列表行显示副名称，没填的挂一个「缺副名称」标签。
->>>>
-<<<<
-- **经过**：① 先做过一版「查编号」（按代号查 lunaris 的 2 区条目、只改编号不改名），按上面的结论**整个撤掉** —— 详情栏的按钮、候选弹窗、`subType` 字段、`lookupOrders` / `pickOrder` 全删。② 识别码按分类重定：**角色 = 中文名**（名字空着才退英文名 `en`、最后才退代号）、**武器 / 圣遗物 = 编号**、**怪物 = 代号**。③ 怪物：`order` 退化成 **1…N 的顺序号**，详情栏不给数字框，改成「上移 / 下移」，移动后统一重排；新增排到末尾；同代号再加会选中已有那行而不是建第二行；删除后也重排；老字典（键是 8 位编号）读入时按原编号升序重排成 1…N，旧编号直接丢掉。④ 角色：字典键从代号换成中文名，导出成 `"安柏": { name: "安柏", key: "Ambor", en: "Amber", … }`；改名就是换身份，靠 `commitName` 里的 `reselect` 兜住；同步仍按名字合并，代号对不上只记一条「代号冲突」让你挑。⑤ 字典行加可选字段 `sub`（副名称，手填）：怪物页签多一行输入框，导出写进条目、导入读回来；Boss 模式第一行匹配成功后，**第二行空着才**用它补。⑥ 怪物编号改成和其余三类一样的手填数字框（同一个 `el-input-number`），填的是**第几位**：改成 20，原来的 20 变 21、21 变 22，后面的依次让位，整列永远 1…N 连续（上移 / 下移等于把编号 ±1，走同一套插入逻辑）；编号框宽度按当前分类的最大位数自适应（角色 3 位、武器 / 圣遗物 5 位、怪物 1–2 位，不再是写死的 112px）。⑦ 怪物列表行显示副名称，没填的挂一个「缺副名称」标签。⑧ 导出文件名统一（日期戳一律 `YYYYMMDD`）：**角色一图流** = `001.兹白_20261207.png`（三位编号**.**角色名，编号取字典 order、查不到就只用名字，和导出的配置 JSON 同一套）；**视频封面** = 两条副标题用 `_` 拼 + 日期（`No.001_兹白_20261207.png` / `虹彩史莱姆_创造之光的余晖_20261207.png` / 自定义的两行同理），**合集封面** = 主标题 + 副标题 + 日期；封面系的配置 JSON 与 PNG 同名、只换扩展名。点号只用在「编号.角色名」这一种。顺带把 Boss 头像的 `scale` 定稿成 **0.56**，临时的 `?dbg=avatar` 调试入口连同滑杆一起删掉。
+。顺带把 Boss 头像的 `scale` 定稿成 **0.56**，临时的 `?dbg=avatar` 调试入口连同滑杆一起删掉。⑨ `tidySrc()` 化简链接时把代号写回 `key`（原来只清 url 不记代号，一条「有链接、没代号」的老行会变成两头空 —— 缩略图整块空白，切备用源也没用）；「日志」弹窗顶部加一块**图源自检**：三个源（主源 / 备用源 / 立绘官网直链）的样张、地址为空的格子、当前页签抽 4 条真地址，失败再补一次 `no-cors` 的 fetch，把「设备到不了」和「代号错了」分开。
 >>>>
 ### CHANGELOG.md
 <<<<
-- **结果**：怪物不靠编号也排得清清楚楚（编号就是第几位，插一行进去后面的自动让位），字典里不再有查不到的编号；编号框宽度跟着当前分类的最大位数走，四类共用同一个控件；怪物列表一眼能看出谁还没填副名称；角色一眼认得出谁是谁；副名称有地方存、Boss 封面第二行能自动带出来；四类的键（中文名 / 编号 / 编号 / 代号）写进 `AGENTS.md`，免得下次再混。
+四类导出（一图流图 / 一图流配置 / 封面图 / 封面配置）的文件名一眼能看出是谁的、哪天的。
 >>>>
 <<<<
-- **结果**：怪物不靠编号也排得清清楚楚（编号就是第几位，插一行进去后面的自动让位）；角色一眼认得出谁是谁；副名称有地方存、Boss 封面第二行能自动带出来；Boss 头像大小定型；四类导出（一图流图 / 一图流配置 / 封面图 / 封面配置）的文件名一眼能看出是谁的、哪天的。
+四类导出（一图流图 / 一图流配置 / 封面图 / 封面配置）的文件名一眼能看出是谁的、哪天的；「无图」也分得清是取不到图、代号写错、还是那一格的代号丢了（以前这三种在页面上长得几乎一样）。
 >>>>
 ### AGENTS.md
 <<<<
-- 模糊层：半分辨率 + JPEG + 按「图 + 参数」缓存，只在参数变化时重算。
+- **链接只存代号**：粘贴的链接只要能提出代号（`codeFrom`），就只存 key、清空 url；**`alt` 只由界面上的「备用源」勾控制**，不要根据链接来自哪个源去设 —— 出图默认主源优先，主源没有时缩略图靠 `data-alt` 自动回退。仓库图链接（`repoUrl`）整条留 URL。
 >>>>
 <<<<
-- 模糊层：半分辨率 + JPEG + 按「图 + 参数」缓存，只在参数变化时重算。
-- **导出文件名**（日期戳一律 `YYYYMMDD`）：角色一图流 = `001.兹白_20261207.png`（三位编号**.**角色名，编号取字典 `order`，查不到就只用名字），配置 JSON 同名只换扩展名；视频封面 = **两条副标题**用 `_` 拼 + 日期（`No.001_兹白_20261207.png`；主标题是模式固定文案，不进文件名），配置 JSON 同名；合集封面 = 主标题 + 副标题 + 日期。**点号只用在「编号.角色名」**，其余一律下划线。
+- **链接只存代号**：粘贴的链接只要能提出代号（`codeFrom`），就只存 key、清空 url；**`alt` 只由界面上的「备用源」勾控制**，不要根据链接来自哪个源去设 —— 出图默认主源优先，主源没有时缩略图靠 `data-alt` 自动回退。仓库图链接（`repoUrl`）整条留 URL。
+- **化简链接必须把代号写回去**：`tidySrc()` 认出「这条 url 其实图源拼得出来」时，光清空 `url` 会把一条「有链接、没代号」的老行变成两头空 —— `slotSrc()` 返回空串、模板的 `v-if` 连 `<img>` 都不建，缩略图是**整块空白**（页面上不会出现「无图」两个字），切备用源也没用。认得出来就 `o.key = codeFrom(o.url, …)`。
+- **「全是无图」先跑「日志」里的图源自检**：三件事各打一枪 —— 三个源（主源 / 备用源 / 立绘官网直链）的样张、地址为空的格子、当前页签抽 4 条真地址。图加载失败时 JS 拿不到状态码，所以失败后再补一次 `fetch(…, { mode: 'no-cors' })`：有响应 = 服务器到了但没给图（代号错 / 源改规则），直接抛错 = 请求根本没发出去（DNS / 代理 / 拦截插件）。**三种「无图」在页面上不一样**：地址为空 = 整块空白、`net` = 请求没发出、`http` = 404。
 >>>>
 
 == DELETES ==
 
 == CHECKS ==
-grep -q "scale: 0.56," src/lib/videoCover.js
-! grep -q "bossAvatarScale" src/lib/videoCover.js
-! grep -q "avatarScaleDbg\|dbg=avatar" src/views/VideoCover.vue
-grep -q "const parts = \[s.sub1, s.sub2\]" src/lib/videoCover.js
-! grep -q "s.mainText?.trim()" src/lib/videoCover.js
-grep -q "export function coverBaseName" src/lib/videoCover.js
-grep -q "coverBaseName(s)}.json" src/lib/videoCover.js
-grep -q "export function pngName(title, subtitle)" src/lib/collectionCover.js
-grep -q "const parts = \[title, subtitle\]" src/lib/collectionCover.js
-grep -q "cover.pngName(title.value, subtitle.value)" src/views/CollectionCover.vue
-grep -q "const base = (await exportName())" src/views/CharacterGuide.vue
-grep -qF "return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`" src/views/CharacterGuide.vue
-grep -q "^### 2026-12-07 · 图片字典：识别码按分类重定" CHANGELOG.md
+grep -q "if (kind === 'url') return" src/composables/useImageDict.js
+grep -qF "o.key = codeFrom(o.key, type, slot) || codeFrom(o.url, type, slot)" src/composables/useImageDict.js
+grep -q "function probeImg" src/composables/useImageDict.js
+grep -q "async function runCheck" src/composables/useImageDict.js
+grep -q "mode: 'no-cors'" src/composables/useImageDict.js
+grep -q "const CHECK_LABEL" src/composables/useImageDict.js
+test "$(grep -c 'CHECK_LABEL' src/composables/useImageDict.js)" -eq 2
+grep -q "runCheck," src/composables/useImageDict.js
+grep -q 'slot name="check"' src/components/SyncReport.vue
+test "$(grep -c 'runCheck' src/views/ImageDict.vue)" -eq 3
+grep -q "图源自检" src/views/ImageDict.vue
+grep -qF "地址为空 {{ check.noSrc.length }} 格" src/views/ImageDict.vue
+grep -q "化简链接必须把代号写回去" AGENTS.md
+grep -q "图源自检" AGENTS.md
+grep -q "⑨" CHANGELOG.md
 test "$(grep -c '^### ' CHANGELOG.md)" -eq 4
-grep -q "点号只用在「编号.角色名」" AGENTS.md
+! grep -q "<<<<\|>>>>" src/composables/useImageDict.js
