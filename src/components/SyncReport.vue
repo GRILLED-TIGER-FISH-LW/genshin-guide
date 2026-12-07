@@ -48,6 +48,9 @@ function when(ts) {
 
 <template>
   <el-dialog v-model="open" title="同步日志" width="92%" align-center>
+    <!-- 图片字典那边从这里塞「图源自检」；别的用法不传，就当没有 -->
+    <div v-if="$slots.check" class="mb-3"><slot name="check" /></div>
+
     <el-empty v-if="!log.length" description="还没有记录。点上面的「从源匹配」，这里会记下每次的变化。" />
 
     <el-collapse v-else v-model="opened">

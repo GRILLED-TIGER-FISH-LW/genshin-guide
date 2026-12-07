@@ -101,6 +101,14 @@ const AMBER_ENDPOINTS = {
 const TYPES = ['characters', 'artifacts', 'weapons', 'monsters']
 const LABELS = { characters: '角色', artifacts: '圣遗物', weapons: '武器', monsters: '怪物' }
 
+/* 图源自检的三种失败态 */
+const CHECK_LABEL = {
+  ok: '能取到',
+  http: '请求到了，图没出来（404 / 403）',
+  net: '请求没发出去（DNS / 连接 / 被拦）',
+  empty: '生成不出地址（代号丢了）',
+}
+
 /* 槽位：'' = 头像，'card' = 名片，'art' = 立绘 */
 const SLOTS = ['', 'card', 'art']
 const SLOT_LABELS = { '': '头像', card: '名片', art: '立绘' }
@@ -457,6 +465,9 @@ export function useImageDict() {
 
   const loading = ref(true)
   const busy = ref('')
+  /* 图源自检：结果（结构见 runCheck）与「正在检测」标记 */
+  const check = ref(null)
+  const checking = ref(false)
   const tab = ref('characters')
   const search = ref('')
   const dirty = ref(false)
@@ -714,13 +725,13 @@ export function useImageDict() {
   function tidySrc(o, type, slot) {
     if (!o.url || !/^https?:\/\//i.test(o.url)) return
     const kind = urlKind(type, slot, o.url, codeFrom(o.key, type, slot))
-    if (kind === 'main') {
-      o.url = ''
-      delete o.alt
-    } else if (kind === 'alt') {
-      o.url = ''
-      o.alt = true
-    }
+    if (kind === 'url') return
+    /* 代号必须写回去：只清 url 不记代号，一条「有链接、没代号」的老行会变成两头空 ——
+       缩略图整块空白（连「无图」两个字都没有），切备用源也没用 */
+    o.key = codeFrom(o.key, type, slot) || codeFrom(o.url, type, slot)
+    o.url = ''
+    if (kind === 'alt') o.alt = true
+    else delete o.alt
   }
 
   function tidyRow(row, type) {
@@ -750,6 +761,138 @@ export function useImageDict() {
     if (!code) return false
     const c = slotCfg('characters', 'card')
     return (await probe(joinSrc(c.src, code))) || (await probe(joinSrc(c.alt, code)))
+  }
+
+  /* ---------------- 图源自检 ---------------- */
+  /* 「字典里全是无图」有三种完全不同的原因，光看页面分不出来：
+       ① 数据坏：代号（key）丢了 → 地址根本生成不出来，模板的 v-if 连 <img> 都不建，
+                 缩略图是整块空白，页面上**不会**出现「无图」两个字
+       ② 地址错：代号写成了中文 / 源里没这个代号 → 请求发出去了，服务器回 404
+       ③ 取不到：这台设备到不了图源（DNS / 代理 / 拦截插件）→ 请求根本没发出去
+     自检对三件事各打一枪：三个源的样张、生成不出地址的格子（纯本地算，不联网）、
+     当前页签抽几条真地址。图加载失败时 JS 拿不到状态码，所以失败后再补一次
+     no-cors 的 fetch：有响应 = 服务器到了（图不存在），直接抛错 = 根本没到。 */
+
+  /* 一个地址能不能用：'ok' 图出来了 · 'http' 服务器到了但图没出来 · 'net' 请求没发出去 */
+  function probeImg(url) {
+    return new Promise((done) => {
+      if (!url) {
+        done('empty')
+        return
+      }
+      let settled = false
+      const finish = (v) => {
+        if (settled) return
+        settled = true
+        done(v)
+      }
+      const timer = setTimeout(() => finish('net'), 8000)
+      const img = new Image()
+      img.onload = () => {
+        clearTimeout(timer)
+        finish('ok')
+      }
+      img.onerror = async () => {
+        clearTimeout(timer)
+        try {
+          await fetch(url, { mode: 'no-cors', cache: 'no-store' })
+          finish('http')
+        } catch {
+          finish('net')
+        }
+      }
+      img.src = url
+    })
+  }
+
+  /* 立绘没有源规则（官网直链存在条目里），样张就用字典里现成的那一条；
+     字典还没载入时退回班尼特那张 */
+  function artSample() {
+    const row = (data.characters || []).find((r) => /^https?:\/\//i.test(r.art?.url || ''))
+    return row
+      ? row.art.url
+      : 'https://webstatic.hoyoverse.com/upload/uploadstatic/contentweb/20200312/2020031220001589124.png'
+  }
+
+  function verdictOf(sources, noSrc, sample, noData) {
+    const okCount = sources.filter((s) => s.state === 'ok').length
+    const all = (v) => sources.every((s) => s.state === v)
+    if (all('net')) {
+      return '三个图源一个都没到：这台设备连不上它们（DNS / 代理 / 拦截插件），跟字典无关。'
+    }
+    if (all('http')) {
+      return '三个图源都有响应，但样张一张都取不到（404 / 403）：图源改了地址规则，或者有东西在改写图片请求（代理 / 拦截插件）。'
+    }
+    if (noData) {
+      return '本地一条数据都没有：先点「载入」从仓库载入再跑自检（上面三行样张仍能看出这台设备取不取得到图源）。'
+    }
+    if (!okCount) {
+      return '图源有响应但一张图都没给：中间有东西在拦（代理 / 拦截插件 / 认证页），换个网络或开无痕再试。'
+    }
+    const bad = sample.filter((r) => r.state !== 'ok').length
+    if (!bad && !noSrc.length) {
+      return '图源通、地址也能加载：这台设备取图没有问题。页面里还是无图，就开无痕窗口再试（多半是扩展拦了第三方图片）。'
+    }
+    if (!bad) {
+      return `图源通、地址也能加载；另有 ${noSrc.length} 格地址是空的（见下，多半是还没实装、没有立绘的角色）。`
+    }
+    if (noSrc.length) {
+      return `有 ${noSrc.length} 格生成不出地址，抽样的 ${bad} 条也加载不了：先点「载入」从仓库重载，再跑一次自检。`
+    }
+    return '地址发得出去、图却没出来：这些代号在源里没有对应的图（代号写错或源里没收录）。'
+  }
+
+  async function runCheck() {
+    if (checking.value) return
+    checking.value = true
+    check.value = null
+    try {
+      const canaries = [
+        { name: '主源 lunaris · 头像', url: joinSrc(DEFAULT_CONFIG.characters, 'Ambor') },
+        { name: '备用源 yatta · 头像', url: joinSrc(DEFAULT_CONFIG.characters.alt, 'Ambor') },
+        { name: '立绘 · 官网直链', url: artSample() },
+      ]
+      const sources = await Promise.all(
+        canaries.map(async (c) => ({ ...c, state: await probeImg(c.url) })),
+      )
+
+      /* ① 数据：地址都生成不出来的格子（纯本地算） */
+      const noSrc = []
+      TYPES.forEach((t) => {
+        data[t].forEach((row) => {
+          ;(t === 'characters' ? SLOTS : ['']).forEach((s) => {
+            if (!slotSrc(t, row, s).src) {
+              noSrc.push({ type: t, name: row.name || row.key || '(未命名)', slot: s })
+            }
+          })
+        })
+      })
+
+      /* ② 抽样：当前页签前 4 条（角色连立绘一起），看这台设备上能不能真加载 */
+      const targets = []
+      data[tab.value].slice(0, 4).forEach((row) => {
+        ;(tab.value === 'characters' ? ['', 'art'] : ['']).forEach((s) => {
+          targets.push({
+            name: row.name || row.key || '(未命名)',
+            slot: s,
+            url: slotSrc(tab.value, row, s).src,
+          })
+        })
+      })
+      const sample = await Promise.all(
+        targets.map(async (t) => ({ ...t, state: await probeImg(t.url) })),
+      )
+
+      check.value = {
+        at: Date.now(),
+        sources,
+        noSrc,
+        sample,
+        verdict: verdictOf(sources, noSrc, sample, TYPES.every((t) => !data[t].length)),
+      }
+    } finally {
+      checking.value = false
+    }
   }
 
   /* ---------------- 缩略图底色 ---------------- */
@@ -1918,6 +2061,8 @@ export function useImageDict() {
     filter,
     data,
     log,
+    check,
+    checking,
     /* 派生 */
     filtered,
     sorted,
@@ -1961,6 +2106,7 @@ export function useImageDict() {
     /* 业务 */
     init,
     loadDict,
+    runCheck,
     syncFromAmber,
     applyConflicts,
     exportDict,
@@ -1970,6 +2116,7 @@ export function useImageDict() {
     LABELS,
     SLOTS,
     SLOT_LABELS,
+    CHECK_LABEL,
     FILTERS,
   }
 }
