@@ -6,247 +6,648 @@
 #   DELETES  一行一个路径（文件或目录都行）
 #   CHECKS   一行一条命令，非 0 即中止
 #
-# 清单名（workflow 里的 batch）：ach-tool        → 分支 reorg-ach-tool
+# 清单名（workflow 里的 batch）：ach-ink         → 分支 reorg-ach-ink
 #
-# 基准：main @ 2e8ad42（PR #67 reorg: reorg 已合并 —— 图源自检 + tidySrc 那批在这里面）
-# 这批做两件事：
-#   ① 首页只留已经搬好的工具：从 TOOLS 摘掉「图片处理 / 图表 / 角色梯队」三条
-#      （连带 #/image-tools、#/chart、#/tier；旧地址会走 catch-all 落回首页）。
-#      **public/tools/*.html 三份源码故意不删** —— 图片处理里那 6 个子功能只有这一份源码。
-#   ② 成就制作从「图片处理」的第 7 个子功能搬成独立工具（组件 / 引擎 / 墨迹度量三个新文件
-#      是网页端手动新建的，不在本清单里；下面的 CHECKS 会先查这三个文件，没建就直接中止）。
+# 基准：main @ 1f4d62d（PR #68 reorg: ach-tool 已合并，bg.png 已传）
 #
-# 顺序：先建 3 个新文件 → 提交 → 再提交本清单 → Actions → Reorg（batch 填 ach-tool）
+# 这批把上次没上传的那份（ach-final）和「两个封面按墨迹定位」合成一次：
+#   ① 成就制作定稿：两行写死（2137×477 上 = 第一行 95px @ (630,70)、第二行 120px @ (630,180)、
+#      行距 1.0，按比例存以便换分辨率）；?dbg=ach 调试面板整块删掉。
+#   ② 预览框不再写死 16:9：加可选 ratio（默认 16:9，一图流与两个封面不用改），
+#      成就制作传自己的 W / H；底纹由深色换成白灰棋盘格；合集封面「没底图时铺的深色垫底」撤掉
+#      （视频封面那层深色是海报设计的一部分，故意保留）。顺带删掉误传的 1.txt。
+#   ③ 两个封面的文字改按墨迹定位：合集封面标题块逐行「字身框中心 + 墨迹半差」；
+#      视频封面胶囊用 inkDy() 取代 capFontSize*0.35。主/副标题与签名栏仍是显式基线（不动）。
+#      换字体的墨迹缓存清理收进 fonts.js 的 installFont / dropFont。
 #
 # 跑法：改这个文件 → 提交 → Actions → Reorg → Run workflow（清单名 = 分支名）
 
 == MOVES ==
 
 == EDITS ==
-### src/router.js
+### src/lib/achievement.js
 <<<<
-  {
-    key: 'image-tools',
-    label: '图片处理',
-    icon: 'solar:gallery',
-    frame: 'tools/image-tools.html',
-    subtools: [
-      { key: 'background', label: '背景修改' },
-      { key: 'blend', label: '双图羽化' },
-      { key: 'overlay', label: '对位裁切' },
-      { key: 'collage', label: '图层拼接' },
-      { key: 'weapon-icon', label: '武器图标' },
-      { key: 'weapon-card', label: '武器卡片' },
-      { key: 'achievement', label: '成就制作' },
-    ],
-  },
-  {
-    key: 'chart',
-    label: '图表',
-    icon: 'solar:chart',
-    frame: 'tools/chart.html',
-    subtools: [
-      { key: 'radar', label: '雷达图' },
-      { key: 'bar', label: '柱状图' },
-    ],
-  },
-  {
-    key: 'tier',
-    label: '角色梯队',
-    icon: 'solar:ranking',
-    frame: 'tools/tier.html',
-  },
-]
+/* 底图宽/高的百分比 → 默认布局 */
+const RATIOS = {
+  line1: { size: 0.0443, x: 0.2961, y: 0.1515 },
+  line2: { size: 0.0567, x: 0.2961, y: 0.3788 },
+}
+const COLORS = { line1: '#C19A6B', line2: '#6E6259' }
+
+/* 行距 = 字号 × 这个值（只有手动换行时用得上） */
+export const LINE_H = 1.35
 >>>>
 <<<<
-  {
-    key: 'achievement',
-    label: '成就制作',
-    icon: 'solar:cup-star',
-    /* 已搬进 SPA：用真组件。原来是「图片处理」的第 7 个子功能 */
-    component: () => import('./views/Achievement.vue'),
-  },
-]
+/* 默认布局：底图宽/高的百分比。定稿值就是下面这几条 ——
+   在 2137 × 477 的底图上正好是 第一行 95px @ (630, 70)、第二行 120px @ (630, 180)，行距 1.0。
+   写成比例是为了底图换分辨率时不跑（p 是像素值，v 是底图尺寸）。 */
+const p = (px, v) => px / v
+const RATIOS = {
+  line1: { size: p(95, 2137), x: p(630, 2137), y: p(70, 477) },
+  line2: { size: p(120, 2137), x: p(630, 2137), y: p(180, 477) },
+}
+const COLORS = { line1: '#C19A6B', line2: '#6E6259' }
+
+/* 行距 = 字号 × 这个值（只有手动换行时用得上） */
+export const LINE_H = 1
 >>>>
-### src/views/Home.vue
+### src/lib/achievement.js
 <<<<
-const DESC = {
-  character: '培养材料总览',
-  'image-dict': '维护与查漏',
-  'video-cover': '视频与合集封面',
-  'image-tools': '批处理与合成',
-  chart: '雷达图与柱状图',
-  tier: '强度分档',
+/* 底图还没上传时先用这个尺寸占位（跟老工具的默认一致） */
+export const FALLBACK = { w: 1280, h: 400 }
+>>>>
+<<<<
+/* 底图还没上传 / 读不到时先用这个尺寸占位（= 仓库里那张 bg.png 的实际尺寸） */
+export const FALLBACK = { w: 2137, h: 477 }
+>>>>
+### src/components/PreviewFrame.vue
+<<<<
+<script setup>
+import { ref } from 'vue'
+
+/* 预览框：16:9 深底 + 右上角浮动工具栏 + 点空白处淡出。
+   深底是 --color-preview：图片 / 视频的衬底，不随主题变。
+   一图流与两个封面工具共用，所以留在共享层。
+   · 默认插槽 = 画面（canvas 或 svg），自己铺满
+   · #toolbar  = 右上角浮动按钮组
+   描边留在外框：不占内容盒，16:9 才是精确的 16:9。 */
+const toolbarOn = ref(true)
+</script>
+
+<template>
+  <div
+    class="mx-auto w-full max-w-[720px] overflow-hidden rounded-panel border border-line bg-preview"
+  >
+    <div class="relative grid aspect-video cursor-pointer" @click="toolbarOn = !toolbarOn">
+      <slot />
+
+      <!-- 淡出后仍可用 Tab 聚焦，聚焦到里面就自动显形，键盘用户不会把它弄丢 -->
+      <div
+        v-if="$slots.toolbar"
+        class="absolute right-2 top-2 flex gap-1.5 transition-opacity duration-200"
+        :class="
+          toolbarOn
+            ? 'opacity-100'
+            : 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100'
+        "
+      >
+        <slot name="toolbar" />
+      </div>
+    </div>
+  </div>
+</template>
+
+>>>>
+<<<<
+<script setup>
+import { ref } from 'vue'
+
+/* 预览框：画面 + 右上角浮动工具栏 + 点空白处淡出。
+   一图流与两个封面工具共用，所以留在共享层。
+
+   · ratio  画面比例（宽 / 高），默认 16:9 —— 一图流与两个封面都是 16:9；
+            成就制作这类卡片把底图自己的比例传进来，上下就不再留空底。
+   · 底纹   透明的地方露**白灰棋盘格**（原来是 --color-preview 的深底）：
+            画面本身不透明时看不到它；没有内容、或者图里有透明区时，
+            它就是「这里是透明的」那个标准记号。颜色走令牌，夜里自动变深。
+   · 默认插槽 = 画面（canvas 或 svg），自己铺满
+   · #toolbar  = 右上角浮动按钮组
+
+   描边留在外框：不占内容盒，比例才是精确的比例。 */
+defineProps({
+  ratio: { type: Number, default: 16 / 9 },
+})
+
+const toolbarOn = ref(true)
+</script>
+
+<template>
+  <div class="mx-auto w-full max-w-[720px] overflow-hidden rounded-panel border border-line">
+    <div
+      class="cb relative grid cursor-pointer"
+      :style="{ aspectRatio: String(ratio) }"
+      @click="toolbarOn = !toolbarOn"
+    >
+      <slot />
+
+      <!-- 淡出后仍可用 Tab 聚焦，聚焦到里面就自动显形，键盘用户不会把它弄丢 -->
+      <div
+        v-if="$slots.toolbar"
+        class="absolute right-2 top-2 flex gap-1.5 transition-opacity duration-200"
+        :class="
+          toolbarOn
+            ? 'opacity-100'
+            : 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100'
+        "
+      >
+        <slot name="toolbar" />
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+/* 棋盘格：两个 45° 渐变错半格叠出来（16px 一格）。
+   颜色走令牌 —— 白天是 near-white + 浅灰，夜里是深灰两档，不用第二套。 */
+.cb {
+  background-color: var(--color-surface);
+  background-image:
+    linear-gradient(
+      45deg,
+      var(--color-sunken) 25%,
+      transparent 25%,
+      transparent 75%,
+      var(--color-sunken) 75%
+    ),
+    linear-gradient(
+      45deg,
+      var(--color-sunken) 25%,
+      transparent 25%,
+      transparent 75%,
+      var(--color-sunken) 75%
+    );
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 8px;
+}
+</style>
+
+>>>>
+### src/views/CollectionCover.vue
+<<<<
+          class="pointer-events-none absolute inset-x-0 bottom-2 text-center text-white/50"
+>>>>
+<<<<
+          class="pointer-events-none absolute inset-x-0 bottom-2 text-center ah-text-muted"
+>>>>
+### src/views/Achievement.vue
+<<<<
+ * 【调试面板】地址带 ?dbg=ach 才出现：演示图叠加 + 两行的字号 / X / Y / 颜色，
+ *   外加一行实时读数。定稿后把数值写进 achievement.js 的默认值，这块整块删掉。
+>>>>
+<<<<
+ * 【定稿】两行的字号 / 位置 / 颜色已经写死在 achievement.js 的 RATIOS / COLORS 里
+ *   （底图 2137 × 477 上 = 95px @ (630,70)、120px @ (630,180)，行距 1.0）。
+ *   调试用的 ?dbg=ach 面板（叠演示图对位置那套）已整块删掉；要再对一次就改 RATIOS。
+>>>>
+### src/views/Achievement.vue
+<<<<
+const dbg = /(?:[?#&])dbg=ach/.test(location.hash + location.search)
+
+const svgEl = ref(null)
+>>>>
+<<<<
+const svgEl = ref(null)
+>>>>
+### src/views/Achievement.vue
+<<<<
+const bgInput = ref(null)
+const demoInput = ref(null)
+const demoSrc = ref('')
+const demoOn = ref(true)
+const demoOpacity = ref(55)
+>>>>
+<<<<
+const bgInput = ref(null)
+>>>>
+### src/views/Achievement.vue
+<<<<
+/* ------------------------------------------------------------------ 演示图（调试用） */
+
+async function onPickDemo(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  try {
+    demoSrc.value = await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = () => reject(new Error('读取失败'))
+      reader.readAsDataURL(file)
+    })
+    demoOn.value = true
+  } catch (err) {
+    ElMessage.error(err.message)
+  }
+}
+
+
+>>>>
+<<<<
+
+>>>>
+### src/views/Achievement.vue
+<<<<
+function clearBg() {
+  bgSrc.value = ''
+  demoSrc.value = ''
+  applySize(ach.FALLBACK.w, ach.FALLBACK.h)
 }
 >>>>
 <<<<
-const DESC = {
-  character: '培养材料总览',
-  'image-dict': '维护与查漏',
-  'video-cover': '视频与合集封面',
-  achievement: '成就达成卡片',
+function clearBg() {
+  bgSrc.value = ''
+  applySize(ach.FALLBACK.w, ach.FALLBACK.h)
 }
 >>>>
-### src/icons/solar.js
+### src/views/Achievement.vue
 <<<<
-import {
-  HomeIcon,
-  UserIdIcon,
-  BookIcon,
-  ClapperboardPlayIcon,
-  GalleryIcon,
-  ChartIcon,
-  RankingIcon,
-  HamburgerMenuIcon,
-  Sun2Icon,
-  MoonIcon,
-} from '@solar-icons/vue/linear'
-import {
-  HomeIcon as HomeBold,
-  UserIdIcon as UserIdBold,
-  BookIcon as BookBold,
-  ClapperboardPlayIcon as ClapperboardPlayBold,
-  GalleryIcon as GalleryBold,
-  ChartIcon as ChartBold,
-  RankingIcon as RankingBold,
-  HamburgerMenuIcon as HamburgerMenuBold,
-  Sun2Icon as Sun2Bold,
-  MoonIcon as MoonBold,
-} from '@solar-icons/vue/bold'
+/* 调试期用：把当前参数存成一个 json，方便回传 */
+function exportParams() {
+  const payload = {
+    base: { w: W.value, h: H.value, file: ach.DEFAULT_BG },
+    lineH: L.lineH,
+    line1: { text: ach.TEXT1, ...L.line1 },
+    line2: { text: name.value, ...L.line2 },
+  }
+  download(
+    new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
+    `ach-params_${ach.stamp()}.json`,
+  )
+}
+
+/* 调试面板里的三个滑杆：字号 / X / Y */
+const FIELDS = [
+  { k: 'size', label: '字号', min: 6, step: 1, unit: 'px', max: () => 400 },
+  { k: 'x', label: 'X', min: 0, step: 1, unit: 'px', max: () => W.value },
+  { k: 'y', label: 'Y', min: 0, step: 1, unit: 'px', max: () => H.value },
+]
+const LINES = [
+  { key: 'line1', label: '第一行 · 成就达成' },
+  { key: 'line2', label: '第二行 · 成就名' },
+]
+
+
 >>>>
 <<<<
-import {
-  HomeIcon,
-  UserIdIcon,
-  BookIcon,
-  ClapperboardPlayIcon,
-  CupStarIcon,
-  HamburgerMenuIcon,
-  Sun2Icon,
-  MoonIcon,
-} from '@solar-icons/vue/linear'
-import {
-  HomeIcon as HomeBold,
-  UserIdIcon as UserIdBold,
-  BookIcon as BookBold,
-  ClapperboardPlayIcon as ClapperboardPlayBold,
-  CupStarIcon as CupStarBold,
-  HamburgerMenuIcon as HamburgerMenuBold,
-  Sun2Icon as Sun2Bold,
-  MoonIcon as MoonBold,
-} from '@solar-icons/vue/bold'
+
 >>>>
-### src/icons/solar.js
+### src/views/Achievement.vue
 <<<<
-  gallery: { linear: GalleryIcon, bold: GalleryBold },
-  chart: { linear: ChartIcon, bold: ChartBold },
-  ranking: { linear: RankingIcon, bold: RankingBold },
+      <PreviewFrame>
 >>>>
 <<<<
-  'cup-star': { linear: CupStarIcon, bold: CupStarBold },
+      <PreviewFrame :ratio="W / H">
+>>>>
+### src/views/Achievement.vue
+<<<<
+          <!-- 演示图：只给眼睛看，导出前会被摘掉 -->
+          <image
+            v-if="dbg && demoOn && demoSrc"
+            data-demo
+            :href="demoSrc"
+            x="0"
+            y="0"
+            :width="W"
+            :height="H"
+            preserveAspectRatio="none"
+            :opacity="demoOpacity / 100"
+          />
+
+
+>>>>
+<<<<
+
+>>>>
+### src/views/Achievement.vue
+<<<<
+          class="pointer-events-none absolute inset-x-0 bottom-2 text-center text-white/50"
+>>>>
+<<<<
+          class="pointer-events-none absolute inset-x-0 bottom-2 text-center ah-text-muted"
+>>>>
+### src/views/Achievement.vue
+<<<<
+      <!-- 调试面板（?dbg=ach） -->
+      <section v-if="dbg" class="grid grid-cols-1 gap-2">
+        <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">调试 · 对演示图</el-text>
+
+        <el-card shadow="never">
+          <div class="grid grid-cols-1 gap-3">
+            <div class="flex min-h-9 items-center gap-3">
+              <button
+                type="button"
+                class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                :class="demoSrc ? 'border-line' : 'border-dashed border-line-2'"
+                aria-label="上传演示图"
+                @click="demoInput?.click()"
+              >
+                <img v-if="demoSrc" :src="demoSrc" alt="" class="size-full object-cover" />
+              </button>
+
+              <el-text size="small" class="min-w-0 flex-1 truncate" :class="demoSrc ? 'ah-text-ink' : 'ah-text-muted'">
+                {{ demoSrc ? '演示图已叠上（只给眼睛看，不进导出）' : '点左侧小图上传演示图' }}
+              </el-text>
+
+              <el-switch v-model="demoOn" :disabled="!demoSrc" size="small" />
+
+              <input
+                ref="demoInput"
+                type="file"
+                accept="image/*"
+                class="sr-only"
+                tabindex="-1"
+                aria-hidden="true"
+                @change="onPickDemo"
+              />
+            </div>
+
+            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
+              <el-text size="small" class="text-body">透明度</el-text>
+              <el-slider v-model="demoOpacity" :min="0" :max="100" :step="5" :show-tooltip="false" />
+              <el-input-number v-model="demoOpacity" size="small" :min="0" :max="100" :controls-position="right" />
+              <el-text size="small" class="ah-text-muted">%</el-text>
+            </div>
+
+            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
+              <el-text size="small" class="text-body">行距</el-text>
+              <el-slider v-model="L.lineH" :min="1" :max="2.5" :step="0.05" :show-tooltip="false" />
+              <el-input-number v-model="L.lineH" size="small" :min="1" :max="2.5" :step="0.05" :controls-position="right" />
+              <el-text size="small" class="ah-text-muted">× 字号</el-text>
+            </div>
+          </div>
+        </el-card>
+
+        <el-card v-for="p in LINES" :key="p.key" shadow="never">
+          <div class="grid grid-cols-1 gap-3">
+            <el-text size="small" class="font-medium text-ink">{{ p.label }}</el-text>
+
+            <div
+              v-for="f in FIELDS"
+              :key="f.k"
+              class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2"
+            >
+              <el-text size="small" class="text-body">{{ f.label }}</el-text>
+              <el-slider
+                v-model="L[p.key][f.k]"
+                :min="f.min"
+                :max="f.max(p)"
+                :step="f.step"
+                :show-tooltip="false"
+              />
+              <el-input-number
+                v-model="L[p.key][f.k]"
+                size="small"
+                :min="f.min"
+                :max="f.max(p)"
+                :step="f.step"
+                :controls-position="right"
+              />
+              <el-text size="small" class="ah-text-muted">{{ f.unit }}</el-text>
+            </div>
+
+            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-2">
+              <el-text size="small" class="text-body">颜色</el-text>
+              <el-text size="small" class="ah-text-muted">{{ L[p.key].color }}</el-text>
+              <el-color-picker v-model="L[p.key].color" size="small" />
+            </div>
+          </div>
+        </el-card>
+
+        <el-card shadow="never">
+          <div class="grid grid-cols-1 gap-2">
+            <el-text size="small" class="break-all text-body">
+              1行 {{ L.line1.size }}px @ ({{ L.line1.x }}, {{ L.line1.y }}) {{ L.line1.color }}
+              · 2行 {{ L.line2.size }}px @ ({{ L.line2.x }}, {{ L.line2.y }}) {{ L.line2.color }}
+              · 行距 {{ L.lineH.toFixed(2) }}
+            </el-text>
+            <div class="flex flex-wrap gap-2">
+              <el-button size="small" @click="resetLayout">恢复默认</el-button>
+              <el-button size="small" @click="exportParams">导出参数</el-button>
+            </div>
+          </div>
+        </el-card>
+      </section>
+
+>>>>
+<<<<
+
 >>>>
 ### AGENTS.md
 <<<<
-单一 Vue 单页应用，**唯一的例外是还没搬过来的 3 个旧工具**（iframe 常驻托管）。
+| `src/components/{PreviewFrame,DockCta}` | 工具页外壳：预览框（16:9 + 右上角浮动工具栏 + 点一下淡出）、底部悬浮主操作 |
 >>>>
 <<<<
-单一 Vue 单页应用，**全部工具都已搬进 SPA、没有 iframe 工具页了**（旧工具页源码仍留在 `public/tools/`，只是不挂路由；`FrameLayer` 与 `gg-shared-path-fix` 插件还留着，但没有 frame 可托管）。
->>>>
-### AGENTS.md
-<<<<
-### 接下来这件（已定）
-
-**图片处理工具**
-接下来要搬 / 改的是它，但**不整体拆**：留几个子功能、删几个，具体留哪些待定。
-
-### 还没搬进 SPA 的 3 个工具（按建议顺序）
-
-| 工具 | 说明 |
-|---|---|
-| 图片处理 | 7 个子功能，共用父页面靠 postMessage 切；滑杆很多，`Slider` 已备好（见上面那条） |
-| 图表 | 雷达图 / 柱状图 |
-| 角色梯队 | 单页，最简单，可以拿来当收尾 |
->>>>
-<<<<
-### 接下来这件
-
-**图片处理里剩下的 6 个子功能**（背景修改 / 双图羽化 / 对位裁切 / 图层拼接 / 武器图标 / 武器卡片）
-源码还在 `public/tools/image-tools.html` 里，但路由与首页已经摘掉，站上进不去；要不要搬、搬哪几个待定。
-
-### 已经没有 iframe 工具了（2026-12-07）
-
-`TOOLS` 里每一条都带 `component`：图片处理 / 图表 / 角色梯队从首页与路由摘掉（三份 `public/tools/*.html` **故意留着没删**，那 6 个子功能的源码只有这一份），最后一个 iframe 工具「成就制作」搬成了 `src/views/Achievement.vue` + `src/lib/achievement.js`。`FrameLayer` 与 `vite.config.js` 的 `gg-shared-path-fix` 插件因此没有 frame 可托管了，留着是为了「以后真要搬那 6 个」时还能用；确定不要了就一起删。
+| `src/components/{PreviewFrame,DockCta}` | 工具页外壳：预览框（**比例可选，默认 16:9** + 白灰棋盘格底纹 + 右上角浮动工具栏 + 点一下淡出）、底部悬浮主操作 |
 >>>>
 ### AGENTS.md
 <<<<
-### 字典编辑器：怪物不匹配源
+**③ 旧的按钮一颗都别丢**
 >>>>
 <<<<
-### 文字与 SVG：一律按墨迹，不按字身框
+**预览框的比例与底纹**：`PreviewFrame` 的 `ratio` 默认 `16 / 9`，一图流与两个封面不用传；画面不是 16:9 的工具（成就制作那张 2137×477 的卡片）把自己的 `W / H` 传进来，否则上下会留一圈空底。底纹是**白灰棋盘格**（两个 45° 渐变错半格，颜色走 `--color-surface` / `--color-sunken`，夜里自动变深），透明的地方一眼看得出；画面不透明时它被完全盖住，等于没变。
 
-- **`src/lib/ink.js` 是唯一入口**：`inkBox` / `inkBlock` / `inkDy` / `baselineForTop`。SVG 的 `dominant-baseline="middle"` 取的是 **x-height 的一半**，既不是字身中心也不是墨迹中心，换个字体（原神补全 / 汉仪文黑 85W）就整体偏。凡是要「看着居中」或「看着顶到某个位置」的文字，都拿墨迹反推字母基线。
-- **一图流已经是这套**（`guideChart.js` 里的 `inkBox` / `inkDy` / `inkDyLines`，2026-12-05 那批），实现等价、暂不合并；**哪天动那个文件，顺手改成从 `ink.js` 引**。
+**③ 旧的按钮一颗都别丢**
+>>>>
+### CHANGELOG.md
+<<<<
+同时把首页与路由里的**图片处理 / 图表 / 角色梯队**摘掉（三份 `public/tools/*.html` 源码故意保留未删），全站不再有 iframe 工具。
+>>>>
+<<<<
+同时把首页与路由里的**图片处理 / 图表 / 角色梯队**摘掉（三份 `public/tools/*.html` 源码故意保留未删），全站不再有 iframe 工具。⑪ 成就制作**定稿**：两行写死在 `2137×477` 的底图上（第一行 95px @ (630, 70)、第二行 120px @ (630, 180)，行距 1.0，仍按比例存以便换分辨率），`?dbg=ach` 调试面板整块删掉。**预览框**改成按画面比例自适应（`ratio` 可选，默认仍是 16:9，只有成就制作传自己的 `W / H`），底纹由深色换成**白灰棋盘格**，透明区一眼看得出；顺带删掉误传的 `public/images/gi/achievement/1.txt`。
+>>>>
+### src/lib/collectionCover.js
+<<<<
+  const bg = bgImg ? blurredBg(bgImg, key) : null
+  if (bg) {
+    /* 只取中心 W×H：四周那圈 pad 是给模糊核留的余量，模糊后是半透明的，
+       直接画整张会让预览和导出的图片四周出现半透明边缘 */
+    ctx.drawImage(bg.canvas, bg.pad, bg.pad, W, H, 0, 0, W, H)
+  } else {
+    ctx.fillStyle = EMPTY_BG
+    ctx.fillRect(0, 0, W, H)
+  }
+>>>>
+<<<<
+  const bg = bgImg ? blurredBg(bgImg, key) : null
+  if (bg) {
+    /* 只取中心 W×H：四周那圈 pad 是给模糊核留的余量，模糊后是半透明的，
+       直接画整张会让预览和导出的图片四周出现半透明边缘 */
+    ctx.drawImage(bg.canvas, bg.pad, bg.pad, W, H, 0, 0, W, H)
+  }
+  /* 没有背景图时什么都不铺：画布保持透明，预览里露出来的是预览框的棋盘格，
+     导出也就是透明 PNG（原来这里铺的是 EMPTY_BG 的死深色） */
+>>>>
+### src/lib/collectionCover.js
+<<<<
+/* 没有背景图时的底色 */
+const EMPTY_BG = '#1c1c22'
+
+
+>>>>
+<<<<
+
+>>>>
+### CHANGELOG.md
+<<<<
+底纹由深色换成**白灰棋盘格**，透明区一眼看得出；
+>>>>
+<<<<
+底纹由深色换成**白灰棋盘格**，透明区一眼看得出 —— 合集封面「没有底图时铺的那层深色垫底」也一起撤了（现在没内容就是透明，导出即透明 PNG；视频封面那层深色是海报设计的一部分，保留）；
+>>>>
+### AGENTS.md
+<<<<
+底纹是**白灰棋盘格**（两个 45° 渐变错半格，颜色走 `--color-surface` / `--color-sunken`，夜里自动变深），透明的地方一眼看得出；画面不透明时它被完全盖住，等于没变。
+>>>>
+<<<<
+底纹是**白灰棋盘格**（两个 45° 渐变错半格，颜色走 `--color-surface` / `--color-sunken`，夜里自动变深），透明的地方一眼看得出；画面不透明时它被完全盖住，等于没变。**画面不许自己铺死底色**：没内容就得是透明（合集封面的 `EMPTY_BG` 撤了），否则预览里永远看不到棋盘格。**例外**：视频封面那层 `#1c1c22` 是海报设计的一部分（白字要靠它），故意留着。
+>>>>
+### src/lib/fonts.js
+<<<<
+import { ref } from 'vue'
+import assets from 'virtual:gg-assets'
+>>>>
+<<<<
+import { ref } from 'vue'
+import assets from 'virtual:gg-assets'
+import { clearInk } from './ink.js'
+>>>>
+### src/lib/fonts.js
+<<<<
+    document.fonts.add(face)
+    installed = face
+    fontRev.value += 1
+    return true
+>>>>
+<<<<
+    document.fonts.add(face)
+    installed = face
+    fontRev.value += 1
+    /* 墨迹缓存按 (内容, 字号, 字体) 存 —— 换了字体必须清，否则量到的是回退字体的边界 */
+    clearInk()
+    return true
+>>>>
+### src/lib/fonts.js
+<<<<
+  installed = null
+  fontRev.value += 1
+}
+>>>>
+<<<<
+  installed = null
+  fontRev.value += 1
+  clearInk()
+}
+>>>>
+### src/lib/collectionCover.js
+<<<<
+export * from './fonts.js'
+
+export const W = 2560
+>>>>
+<<<<
+import { inkBox } from './ink.js'
+
+export * from './fonts.js'
+
+export const W = 2560
+>>>>
+### src/lib/collectionCover.js
+<<<<
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+>>>>
+<<<<
+  ctx.textAlign = 'center'
+  /* 基线自己算（下面每行按墨迹算）。不用 textBaseline='middle' ——
+     它取的是 x-height 的一半，既不是字身中心也不是墨迹中心，换字体会整体偏 */
+  ctx.textBaseline = 'alphabetic'
+>>>>
+### src/lib/collectionCover.js
+<<<<
+  let y = H / 2 - total / 2
+  for (let i = 0; i < measured.length; i++) {
+    const line = measured[i]
+    y += line.fs / 2
+    ctx.font = `${line.fs}px ${font}`
+    ctx.strokeStyle = '#000'
+    ctx.lineWidth = 50
+    ctx.strokeText(line.text, W / 2, y)
+    ctx.fillStyle = line.color
+    ctx.fillText(line.text, W / 2, y)
+    y += line.fs / 2
+    if (i < measured.length - 1) y += measured[i + 1].group === line.group ? gap : groupGap
+  }
+>>>>
+<<<<
+  let y = H / 2 - total / 2
+  for (let i = 0; i < measured.length; i++) {
+    const line = measured[i]
+    /* 这一行在块里的位置不变（行高仍是它自己的字号），只把基线从「字身框中心」
+       换成「墨迹中心」—— 每行都墨迹居中，整块自然也是墨迹居中 */
+    const ink = inkBox(line.text, line.fs, font)
+    const base = y + line.fs / 2 + (ink.asc - ink.desc) / 2
+    ctx.font = `${line.fs}px ${font}`
+    ctx.strokeStyle = '#000'
+    ctx.lineWidth = 50
+    ctx.strokeText(line.text, W / 2, base)
+    ctx.fillStyle = line.color
+    ctx.fillText(line.text, W / 2, base)
+    y += line.fs
+    if (i < measured.length - 1) y += measured[i + 1].group === line.group ? gap : groupGap
+  }
+>>>>
+### src/lib/videoCover.js
+<<<<
+import assets from 'virtual:gg-assets'
+import { loadGlobalScript } from '../composables/useData.js'
+>>>>
+<<<<
+import assets from 'virtual:gg-assets'
+import { loadGlobalScript } from '../composables/useData.js'
+import { inkDy } from './ink.js'
+>>>>
+### src/lib/videoCover.js
+<<<<
+    textBaseline: s.capY + s.capH / 2 + s.capFontSize * 0.35,
+>>>>
+<<<<
+    /* 基线 = 胶囊中心 + 墨迹半差：以前是「字号 × 0.35」的经验系数，换字体会偏 */
+    textBaseline: s.capY + s.capH / 2 + inkDy(s.capText, s.capFontSize, font),
+>>>>
+### AGENTS.md
+<<<<
 - **两个封面还不是**：视频封面的胶囊文字用 `capFontSize * 0.35` 这个经验系数、签名行直接用给定基线；合集封面是 canvas 的 `textBaseline='middle'` + 拿 `line.fs` 当行高居中。换字体会偏 1–3px，待下一批统一。
-- **多行共用一个 asc**：每行各算各的，行距会被墨迹差异拉得一行一个样 —— 这就是 `inkBlock` 存在的理由。
-- 装 / 换字体后要 `clearInk()`，否则量到的是回退字体的边界。
-- **成就制作（`src/lib/achievement.js`）的坐标语义**：`x` = 文字左端（字身起点），`y` = **墨迹顶**；一个输入框里敲回车就是多行，所有行共用同一个 x、第一行的墨迹顶 = y，往下按 `字号 × lineH` 排开（**不会把上一行顶上去**）。默认字号 / 位置是照老 canvas 工具的比例（底图宽 / 高的百分比）搬的，换分辨率不跑。
-
-### 字典编辑器：怪物不匹配源
+>>>>
+<<<<
+- **两个封面现在也是了**（2026-12-07）：合集封面的标题块逐行算「字身框中心 + 墨迹半差」；视频封面的胶囊文字用 `inkDy()`，不再拿 `capFontSize * 0.35` 猜。
+- **还有一处故意留基线**：视频封面的主标题 / 副标题 / 签名栏是**显式基线**（`s.mainY + i * mainLineGap`、`sigY`）—— 那是按眼睛调的位置，一行文字本来就该用基线定位；多行之间共用一个基线网格才对，别拿墨迹去「修正」它。
+- **换字体要清墨迹缓存**：收在 `fonts.js` 的 `installFont` / `dropFont` 里，别在调用处各写一遍。
 >>>>
 ### CHANGELOG.md
 <<<<
-把「设备到不了」和「代号错了」分开。
+顺带删掉误传的 `public/images/gi/achievement/1.txt`。
 >>>>
 <<<<
-把「设备到不了」和「代号错了」分开。⑩ **成就制作**从「图片处理」的子功能搬成独立工具：`src/views/Achievement.vue` + `src/lib/achievement.js` + 新增共享的 `src/lib/ink.js`（墨迹度量）；画法从 canvas 换成 SVG（预览即导出，字体走仓库下拉 + 导出内嵌 `@font-face`），底图与位置全按比例、底图换分辨率不跑，第二行支持手动回车换行（所有行同一个 x，往下排不顶上一行），导出 3 倍图、文件名 `成就名_YYYYMMDD.png`；另带一个 `?dbg=ach` 调试面板（上传演示图叠着对字号 / 颜色 / 位置，带实时读数与参数导出）。同时把首页与路由里的**图片处理 / 图表 / 角色梯队**摘掉（三份 `public/tools/*.html` 源码故意保留未删），全站不再有 iframe 工具。
->>>>
-### CHANGELOG.md
-<<<<
-「无图」也分得清是取不到图、代号写错、还是那一格的代号丢了（以前这三种在页面上长得几乎一样）。
->>>>
-<<<<
-「无图」也分得清是取不到图、代号写错、还是那一格的代号丢了（以前这三种在页面上长得几乎一样）；成就卡片能在页面上对着演示图把字号、颜色、位置调到位，首页只剩四个已经搬好的工具。
->>>>
-### README.md
-<<<<
-| 图片处理 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/image-tools) | 🟡 旧版界面 |
-| 图表 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/chart) | 🟡 旧版界面 |
-| 角色梯队 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/tier) | 🟡 旧版界面 |
->>>>
-<<<<
-| 成就制作 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/achievement) | ✅ 新界面 |
->>>>
-### README.md
-<<<<
-> 老书签照旧能用（`#character` 会自动变成 `#/character`）。
-> 🟡 的几个工具功能正常，只是还没搬到新界面，视觉上和别的不太一样，属于已知遗留。
->>>>
-<<<<
-> 老书签照旧能用（`#character` 会自动变成 `#/character`）。
-> 图片处理 / 图表 / 角色梯队已从站上摘掉（源码还留在仓库里没删），`#/image-tools`、`#/chart`、`#/tier` 现在会落回首页。
+顺带删掉误传的 `public/images/gi/achievement/1.txt`。⑫ **两个封面的文字也改成按墨迹定位**：合集封面的标题块逐行用「字身框中心 + 墨迹半差」算基线（原来是 canvas 的 `textBaseline='middle'`，那是 x-height 的一半），视频封面的胶囊文字用 `inkDy()` 取代 `capFontSize * 0.35` 这个经验系数；换字体的墨迹缓存清理收进 `fonts.js` 的 `installFont` / `dropFont`。主标题 / 副标题 / 签名栏仍是显式基线（按眼睛调的位置，一行字本来就该用基线摆），不动。
 >>>>
 
 == DELETES ==
+public/images/gi/achievement/1.txt
 
 == CHECKS ==
-test -f src/lib/ink.js
-test -f src/lib/achievement.js
-test -f src/views/Achievement.vue
-grep -q "export function inkBox" src/lib/ink.js
-grep -q "export const baselineForTop" src/lib/ink.js
-grep -q "export function defaultLayout" src/lib/achievement.js
-grep -q "export async function toPng" src/lib/achievement.js
-grep -q "data-demo" src/views/Achievement.vue
-grep -q "baselineForTop" src/views/Achievement.vue
-grep -q "key: 'achievement'" src/router.js
-grep -q "views/Achievement.vue" src/router.js
-! grep -q "image-tools" src/router.js
-! grep -q "solar:gallery" src/router.js
-grep -q "achievement: '成就达成卡片'" src/views/Home.vue
-grep -q "'cup-star'" src/icons/solar.js
-grep -q "已经没有 iframe 工具了" AGENTS.md
-grep -q "文字与 SVG：一律按墨迹" AGENTS.md
-grep -q "⑩" CHANGELOG.md
-grep -q "/#/achievement" README.md
-! grep -q "旧版界面" README.md
-test "$(ls public/tools/*.html | wc -l)" -eq 3
+test -f public/images/gi/achievement/bg.png
+test ! -f public/images/gi/achievement/1.txt
+grep -q "p(95, 2137)" src/lib/achievement.js
+grep -q "p(120, 2137)" src/lib/achievement.js
+grep -q "export const LINE_H = 1$" src/lib/achievement.js
+grep -q "export const FALLBACK = { w: 2137, h: 477 }" src/lib/achievement.js
+! grep -q "const dbg" src/views/Achievement.vue
+! grep -q "onPickDemo" src/views/Achievement.vue
+grep -q ":ratio=\"W / H\"" src/views/Achievement.vue
+grep -q "ratio: { type: Number, default: 16 / 9 }" src/components/PreviewFrame.vue
+grep -q "aspectRatio: String(ratio)" src/components/PreviewFrame.vue
+grep -q "background-image" src/components/PreviewFrame.vue
+! grep -q "aspect-video" src/components/PreviewFrame.vue
+! grep -q "const EMPTY_BG" src/lib/collectionCover.js
+! grep -q "text-white/50" src/views/CollectionCover.vue
+grep -q "fill=\"#1c1c22\"" src/views/VideoCover.vue
+grep -q "inkBox(line.text, line.fs, font)" src/lib/collectionCover.js
+! grep -q "textBaseline = 'middle'" src/lib/collectionCover.js
+grep -q "inkDy(s.capText, s.capFontSize, font)" src/lib/videoCover.js
+! grep -q "capFontSize \* 0.35" src/lib/videoCover.js
+test "$(grep -c 'clearInk()' src/lib/fonts.js)" -eq 2
+grep -q "两个封面现在也是了" AGENTS.md
+grep -q "画面不许自己铺死底色" AGENTS.md
+grep -q "比例可选，默认 16:9" AGENTS.md
+grep -q "⑪" CHANGELOG.md
+grep -q "⑫" CHANGELOG.md
