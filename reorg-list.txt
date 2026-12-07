@@ -6,414 +6,247 @@
 #   DELETES  一行一个路径（文件或目录都行）
 #   CHECKS   一行一条命令，非 0 即中止
 #
-# 基准：main @ 1e46e37（PR #66 reorg: export-name 已合并）
-# 这批两件事，都是「字典里全是无图」这条线：
-#   ① tidySrc 化简链接时把代号写回 key —— 原来只清 url 不记代号，一条「有链接、没代号」的
-#      老行会变成两头空：slotSrc 返回空串、模板 v-if 连 <img> 都不建，缩略图整块空白。
-#   ② 「日志」弹窗顶部加一块「图源自检」：三个源（主源 lunaris / 备用源 yatta / 立绘官网直链）
-#      的样张 + 地址为空的格子 + 当前页签抽 4 条真地址；失败再补一次 no-cors 的 fetch，
-#      把「设备到不了」和「代号写错了」分开。每次打开「日志」自动跑一次。
+# 清单名（workflow 里的 batch）：ach-tool        → 分支 reorg-ach-tool
+#
+# 基准：main @ 2e8ad42（PR #67 reorg: reorg 已合并 —— 图源自检 + tidySrc 那批在这里面）
+# 这批做两件事：
+#   ① 首页只留已经搬好的工具：从 TOOLS 摘掉「图片处理 / 图表 / 角色梯队」三条
+#      （连带 #/image-tools、#/chart、#/tier；旧地址会走 catch-all 落回首页）。
+#      **public/tools/*.html 三份源码故意不删** —— 图片处理里那 6 个子功能只有这一份源码。
+#   ② 成就制作从「图片处理」的第 7 个子功能搬成独立工具（组件 / 引擎 / 墨迹度量三个新文件
+#      是网页端手动新建的，不在本清单里；下面的 CHECKS 会先查这三个文件，没建就直接中止）。
+#
+# 顺序：先建 3 个新文件 → 提交 → 再提交本清单 → Actions → Reorg（batch 填 ach-tool）
 #
 # 跑法：改这个文件 → 提交 → Actions → Reorg → Run workflow（清单名 = 分支名）
 
 == MOVES ==
 
 == EDITS ==
-### src/composables/useImageDict.js
+### src/router.js
 <<<<
-  function tidySrc(o, type, slot) {
-    if (!o.url || !/^https?:\/\//i.test(o.url)) return
-    const kind = urlKind(type, slot, o.url, codeFrom(o.key, type, slot))
-    if (kind === 'main') {
-      o.url = ''
-      delete o.alt
-    } else if (kind === 'alt') {
-      o.url = ''
-      o.alt = true
-    }
-  }
+  {
+    key: 'image-tools',
+    label: '图片处理',
+    icon: 'solar:gallery',
+    frame: 'tools/image-tools.html',
+    subtools: [
+      { key: 'background', label: '背景修改' },
+      { key: 'blend', label: '双图羽化' },
+      { key: 'overlay', label: '对位裁切' },
+      { key: 'collage', label: '图层拼接' },
+      { key: 'weapon-icon', label: '武器图标' },
+      { key: 'weapon-card', label: '武器卡片' },
+      { key: 'achievement', label: '成就制作' },
+    ],
+  },
+  {
+    key: 'chart',
+    label: '图表',
+    icon: 'solar:chart',
+    frame: 'tools/chart.html',
+    subtools: [
+      { key: 'radar', label: '雷达图' },
+      { key: 'bar', label: '柱状图' },
+    ],
+  },
+  {
+    key: 'tier',
+    label: '角色梯队',
+    icon: 'solar:ranking',
+    frame: 'tools/tier.html',
+  },
+]
 >>>>
 <<<<
-  function tidySrc(o, type, slot) {
-    if (!o.url || !/^https?:\/\//i.test(o.url)) return
-    const kind = urlKind(type, slot, o.url, codeFrom(o.key, type, slot))
-    if (kind === 'url') return
-    /* 代号必须写回去：只清 url 不记代号，一条「有链接、没代号」的老行会变成两头空 ——
-       缩略图整块空白（连「无图」两个字都没有），切备用源也没用 */
-    o.key = codeFrom(o.key, type, slot) || codeFrom(o.url, type, slot)
-    o.url = ''
-    if (kind === 'alt') o.alt = true
-    else delete o.alt
-  }
+  {
+    key: 'achievement',
+    label: '成就制作',
+    icon: 'solar:cup-star',
+    /* 已搬进 SPA：用真组件。原来是「图片处理」的第 7 个子功能 */
+    component: () => import('./views/Achievement.vue'),
+  },
+]
 >>>>
-### src/composables/useImageDict.js
+### src/views/Home.vue
 <<<<
-  /* 名片代号能不能用（主源、备用源各试一次） */
-  async function cardOk(code) {
-    if (!code) return false
-    const c = slotCfg('characters', 'card')
-    return (await probe(joinSrc(c.src, code))) || (await probe(joinSrc(c.alt, code)))
-  }
->>>>
-<<<<
-  /* 名片代号能不能用（主源、备用源各试一次） */
-  async function cardOk(code) {
-    if (!code) return false
-    const c = slotCfg('characters', 'card')
-    return (await probe(joinSrc(c.src, code))) || (await probe(joinSrc(c.alt, code)))
-  }
-
-  /* ---------------- 图源自检 ---------------- */
-  /* 「字典里全是无图」有三种完全不同的原因，光看页面分不出来：
-       ① 数据坏：代号（key）丢了 → 地址根本生成不出来，模板的 v-if 连 <img> 都不建，
-                 缩略图是整块空白，页面上**不会**出现「无图」两个字
-       ② 地址错：代号写成了中文 / 源里没这个代号 → 请求发出去了，服务器回 404
-       ③ 取不到：这台设备到不了图源（DNS / 代理 / 拦截插件）→ 请求根本没发出去
-     自检对三件事各打一枪：三个源的样张、生成不出地址的格子（纯本地算，不联网）、
-     当前页签抽几条真地址。图加载失败时 JS 拿不到状态码，所以失败后再补一次
-     no-cors 的 fetch：有响应 = 服务器到了（图不存在），直接抛错 = 根本没到。 */
-
-  /* 一个地址能不能用：'ok' 图出来了 · 'http' 服务器到了但图没出来 · 'net' 请求没发出去 */
-  function probeImg(url) {
-    return new Promise((done) => {
-      if (!url) {
-        done('empty')
-        return
-      }
-      let settled = false
-      const finish = (v) => {
-        if (settled) return
-        settled = true
-        done(v)
-      }
-      const timer = setTimeout(() => finish('net'), 8000)
-      const img = new Image()
-      img.onload = () => {
-        clearTimeout(timer)
-        finish('ok')
-      }
-      img.onerror = async () => {
-        clearTimeout(timer)
-        try {
-          await fetch(url, { mode: 'no-cors', cache: 'no-store' })
-          finish('http')
-        } catch {
-          finish('net')
-        }
-      }
-      img.src = url
-    })
-  }
-
-  /* 立绘没有源规则（官网直链存在条目里），样张就用字典里现成的那一条；
-     字典还没载入时退回班尼特那张 */
-  function artSample() {
-    const row = (data.characters || []).find((r) => /^https?:\/\//i.test(r.art?.url || ''))
-    return row
-      ? row.art.url
-      : 'https://webstatic.hoyoverse.com/upload/uploadstatic/contentweb/20200312/2020031220001589124.png'
-  }
-
-  function verdictOf(sources, noSrc, sample, noData) {
-    const okCount = sources.filter((s) => s.state === 'ok').length
-    const all = (v) => sources.every((s) => s.state === v)
-    if (all('net')) {
-      return '三个图源一个都没到：这台设备连不上它们（DNS / 代理 / 拦截插件），跟字典无关。'
-    }
-    if (all('http')) {
-      return '三个图源都有响应，但样张一张都取不到（404 / 403）：图源改了地址规则，或者有东西在改写图片请求（代理 / 拦截插件）。'
-    }
-    if (noData) {
-      return '本地一条数据都没有：先点「载入」从仓库载入再跑自检（上面三行样张仍能看出这台设备取不取得到图源）。'
-    }
-    if (!okCount) {
-      return '图源有响应但一张图都没给：中间有东西在拦（代理 / 拦截插件 / 认证页），换个网络或开无痕再试。'
-    }
-    const bad = sample.filter((r) => r.state !== 'ok').length
-    if (!bad && !noSrc.length) {
-      return '图源通、地址也能加载：这台设备取图没有问题。页面里还是无图，就开无痕窗口再试（多半是扩展拦了第三方图片）。'
-    }
-    if (!bad) {
-      return `图源通、地址也能加载；另有 ${noSrc.length} 格地址是空的（见下，多半是还没实装、没有立绘的角色）。`
-    }
-    if (noSrc.length) {
-      return `有 ${noSrc.length} 格生成不出地址，抽样的 ${bad} 条也加载不了：先点「载入」从仓库重载，再跑一次自检。`
-    }
-    return '地址发得出去、图却没出来：这些代号在源里没有对应的图（代号写错或源里没收录）。'
-  }
-
-  async function runCheck() {
-    if (checking.value) return
-    checking.value = true
-    check.value = null
-    try {
-      const canaries = [
-        { name: '主源 lunaris · 头像', url: joinSrc(DEFAULT_CONFIG.characters, 'Ambor') },
-        { name: '备用源 yatta · 头像', url: joinSrc(DEFAULT_CONFIG.characters.alt, 'Ambor') },
-        { name: '立绘 · 官网直链', url: artSample() },
-      ]
-      const sources = await Promise.all(
-        canaries.map(async (c) => ({ ...c, state: await probeImg(c.url) })),
-      )
-
-      /* ① 数据：地址都生成不出来的格子（纯本地算） */
-      const noSrc = []
-      TYPES.forEach((t) => {
-        data[t].forEach((row) => {
-          ;(t === 'characters' ? SLOTS : ['']).forEach((s) => {
-            if (!slotSrc(t, row, s).src) {
-              noSrc.push({ type: t, name: row.name || row.key || '(未命名)', slot: s })
-            }
-          })
-        })
-      })
-
-      /* ② 抽样：当前页签前 4 条（角色连立绘一起），看这台设备上能不能真加载 */
-      const targets = []
-      data[tab.value].slice(0, 4).forEach((row) => {
-        ;(tab.value === 'characters' ? ['', 'art'] : ['']).forEach((s) => {
-          targets.push({
-            name: row.name || row.key || '(未命名)',
-            slot: s,
-            url: slotSrc(tab.value, row, s).src,
-          })
-        })
-      })
-      const sample = await Promise.all(
-        targets.map(async (t) => ({ ...t, state: await probeImg(t.url) })),
-      )
-
-      check.value = {
-        at: Date.now(),
-        sources,
-        noSrc,
-        sample,
-        verdict: verdictOf(sources, noSrc, sample, TYPES.every((t) => !data[t].length)),
-      }
-    } finally {
-      checking.value = false
-    }
-  }
->>>>
-### src/composables/useImageDict.js
-<<<<
-  const loading = ref(true)
-  const busy = ref('')
->>>>
-<<<<
-  const loading = ref(true)
-  const busy = ref('')
-  /* 图源自检：结果（结构见 runCheck）与「正在检测」标记 */
-  const check = ref(null)
-  const checking = ref(false)
->>>>
-### src/composables/useImageDict.js
-<<<<
-const TYPES = ['characters', 'artifacts', 'weapons', 'monsters']
-const LABELS = { characters: '角色', artifacts: '圣遗物', weapons: '武器', monsters: '怪物' }
->>>>
-<<<<
-const TYPES = ['characters', 'artifacts', 'weapons', 'monsters']
-const LABELS = { characters: '角色', artifacts: '圣遗物', weapons: '武器', monsters: '怪物' }
-
-/* 图源自检的三种失败态 */
-const CHECK_LABEL = {
-  ok: '能取到',
-  http: '请求到了，图没出来（404 / 403）',
-  net: '请求没发出去（DNS / 连接 / 被拦）',
-  empty: '生成不出地址（代号丢了）',
+const DESC = {
+  character: '培养材料总览',
+  'image-dict': '维护与查漏',
+  'video-cover': '视频与合集封面',
+  'image-tools': '批处理与合成',
+  chart: '雷达图与柱状图',
+  tier: '强度分档',
 }
 >>>>
-### src/composables/useImageDict.js
 <<<<
-    data,
-    log,
+const DESC = {
+  character: '培养材料总览',
+  'image-dict': '维护与查漏',
+  'video-cover': '视频与合集封面',
+  achievement: '成就达成卡片',
+}
+>>>>
+### src/icons/solar.js
+<<<<
+import {
+  HomeIcon,
+  UserIdIcon,
+  BookIcon,
+  ClapperboardPlayIcon,
+  GalleryIcon,
+  ChartIcon,
+  RankingIcon,
+  HamburgerMenuIcon,
+  Sun2Icon,
+  MoonIcon,
+} from '@solar-icons/vue/linear'
+import {
+  HomeIcon as HomeBold,
+  UserIdIcon as UserIdBold,
+  BookIcon as BookBold,
+  ClapperboardPlayIcon as ClapperboardPlayBold,
+  GalleryIcon as GalleryBold,
+  ChartIcon as ChartBold,
+  RankingIcon as RankingBold,
+  HamburgerMenuIcon as HamburgerMenuBold,
+  Sun2Icon as Sun2Bold,
+  MoonIcon as MoonBold,
+} from '@solar-icons/vue/bold'
 >>>>
 <<<<
-    data,
-    log,
-    check,
-    checking,
+import {
+  HomeIcon,
+  UserIdIcon,
+  BookIcon,
+  ClapperboardPlayIcon,
+  CupStarIcon,
+  HamburgerMenuIcon,
+  Sun2Icon,
+  MoonIcon,
+} from '@solar-icons/vue/linear'
+import {
+  HomeIcon as HomeBold,
+  UserIdIcon as UserIdBold,
+  BookIcon as BookBold,
+  ClapperboardPlayIcon as ClapperboardPlayBold,
+  CupStarIcon as CupStarBold,
+  HamburgerMenuIcon as HamburgerMenuBold,
+  Sun2Icon as Sun2Bold,
+  MoonIcon as MoonBold,
+} from '@solar-icons/vue/bold'
 >>>>
-### src/composables/useImageDict.js
+### src/icons/solar.js
 <<<<
-    init,
-    loadDict,
-    syncFromAmber,
->>>>
-<<<<
-    init,
-    loadDict,
-    runCheck,
-    syncFromAmber,
->>>>
-### src/composables/useImageDict.js
-<<<<
-    LABELS,
-    SLOTS,
-    SLOT_LABELS,
-    FILTERS,
->>>>
-<<<<
-    LABELS,
-    SLOTS,
-    SLOT_LABELS,
-    CHECK_LABEL,
-    FILTERS,
->>>>
-### src/components/SyncReport.vue
-<<<<
-  <el-dialog v-model="open" title="同步日志" width="92%" align-center>
-    <el-empty v-if="!log.length"
+  gallery: { linear: GalleryIcon, bold: GalleryBold },
+  chart: { linear: ChartIcon, bold: ChartBold },
+  ranking: { linear: RankingIcon, bold: RankingBold },
 >>>>
 <<<<
-  <el-dialog v-model="open" title="同步日志" width="92%" align-center>
-    <!-- 图片字典那边从这里塞「图源自检」；别的用法不传，就当没有 -->
-    <div v-if="$slots.check" class="mb-3"><slot name="check" /></div>
-
-    <el-empty v-if="!log.length"
->>>>
-### src/views/ImageDict.vue
-<<<<
-  init,
-  loadDict,
-  syncFromAmber,
->>>>
-<<<<
-  init,
-  loadDict,
-  syncFromAmber,
-  check,
-  checking,
-  runCheck,
-  CHECK_LABEL,
->>>>
-### src/views/ImageDict.vue
-<<<<
-const reportOpen = ref(false)
-const addOpen = ref(false)
->>>>
-<<<<
-const reportOpen = ref(false)
-/* 每次打开「日志」都重跑一次图源自检：数据可能刚载入 / 刚同步过，旧结果会误导 */
-watch(reportOpen, (v) => {
-  if (v && !checking.value) runCheck()
-})
-const addOpen = ref(false)
->>>>
-### src/views/ImageDict.vue
-<<<<
-    <SyncReport v-model="reportOpen" :log="log" />
->>>>
-<<<<
-    <SyncReport v-model="reportOpen" :log="log">
-      <!-- 图源自检：数据坏 / 代号错 / 取不到，三种「无图」各打一枪 -->
-      <template #check>
-        <section class="grid grid-cols-1 gap-2 rounded-panel border border-line bg-surface p-3">
-          <div class="flex min-w-0 items-center gap-2">
-            <el-text class="min-w-0 flex-1 font-medium text-ink">图源自检</el-text>
-            <el-button size="small" :loading="checking" @click="runCheck">重新检测</el-button>
-          </div>
-
-          <el-text v-if="!check" size="small" class="ah-text-muted">
-            查三件事：三个图源通不通、有没有生成不出地址的格子、当前页签的地址能不能加载。
-          </el-text>
-
-          <template v-else>
-            <el-text size="small" class="text-ink">{{ check.verdict }}</el-text>
-
-            <ul class="grid grid-cols-1 gap-1.5 border-t border-line pt-2">
-              <li v-for="s in check.sources" :key="s.name" class="grid grid-cols-1 gap-0.5">
-                <span class="flex min-w-0 items-baseline gap-1.5">
-                  <span class="shrink-0" :class="s.state === 'ok' ? 'text-ink' : 'text-danger'">
-                    {{ s.state === 'ok' ? '✓' : '✗' }}
-                  </span>
-                  <span class="shrink-0 text-body">{{ s.name }}</span>
-                  <span class="min-w-0 flex-1 truncate ah-text-muted">{{ CHECK_LABEL[s.state] }}</span>
-                </span>
-                <span class="break-all pl-4 ah-text-muted">{{ s.url }}</span>
-              </li>
-            </ul>
-
-            <div v-if="check.noSrc.length" class="grid grid-cols-1 gap-1 border-t border-line pt-2">
-              <el-text size="small" class="text-body">
-                地址为空 {{ check.noSrc.length }} 格（缩略图整块空白，不是「无图」）
-              </el-text>
-              <ul class="grid grid-cols-1 gap-0.5 pl-3">
-                <li v-for="(r, i) in check.noSrc.slice(0, 6)" :key="i" class="ah-text-muted">
-                  {{ LABELS[r.type] }} · {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
-                </li>
-              </ul>
-              <el-text v-if="check.noSrc.length > 6" size="small" class="ah-text-muted">
-                …还有 {{ check.noSrc.length - 6 }} 格
-              </el-text>
-            </div>
-
-            <div class="grid grid-cols-1 gap-1 border-t border-line pt-2">
-              <el-text size="small" class="text-body">
-                抽样 {{ check.sample.length }} 条（{{ LABELS[tab] }}{{ isCharTab ? ' · 头像与立绘' : ' · 头像' }}）
-              </el-text>
-              <ul class="grid grid-cols-1 gap-1.5 pl-3">
-                <li v-for="(r, i) in check.sample" :key="i" class="grid grid-cols-1 gap-0.5">
-                  <span class="flex min-w-0 items-baseline gap-1.5">
-                    <span class="shrink-0" :class="r.state === 'ok' ? 'text-ink' : 'text-danger'">
-                      {{ r.state === 'ok' ? '✓' : '✗' }}
-                    </span>
-                    <span class="min-w-0 flex-1 truncate text-body">
-                      {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
-                    </span>
-                    <span class="shrink-0 ah-text-muted">{{ CHECK_LABEL[r.state] }}</span>
-                  </span>
-                  <span class="break-all ah-text-muted">{{ r.url || '（空）' }}</span>
-                </li>
-              </ul>
-            </div>
-          </template>
-        </section>
-      </template>
-    </SyncReport>
->>>>
-### CHANGELOG.md
-<<<<
-。顺带把 Boss 头像的 `scale` 定稿成 **0.56**，临时的 `?dbg=avatar` 调试入口连同滑杆一起删掉。
->>>>
-<<<<
-。顺带把 Boss 头像的 `scale` 定稿成 **0.56**，临时的 `?dbg=avatar` 调试入口连同滑杆一起删掉。⑨ `tidySrc()` 化简链接时把代号写回 `key`（原来只清 url 不记代号，一条「有链接、没代号」的老行会变成两头空 —— 缩略图整块空白，切备用源也没用）；「日志」弹窗顶部加一块**图源自检**：三个源（主源 / 备用源 / 立绘官网直链）的样张、地址为空的格子、当前页签抽 4 条真地址，失败再补一次 `no-cors` 的 fetch，把「设备到不了」和「代号错了」分开。
->>>>
-### CHANGELOG.md
-<<<<
-四类导出（一图流图 / 一图流配置 / 封面图 / 封面配置）的文件名一眼能看出是谁的、哪天的。
->>>>
-<<<<
-四类导出（一图流图 / 一图流配置 / 封面图 / 封面配置）的文件名一眼能看出是谁的、哪天的；「无图」也分得清是取不到图、代号写错、还是那一格的代号丢了（以前这三种在页面上长得几乎一样）。
+  'cup-star': { linear: CupStarIcon, bold: CupStarBold },
 >>>>
 ### AGENTS.md
 <<<<
-- **链接只存代号**：粘贴的链接只要能提出代号（`codeFrom`），就只存 key、清空 url；**`alt` 只由界面上的「备用源」勾控制**，不要根据链接来自哪个源去设 —— 出图默认主源优先，主源没有时缩略图靠 `data-alt` 自动回退。仓库图链接（`repoUrl`）整条留 URL。
+单一 Vue 单页应用，**唯一的例外是还没搬过来的 3 个旧工具**（iframe 常驻托管）。
 >>>>
 <<<<
-- **链接只存代号**：粘贴的链接只要能提出代号（`codeFrom`），就只存 key、清空 url；**`alt` 只由界面上的「备用源」勾控制**，不要根据链接来自哪个源去设 —— 出图默认主源优先，主源没有时缩略图靠 `data-alt` 自动回退。仓库图链接（`repoUrl`）整条留 URL。
-- **化简链接必须把代号写回去**：`tidySrc()` 认出「这条 url 其实图源拼得出来」时，光清空 `url` 会把一条「有链接、没代号」的老行变成两头空 —— `slotSrc()` 返回空串、模板的 `v-if` 连 `<img>` 都不建，缩略图是**整块空白**（页面上不会出现「无图」两个字），切备用源也没用。认得出来就 `o.key = codeFrom(o.url, …)`。
-- **「全是无图」先跑「日志」里的图源自检**：三件事各打一枪 —— 三个源（主源 / 备用源 / 立绘官网直链）的样张、地址为空的格子、当前页签抽 4 条真地址。图加载失败时 JS 拿不到状态码，所以失败后再补一次 `fetch(…, { mode: 'no-cors' })`：有响应 = 服务器到了但没给图（代号错 / 源改规则），直接抛错 = 请求根本没发出去（DNS / 代理 / 拦截插件）。**三种「无图」在页面上不一样**：地址为空 = 整块空白、`net` = 请求没发出、`http` = 404。
+单一 Vue 单页应用，**全部工具都已搬进 SPA、没有 iframe 工具页了**（旧工具页源码仍留在 `public/tools/`，只是不挂路由；`FrameLayer` 与 `gg-shared-path-fix` 插件还留着，但没有 frame 可托管）。
+>>>>
+### AGENTS.md
+<<<<
+### 接下来这件（已定）
+
+**图片处理工具**
+接下来要搬 / 改的是它，但**不整体拆**：留几个子功能、删几个，具体留哪些待定。
+
+### 还没搬进 SPA 的 3 个工具（按建议顺序）
+
+| 工具 | 说明 |
+|---|---|
+| 图片处理 | 7 个子功能，共用父页面靠 postMessage 切；滑杆很多，`Slider` 已备好（见上面那条） |
+| 图表 | 雷达图 / 柱状图 |
+| 角色梯队 | 单页，最简单，可以拿来当收尾 |
+>>>>
+<<<<
+### 接下来这件
+
+**图片处理里剩下的 6 个子功能**（背景修改 / 双图羽化 / 对位裁切 / 图层拼接 / 武器图标 / 武器卡片）
+源码还在 `public/tools/image-tools.html` 里，但路由与首页已经摘掉，站上进不去；要不要搬、搬哪几个待定。
+
+### 已经没有 iframe 工具了（2026-12-07）
+
+`TOOLS` 里每一条都带 `component`：图片处理 / 图表 / 角色梯队从首页与路由摘掉（三份 `public/tools/*.html` **故意留着没删**，那 6 个子功能的源码只有这一份），最后一个 iframe 工具「成就制作」搬成了 `src/views/Achievement.vue` + `src/lib/achievement.js`。`FrameLayer` 与 `vite.config.js` 的 `gg-shared-path-fix` 插件因此没有 frame 可托管了，留着是为了「以后真要搬那 6 个」时还能用；确定不要了就一起删。
+>>>>
+### AGENTS.md
+<<<<
+### 字典编辑器：怪物不匹配源
+>>>>
+<<<<
+### 文字与 SVG：一律按墨迹，不按字身框
+
+- **`src/lib/ink.js` 是唯一入口**：`inkBox` / `inkBlock` / `inkDy` / `baselineForTop`。SVG 的 `dominant-baseline="middle"` 取的是 **x-height 的一半**，既不是字身中心也不是墨迹中心，换个字体（原神补全 / 汉仪文黑 85W）就整体偏。凡是要「看着居中」或「看着顶到某个位置」的文字，都拿墨迹反推字母基线。
+- **一图流已经是这套**（`guideChart.js` 里的 `inkBox` / `inkDy` / `inkDyLines`，2026-12-05 那批），实现等价、暂不合并；**哪天动那个文件，顺手改成从 `ink.js` 引**。
+- **两个封面还不是**：视频封面的胶囊文字用 `capFontSize * 0.35` 这个经验系数、签名行直接用给定基线；合集封面是 canvas 的 `textBaseline='middle'` + 拿 `line.fs` 当行高居中。换字体会偏 1–3px，待下一批统一。
+- **多行共用一个 asc**：每行各算各的，行距会被墨迹差异拉得一行一个样 —— 这就是 `inkBlock` 存在的理由。
+- 装 / 换字体后要 `clearInk()`，否则量到的是回退字体的边界。
+- **成就制作（`src/lib/achievement.js`）的坐标语义**：`x` = 文字左端（字身起点），`y` = **墨迹顶**；一个输入框里敲回车就是多行，所有行共用同一个 x、第一行的墨迹顶 = y，往下按 `字号 × lineH` 排开（**不会把上一行顶上去**）。默认字号 / 位置是照老 canvas 工具的比例（底图宽 / 高的百分比）搬的，换分辨率不跑。
+
+### 字典编辑器：怪物不匹配源
+>>>>
+### CHANGELOG.md
+<<<<
+把「设备到不了」和「代号错了」分开。
+>>>>
+<<<<
+把「设备到不了」和「代号错了」分开。⑩ **成就制作**从「图片处理」的子功能搬成独立工具：`src/views/Achievement.vue` + `src/lib/achievement.js` + 新增共享的 `src/lib/ink.js`（墨迹度量）；画法从 canvas 换成 SVG（预览即导出，字体走仓库下拉 + 导出内嵌 `@font-face`），底图与位置全按比例、底图换分辨率不跑，第二行支持手动回车换行（所有行同一个 x，往下排不顶上一行），导出 3 倍图、文件名 `成就名_YYYYMMDD.png`；另带一个 `?dbg=ach` 调试面板（上传演示图叠着对字号 / 颜色 / 位置，带实时读数与参数导出）。同时把首页与路由里的**图片处理 / 图表 / 角色梯队**摘掉（三份 `public/tools/*.html` 源码故意保留未删），全站不再有 iframe 工具。
+>>>>
+### CHANGELOG.md
+<<<<
+「无图」也分得清是取不到图、代号写错、还是那一格的代号丢了（以前这三种在页面上长得几乎一样）。
+>>>>
+<<<<
+「无图」也分得清是取不到图、代号写错、还是那一格的代号丢了（以前这三种在页面上长得几乎一样）；成就卡片能在页面上对着演示图把字号、颜色、位置调到位，首页只剩四个已经搬好的工具。
+>>>>
+### README.md
+<<<<
+| 图片处理 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/image-tools) | 🟡 旧版界面 |
+| 图表 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/chart) | 🟡 旧版界面 |
+| 角色梯队 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/tier) | 🟡 旧版界面 |
+>>>>
+<<<<
+| 成就制作 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/achievement) | ✅ 新界面 |
+>>>>
+### README.md
+<<<<
+> 老书签照旧能用（`#character` 会自动变成 `#/character`）。
+> 🟡 的几个工具功能正常，只是还没搬到新界面，视觉上和别的不太一样，属于已知遗留。
+>>>>
+<<<<
+> 老书签照旧能用（`#character` 会自动变成 `#/character`）。
+> 图片处理 / 图表 / 角色梯队已从站上摘掉（源码还留在仓库里没删），`#/image-tools`、`#/chart`、`#/tier` 现在会落回首页。
 >>>>
 
 == DELETES ==
 
 == CHECKS ==
-grep -q "if (kind === 'url') return" src/composables/useImageDict.js
-grep -qF "o.key = codeFrom(o.key, type, slot) || codeFrom(o.url, type, slot)" src/composables/useImageDict.js
-grep -q "function probeImg" src/composables/useImageDict.js
-grep -q "async function runCheck" src/composables/useImageDict.js
-grep -q "mode: 'no-cors'" src/composables/useImageDict.js
-grep -q "const CHECK_LABEL" src/composables/useImageDict.js
-test "$(grep -c 'CHECK_LABEL' src/composables/useImageDict.js)" -eq 2
-grep -q "runCheck," src/composables/useImageDict.js
-grep -q 'slot name="check"' src/components/SyncReport.vue
-test "$(grep -c 'runCheck' src/views/ImageDict.vue)" -eq 3
-grep -q "图源自检" src/views/ImageDict.vue
-grep -qF "地址为空 {{ check.noSrc.length }} 格" src/views/ImageDict.vue
-grep -q "化简链接必须把代号写回去" AGENTS.md
-grep -q "图源自检" AGENTS.md
-grep -q "⑨" CHANGELOG.md
-test "$(grep -c '^### ' CHANGELOG.md)" -eq 4
-! grep -q "<<<<\|>>>>" src/composables/useImageDict.js
+test -f src/lib/ink.js
+test -f src/lib/achievement.js
+test -f src/views/Achievement.vue
+grep -q "export function inkBox" src/lib/ink.js
+grep -q "export const baselineForTop" src/lib/ink.js
+grep -q "export function defaultLayout" src/lib/achievement.js
+grep -q "export async function toPng" src/lib/achievement.js
+grep -q "data-demo" src/views/Achievement.vue
+grep -q "baselineForTop" src/views/Achievement.vue
+grep -q "key: 'achievement'" src/router.js
+grep -q "views/Achievement.vue" src/router.js
+! grep -q "image-tools" src/router.js
+! grep -q "solar:gallery" src/router.js
+grep -q "achievement: '成就达成卡片'" src/views/Home.vue
+grep -q "'cup-star'" src/icons/solar.js
+grep -q "已经没有 iframe 工具了" AGENTS.md
+grep -q "文字与 SVG：一律按墨迹" AGENTS.md
+grep -q "⑩" CHANGELOG.md
+grep -q "/#/achievement" README.md
+! grep -q "旧版界面" README.md
+test "$(ls public/tools/*.html | wc -l)" -eq 3
