@@ -45,12 +45,10 @@
 | 图片字典编辑器 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/image-dict) | ✅ 新界面 |
 | 封面制作 · 视频封面 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/video-cover/video) | ✅ 新界面 |
 | 封面制作 · 合集封面 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/video-cover/collection) | ✅ 新界面 |
-| 图片处理 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/image-tools) | 🟡 旧版界面 |
-| 图表 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/chart) | 🟡 旧版界面 |
-| 角色梯队 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/tier) | 🟡 旧版界面 |
+| 成就制作 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/achievement) | ✅ 新界面 |
 
 > 老书签照旧能用（`#character` 会自动变成 `#/character`）。
-> 🟡 的几个工具功能正常，只是还没搬到新界面，视觉上和别的不太一样，属于已知遗留。
+> 图片处理 / 图表 / 角色梯队已从站上摘掉（源码还留在仓库里没删），`#/image-tools`、`#/chart`、`#/tier` 现在会落回首页。
 
 ---
 
