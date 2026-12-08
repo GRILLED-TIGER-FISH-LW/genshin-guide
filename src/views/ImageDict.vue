@@ -496,7 +496,7 @@ onMounted(init)
             <div class="flex min-w-0 items-start gap-2">
               <span
                 class="thumb grid shrink-0 place-items-center rounded-ctl border border-line-2"
-                :class="meta.slot ? 'h-16 w-28' : 'size-12'"
+                :class="meta.slot ? 'aspect-video w-28' : 'size-12'"
                 :style="meta.slot ? {} : starStyle(activeRow)"
               >
                 <el-image
