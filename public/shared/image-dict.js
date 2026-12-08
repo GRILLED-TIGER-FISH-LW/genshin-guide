@@ -497,8 +497,8 @@ window.IMAGE_DICT = {
     "Chimera_OwlPangolin_02": { name: "斑劫", order: 21, sub: "陆行疾隼" },
     "Volkodlak_Greyhound_Furiosa": { name: "弗瑞奥萨", order: 22, sub: "已无守护之物的守护者" },
     "Snegurochka_Contessa_02": { name: "游雪的护刃", order: 23, sub: "离群的冰影" },
-    "Volkodlak_Whale": { name: "浪涛锚定者", order: 24, sub: "于风浪中贪婪索求" },
-    "Leshy_Mature_Disaster": { name: "厄生古树种", order: 25, sub: "为厄难所吞噬的远古意志" },
+    "Volkodlak_Whale": { name: "浪涛锚定者", order: 24, sub: "于风浪中贪婪索求", bg: { url: "/genshin-guide/images/gi/backgrounds/浪涛锚定者.webp" } },
+    "Leshy_Mature_Disaster": { name: "厄生古树种", order: 25, sub: "为厄难所吞噬的远古意志", bg: { url: "/genshin-guide/images/gi/backgrounds/厄生古树种.webp" } },
     "Volkodlak_LocalLegendCombine": { name: "喧闹兽众", order: 26, sub: "截晶骚乱者" },
     "Litolestes_01": { name: "太古硬猬兽", order: 27, sub: "由远古而来的变幻者" },
     "Chimera_Starlutra": { name: "嵌合海盘兽", order: 28, sub: "霜寒与炽烈之星" }
