@@ -6,648 +6,693 @@
 #   DELETES  一行一个路径（文件或目录都行）
 #   CHECKS   一行一条命令，非 0 即中止
 #
-# 清单名（workflow 里的 batch）：ach-ink         → 分支 reorg-ach-ink
+# 清单名（workflow 里的 batch）：dict-weekly      → 分支 reorg-dict-weekly
 #
-# 基准：main @ 1f4d62d（PR #68 reorg: ach-tool 已合并，bg.png 已传）
+# 基准：main @ e689465（PR #69 reorg: ach-ink 已合并）
 #
-# 这批把上次没上传的那份（ach-final）和「两个封面按墨迹定位」合成一次：
-#   ① 成就制作定稿：两行写死（2137×477 上 = 第一行 95px @ (630,70)、第二行 120px @ (630,180)、
-#      行距 1.0，按比例存以便换分辨率）；?dbg=ach 调试面板整块删掉。
-#   ② 预览框不再写死 16:9：加可选 ratio（默认 16:9，一图流与两个封面不用改），
-#      成就制作传自己的 W / H；底纹由深色换成白灰棋盘格；合集封面「没底图时铺的深色垫底」撤掉
-#      （视频封面那层深色是海报设计的一部分，故意保留）。顺带删掉误传的 1.txt。
-#   ③ 两个封面的文字改按墨迹定位：合集封面标题块逐行「字身框中心 + 墨迹半差」；
-#      视频封面胶囊用 inkDy() 取代 capFontSize*0.35。主/副标题与签名栏仍是显式基线（不动）。
-#      换字体的墨迹缓存清理收进 fonts.js 的 installFont / dropFont。
+# 这批四件事：
+#   ① Boss 封面：第一行填 Boss 名后自动把副名称写进第二行，且「跟着换」——
+#      空着、或里面还是上次自动写的那句就覆盖；手动改过的不动，清空后恢复跟随。
+#      （靠 autoSub2 记住上一次自动写入的值来判断「这行字还是不是我们写的」）
+#   ② 成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧 128px 下拉）。
+#   ③ 武器加立绘槽：主源 lunaris weapongacha/UI_Gacha_EquipIcon_*.webp，
+#      备用源 yatta 同名 .png（它缺最新几把，银昼 Bow_Ullr 就没有）。
+#      武器的立绘代号 = 头像代号，载入时与新增时自动补上这一格。
+#   ④ 新增「周刷 Boss」栏（weekly）：头像走怪物图源、立绘自己裁好放
+#      public/images/gi/weekly/ 粘路径、同步跳过、新增只认代号 / 链接，带副名称。
+#      同时把「序号 = 位置」统一到角色 / 怪物 / 周刷 Boss：新增排末尾、改数字即插队、
+#      上移下移走同一套插入（怪物与周刷整列重编 1…N，角色只挪中间那段，保住两个旅行者共用的 1）。
 #
 # 跑法：改这个文件 → 提交 → Actions → Reorg → Run workflow（清单名 = 分支名）
 
 == MOVES ==
 
 == EDITS ==
-### src/lib/achievement.js
+### src/composables/useImageDict.js
 <<<<
-/* 底图宽/高的百分比 → 默认布局 */
-const RATIOS = {
-  line1: { size: 0.0443, x: 0.2961, y: 0.1515 },
-  line2: { size: 0.0567, x: 0.2961, y: 0.3788 },
+  weapons: {
+    prefix: `${LU}weaponicon/UI_EquipIcon_`,
+    ext: '.webp',
+    alt: { prefix: `${AMBER}UI_EquipIcon_`, ext: '.png' },
+  },
+  monsters: {
+    prefix: `${LU}monstericon/UI_MonsterIcon_`,
+    ext: '.png',
+    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
+  },
 }
-const COLORS = { line1: '#C19A6B', line2: '#6E6259' }
-
-/* 行距 = 字号 × 这个值（只有手动换行时用得上） */
-export const LINE_H = 1.35
 >>>>
 <<<<
-/* 默认布局：底图宽/高的百分比。定稿值就是下面这几条 ——
-   在 2137 × 477 的底图上正好是 第一行 95px @ (630, 70)、第二行 120px @ (630, 180)，行距 1.0。
-   写成比例是为了底图换分辨率时不跑（p 是像素值，v 是底图尺寸）。 */
-const p = (px, v) => px / v
-const RATIOS = {
-  line1: { size: p(95, 2137), x: p(630, 2137), y: p(70, 477) },
-  line2: { size: p(120, 2137), x: p(630, 2137), y: p(180, 477) },
+  weapons: {
+    prefix: `${LU}weaponicon/UI_EquipIcon_`,
+    ext: '.webp',
+    alt: { prefix: `${AMBER}UI_EquipIcon_`, ext: '.png' },
+    /* 立绘（武器大图）：lunaris 的 weapongacha；备用源 yatta 同一个文件名、.png。
+       yatta 缺最新几把（银昼 Bow_Ullr 就没有），那些只能吃主源 */
+    art: {
+      prefix: `${LU}weapongacha/UI_Gacha_EquipIcon_`,
+      ext: '.webp',
+      alt: { prefix: `${AMBER}UI_Gacha_EquipIcon_`, ext: '.png' },
+    },
+  },
+  monsters: {
+    prefix: `${LU}monstericon/UI_MonsterIcon_`,
+    ext: '.png',
+    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
+  },
+  /* 周刷 Boss：头像同样走怪物图源（这两家都收着周本的图标）。
+     **立绘没有自动源** —— 图自己裁好放进 public/images/gi/weekly/，
+     再把路径（如 images/gi/weekly/雷电将军.webp）粘进那一格，走仓库路径那条路 */
+  weekly: {
+    prefix: `${LU}monstericon/UI_MonsterIcon_`,
+    ext: '.png',
+    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
+  },
 }
-const COLORS = { line1: '#C19A6B', line2: '#6E6259' }
-
-/* 行距 = 字号 × 这个值（只有手动换行时用得上） */
-export const LINE_H = 1
 >>>>
-### src/lib/achievement.js
+### src/composables/useImageDict.js
 <<<<
-/* 底图还没上传时先用这个尺寸占位（跟老工具的默认一致） */
-export const FALLBACK = { w: 1280, h: 400 }
+const TYPES = ['characters', 'artifacts', 'weapons', 'monsters']
+const LABELS = { characters: '角色', artifacts: '圣遗物', weapons: '武器', monsters: '怪物' }
 >>>>
 <<<<
-/* 底图还没上传 / 读不到时先用这个尺寸占位（= 仓库里那张 bg.png 的实际尺寸） */
-export const FALLBACK = { w: 2137, h: 477 }
->>>>
-### src/components/PreviewFrame.vue
-<<<<
-<script setup>
-import { ref } from 'vue'
-
-/* 预览框：16:9 深底 + 右上角浮动工具栏 + 点空白处淡出。
-   深底是 --color-preview：图片 / 视频的衬底，不随主题变。
-   一图流与两个封面工具共用，所以留在共享层。
-   · 默认插槽 = 画面（canvas 或 svg），自己铺满
-   · #toolbar  = 右上角浮动按钮组
-   描边留在外框：不占内容盒，16:9 才是精确的 16:9。 */
-const toolbarOn = ref(true)
-</script>
-
-<template>
-  <div
-    class="mx-auto w-full max-w-[720px] overflow-hidden rounded-panel border border-line bg-preview"
-  >
-    <div class="relative grid aspect-video cursor-pointer" @click="toolbarOn = !toolbarOn">
-      <slot />
-
-      <!-- 淡出后仍可用 Tab 聚焦，聚焦到里面就自动显形，键盘用户不会把它弄丢 -->
-      <div
-        v-if="$slots.toolbar"
-        class="absolute right-2 top-2 flex gap-1.5 transition-opacity duration-200"
-        :class="
-          toolbarOn
-            ? 'opacity-100'
-            : 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100'
-        "
-      >
-        <slot name="toolbar" />
-      </div>
-    </div>
-  </div>
-</template>
-
->>>>
-<<<<
-<script setup>
-import { ref } from 'vue'
-
-/* 预览框：画面 + 右上角浮动工具栏 + 点空白处淡出。
-   一图流与两个封面工具共用，所以留在共享层。
-
-   · ratio  画面比例（宽 / 高），默认 16:9 —— 一图流与两个封面都是 16:9；
-            成就制作这类卡片把底图自己的比例传进来，上下就不再留空底。
-   · 底纹   透明的地方露**白灰棋盘格**（原来是 --color-preview 的深底）：
-            画面本身不透明时看不到它；没有内容、或者图里有透明区时，
-            它就是「这里是透明的」那个标准记号。颜色走令牌，夜里自动变深。
-   · 默认插槽 = 画面（canvas 或 svg），自己铺满
-   · #toolbar  = 右上角浮动按钮组
-
-   描边留在外框：不占内容盒，比例才是精确的比例。 */
-defineProps({
-  ratio: { type: Number, default: 16 / 9 },
-})
-
-const toolbarOn = ref(true)
-</script>
-
-<template>
-  <div class="mx-auto w-full max-w-[720px] overflow-hidden rounded-panel border border-line">
-    <div
-      class="cb relative grid cursor-pointer"
-      :style="{ aspectRatio: String(ratio) }"
-      @click="toolbarOn = !toolbarOn"
-    >
-      <slot />
-
-      <!-- 淡出后仍可用 Tab 聚焦，聚焦到里面就自动显形，键盘用户不会把它弄丢 -->
-      <div
-        v-if="$slots.toolbar"
-        class="absolute right-2 top-2 flex gap-1.5 transition-opacity duration-200"
-        :class="
-          toolbarOn
-            ? 'opacity-100'
-            : 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100'
-        "
-      >
-        <slot name="toolbar" />
-      </div>
-    </div>
-  </div>
-</template>
-
-<style scoped>
-/* 棋盘格：两个 45° 渐变错半格叠出来（16px 一格）。
-   颜色走令牌 —— 白天是 near-white + 浅灰，夜里是深灰两档，不用第二套。 */
-.cb {
-  background-color: var(--color-surface);
-  background-image:
-    linear-gradient(
-      45deg,
-      var(--color-sunken) 25%,
-      transparent 25%,
-      transparent 75%,
-      var(--color-sunken) 75%
-    ),
-    linear-gradient(
-      45deg,
-      var(--color-sunken) 25%,
-      transparent 25%,
-      transparent 75%,
-      var(--color-sunken) 75%
-    );
-  background-size: 16px 16px;
-  background-position: 0 0, 8px 8px;
+const TYPES = ['characters', 'artifacts', 'weapons', 'monsters', 'weekly']
+const LABELS = {
+  characters: '角色',
+  artifacts: '圣遗物',
+  weapons: '武器',
+  monsters: '怪物',
+  weekly: '周刷 Boss',
 }
-</style>
 
->>>>
-### src/views/CollectionCover.vue
-<<<<
-          class="pointer-events-none absolute inset-x-0 bottom-2 text-center text-white/50"
->>>>
-<<<<
-          class="pointer-events-none absolute inset-x-0 bottom-2 text-center ah-text-muted"
->>>>
-### src/views/Achievement.vue
-<<<<
- * 【调试面板】地址带 ?dbg=ach 才出现：演示图叠加 + 两行的字号 / X / Y / 颜色，
- *   外加一行实时读数。定稿后把数值写进 achievement.js 的默认值，这块整块删掉。
->>>>
-<<<<
- * 【定稿】两行的字号 / 位置 / 颜色已经写死在 achievement.js 的 RATIOS / COLORS 里
- *   （底图 2137 × 477 上 = 95px @ (630,70)、120px @ (630,180)，行距 1.0）。
- *   调试用的 ?dbg=ach 面板（叠演示图对位置那套）已整块删掉；要再对一次就改 RATIOS。
->>>>
-### src/views/Achievement.vue
-<<<<
-const dbg = /(?:[?#&])dbg=ach/.test(location.hash + location.search)
+/* 「序号 = 位置」的分类：改数字就是插到那一位，后面的依次让位。
+   武器 / 圣遗物 的序号是**编号**（也是它们的身份），不参与插入。 */
+const SEQ_TYPES = ['characters', 'monsters', 'weekly']
+const isSeq = (type) => SEQ_TYPES.includes(type)
 
-const svgEl = ref(null)
+/* 每个分类在详情栏里有哪几格：角色三格、武器 / 周刷两格（头像 + 立绘）、其余只有头像 */
+const slotsOf = (type) => {
+  if (type === 'characters') return SLOTS
+  if (type === 'weapons' || type === 'weekly') return ['', 'art']
+  return ['']
+}
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  weapons: { '': /^UI_EquipIcon_/i },
+  monsters: { '': /^UI_MonsterIcon_/i },
+}
 >>>>
 <<<<
-const svgEl = ref(null)
+  weapons: { '': /^UI_EquipIcon_/i, art: /^UI_Gacha_EquipIcon_/i },
+  monsters: { '': /^UI_MonsterIcon_/i },
+  weekly: { '': /^UI_MonsterIcon_/i },
+}
 >>>>
-### src/views/Achievement.vue
+### src/composables/useImageDict.js
 <<<<
-const bgInput = ref(null)
-const demoInput = ref(null)
-const demoSrc = ref('')
-const demoOn = ref(true)
-const demoOpacity = ref(55)
+  if (type === 'monsters') return row.key || ''
 >>>>
 <<<<
-const bgInput = ref(null)
+  if (type === 'monsters' || type === 'weekly') return row.key || ''
 >>>>
-### src/views/Achievement.vue
+### src/composables/useImageDict.js
 <<<<
-/* ------------------------------------------------------------------ 演示图（调试用） */
-
-async function onPickDemo(e) {
-  const file = e.target.files?.[0]
-  e.target.value = ''
-  if (!file) return
-  try {
-    demoSrc.value = await new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(reader.result)
-      reader.onerror = () => reject(new Error('读取失败'))
-      reader.readAsDataURL(file)
+  const data = reactive({ characters: [], artifacts: [], weapons: [], monsters: [] })
+>>>>
+<<<<
+  const data = reactive({ characters: [], artifacts: [], weapons: [], monsters: [], weekly: [] })
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    if (!slot) return { src: { prefix: cfg.prefix, ext: cfg.ext }, alt: cfg.alt }
+    if (slot === 'card') return { src: cfg.card, alt: cfg.card?.alt }
+    return { src: null, alt: null } /* 立绘没有自动源 */
+>>>>
+<<<<
+    if (!slot) return { src: { prefix: cfg.prefix, ext: cfg.ext }, alt: cfg.alt }
+    if (slot === 'card') return { src: cfg.card, alt: cfg.card?.alt }
+    /* 立绘：配了规则就能拼（武器有），没配就只能手填（角色 / 周刷） */
+    return { src: cfg.art || null, alt: cfg.art?.alt }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  if (cfg.card) parts.push(`card: { ${kvSrc(cfg.card)}, alt: ${litSrc(cfg.card.alt)} }`)
+  return `{ ${parts.join(', ')} }`
+>>>>
+<<<<
+  if (cfg.card) parts.push(`card: { ${kvSrc(cfg.card)}, alt: ${litSrc(cfg.card.alt)} }`)
+  if (cfg.art) parts.push(`art: { ${kvSrc(cfg.art)}, alt: ${litSrc(cfg.art.alt)} }`)
+  return `{ ${parts.join(', ')} }`
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  if (type === 'monsters') {
+    rows.sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.key).localeCompare(String(b.key)))
+    rows.forEach((r, i) => {
+      r.order = i + 1
     })
-    demoOn.value = true
-  } catch (err) {
-    ElMessage.error(err.message)
   }
-}
-
-
 >>>>
 <<<<
-
->>>>
-### src/views/Achievement.vue
-<<<<
-function clearBg() {
-  bgSrc.value = ''
-  demoSrc.value = ''
-  applySize(ach.FALLBACK.w, ach.FALLBACK.h)
-}
->>>>
-<<<<
-function clearBg() {
-  bgSrc.value = ''
-  applySize(ach.FALLBACK.w, ach.FALLBACK.h)
-}
->>>>
-### src/views/Achievement.vue
-<<<<
-/* 调试期用：把当前参数存成一个 json，方便回传 */
-function exportParams() {
-  const payload = {
-    base: { w: W.value, h: H.value, file: ach.DEFAULT_BG },
-    lineH: L.lineH,
-    line1: { text: ach.TEXT1, ...L.line1 },
-    line2: { text: name.value, ...L.line2 },
+  if (type === 'monsters' || type === 'weekly') {
+    /* 这两类的序号就是位置：读进来先按原序号排一遍，再重编 1…N。
+       角色不这么干 —— 两个旅行者故意共用序号 1，重编会把它们拆开 */
+    rows.sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.key).localeCompare(String(b.key)))
+    rows.forEach((r, i) => {
+      r.order = i + 1
+    })
   }
-  download(
-    new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
-    `ach-params_${ach.stamp()}.json`,
-  )
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    if (tab.value === 'characters') {
+      const name = (row.name || '').trim()
+      if (name) row.order = findOrderByName(name, row) || next
+      else {
+        row.order = next
+        if (next > 0) row.name = findNameByOrder(next, row) || row.name
+      }
+    } else if (tab.value === 'monsters') {
+      /* 怪物：编号是位置，改数字 = 插到那一位，后面的依次让位 */
+      placeMonster(row, next)
+    } else {
+      row.order = next
+    }
+>>>>
+<<<<
+    if (isSeq(tab.value)) {
+      /* 序号 = 位置：改数字 = 插到那一位，后面的依次让位。
+         角色用「挪一格」版（不重编），怪物 / 周刷用「重编 1…N」版 */
+      if (tab.value === 'characters') shiftSeq(tab.value, row, next)
+      else placeSeq(tab.value, row, next)
+    } else {
+      /* 武器 / 圣遗物：序号就是编号，也就是身份，直接写 */
+      row.order = next
+    }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  function findOrderByName(name, exclude) {
+    if (!name) return 0
+    const hit = data.characters.find((r) => r !== exclude && r.name === name && r.order)
+    return hit ? hit.order : nameToOrder[name] || 0
+  }
+
+  function findNameByOrder(order, exclude) {
+    if (!order) return ''
+    const hit = data.characters.find((r) => r !== exclude && r.order === order && r.name)
+    return hit ? hit.name : orderToName[order] || ''
+  }
+
+
+>>>>
+<<<<
+  /* 有序列表（按序号排好的副本） */
+  function seqList(type) {
+    return data[type].slice().sort((a, b) => (a.order || 0) - (b.order || 0))
+  }
+
+  /* 新增时默认排到最末尾 */
+  function nextOrder(type) {
+    return data[type].reduce((max, r) => Math.max(max, r.order || 0), 0) + 1
+  }
+
+  /* 插到第 position 位，然后整列重编 1…N（怪物 / 周刷：它们没有并列序号） */
+  function placeSeq(type, row, position) {
+    const rest = seqList(type).filter((r) => r !== row)
+    const at = Math.min(Math.max(1, position || 1), rest.length + 1) - 1
+    rest.splice(at, 0, row)
+    rest.forEach((r, i) => {
+      r.order = i + 1
+    })
+    markDirty()
+  }
+
+  /* 插到第 position 位，但**不重编**，只把中间那段挪一格。
+     角色用它：两个旅行者故意共用序号 1，重编会把它们拆成 1 / 2。 */
+  function shiftSeq(type, row, position) {
+    const p = Math.max(1, position || 1)
+    const cur = row.order || 0
+    if (!cur) {
+      data[type].forEach((r) => {
+        if (r !== row && (r.order || 0) >= p) r.order = (r.order || 0) + 1
+      })
+    } else if (p < cur) {
+      data[type].forEach((r) => {
+        if (r !== row && (r.order || 0) >= p && (r.order || 0) < cur) r.order += 1
+      })
+    } else if (p > cur) {
+      data[type].forEach((r) => {
+        if (r !== row && (r.order || 0) > cur && (r.order || 0) <= p) r.order -= 1
+      })
+    }
+    row.order = p
+    markDirty()
+  }
+
+
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  function monstersInOrder() {
+    return data.monsters.slice().sort((a, b) => (a.order || 0) - (b.order || 0))
+  }
+
+  function nextMonsterOrder() {
+    return data.monsters.length + 1
+  }
+
+  /* 把 row 插到第 position 位（1 起）：先摘出来、插进去，再整列重编 1…N */
+  function placeMonster(row, position) {
+    const rest = monstersInOrder().filter((r) => r !== row)
+    const at = Math.min(Math.max(1, position || 1), rest.length + 1) - 1
+    rest.splice(at, 0, row)
+    rest.forEach((r, i) => {
+      r.order = i + 1
+    })
+    markDirty()
+  }
+
+  function canMove(row, delta) {
+    const list = monstersInOrder()
+    const i = list.indexOf(row)
+    const j = i + delta
+    return i >= 0 && j >= 0 && j < list.length
+  }
+
+  function moveMonster(row, delta) {
+    if (!canMove(row, delta)) return
+    placeMonster(row, monstersInOrder().indexOf(row) + delta + 1)
+  }
+>>>>
+<<<<
+  function canMove(row, delta) {
+    const list = seqList(tab.value)
+    const i = list.indexOf(row)
+    const j = i + delta
+    return i >= 0 && j >= 0 && j < list.length
+  }
+
+  /* 上移 / 下移 = 把序号挪一位，走同一套插入逻辑 */
+  function moveRow(row, delta) {
+    if (!canMove(row, delta)) return
+    const target = seqList(tab.value).indexOf(row) + delta + 1
+    if (tab.value === 'characters') shiftSeq(tab.value, row, target)
+    else placeSeq(tab.value, row, target)
+  }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    if (idx >= 0) data[tab.value].splice(idx, 1)
+    if (tab.value === 'monsters') {
+      monstersInOrder().forEach((r, i) => {
+        r.order = i + 1
+      })
+    }
+>>>>
+<<<<
+    if (idx >= 0) data[tab.value].splice(idx, 1)
+    /* 怪物 / 周刷：删完重编 1…N；角色不重编（会拆散共用序号 1 的两个旅行者） */
+    if (tab.value === 'monsters' || tab.value === 'weekly') {
+      seqList(tab.value).forEach((r, i) => {
+        r.order = i + 1
+      })
+    }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+      if (tab.value === 'monsters') {
+        const key = codeFrom(one, tab.value)
+>>>>
+<<<<
+      if (tab.value === 'monsters' || tab.value === 'weekly') {
+        const key = codeFrom(one, tab.value)
+>>>>
+### src/composables/useImageDict.js
+<<<<
+        const same = data.monsters.find((r) => r.key === key)
+>>>>
+<<<<
+        const same = data[tab.value].find((r) => r.key === key)
+>>>>
+### src/composables/useImageDict.js
+<<<<
+        const row = { key, name, order: nextMonsterOrder(), star: null, local: true }
+        data.monsters.push(row)
+>>>>
+<<<<
+        const row = { key, name, order: nextOrder(tab.value), star: null, local: true }
+        data[tab.value].push(row)
+>>>>
+### src/composables/useImageDict.js
+<<<<
+      if (type === 'monsters') {
+        amber[type] = {}
+        excluded[type] = new Set()
+        continue
+      }
+>>>>
+<<<<
+      if (type === 'monsters' || type === 'weekly') {
+        amber[type] = {}
+        excluded[type] = new Set()
+        continue
+      }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+          ;(t === 'characters' ? SLOTS : ['']).forEach((s) => {
+>>>>
+<<<<
+          ;slotsOf(t).forEach((s) => {
+>>>>
+### src/composables/useImageDict.js
+<<<<
+        ;(tab.value === 'characters' ? ['', 'art'] : ['']).forEach((s) => {
+>>>>
+<<<<
+        ;slotsOf(tab.value).forEach((s) => {
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    moveMonster,
+    canMove,
+>>>>
+<<<<
+    moveRow,
+    canMove,
+    isSeq,
+    slotsOf,
+>>>>
+### src/views/ImageDict.vue
+<<<<
+  moveMonster,
+  canMove,
+>>>>
+<<<<
+  moveRow,
+  canMove,
+  slotsOf,
+  isSeq,
+>>>>
+### src/views/ImageDict.vue
+<<<<
+  { value: 'monsters', label: '怪物' },
+]
+>>>>
+<<<<
+  { value: 'monsters', label: '怪物' },
+  { value: 'weekly', label: '周刷 Boss' },
+]
+>>>>
+### src/views/ImageDict.vue
+<<<<
+/* 详情栏的槽位列：角色三个（头像 / 名片 / 立绘），其余只有头像 */
+const AVATAR_META = {
+  slot: '',
+  title: '头像',
 }
-
-/* 调试面板里的三个滑杆：字号 / X / Y */
-const FIELDS = [
-  { k: 'size', label: '字号', min: 6, step: 1, unit: 'px', max: () => 400 },
-  { k: 'x', label: 'X', min: 0, step: 1, unit: 'px', max: () => W.value },
-  { k: 'y', label: 'Y', min: 0, step: 1, unit: 'px', max: () => H.value },
-]
-const LINES = [
-  { key: 'line1', label: '第一行 · 成就达成' },
-  { key: 'line2', label: '第二行 · 成就名' },
-]
-
-
+const SLOT_META = computed(() =>
+  isCharTab.value
+    ? [
+        AVATAR_META,
+        {
+          slot: 'card',
+          title: '名片',
+        },
+        {
+          slot: 'art',
+          title: '立绘',
+        },
+      ]
+    : [AVATAR_META],
+)
 >>>>
 <<<<
-
+/* 详情栏的槽位列由「这个分类有哪几格」推出来：
+   角色三个（头像 / 名片 / 立绘），武器与周刷两个（头像 + 立绘），其余只有头像 */
+const SLOT_META = computed(() => slotsOf(tab.value).map((slot) => ({ slot, title: SLOT_LABEL[slot] })))
 >>>>
-### src/views/Achievement.vue
+### src/views/ImageDict.vue
 <<<<
-      <PreviewFrame>
->>>>
-<<<<
-      <PreviewFrame :ratio="W / H">
->>>>
-### src/views/Achievement.vue
-<<<<
-          <!-- 演示图：只给眼睛看，导出前会被摘掉 -->
-          <image
-            v-if="dbg && demoOn && demoSrc"
-            data-demo
-            :href="demoSrc"
-            x="0"
-            y="0"
-            :width="W"
-            :height="H"
-            preserveAspectRatio="none"
-            :opacity="demoOpacity / 100"
-          />
-
-
+                :min="tab === 'monsters' ? 1 : 0"
 >>>>
 <<<<
-
+                :min="isSeq(tab) ? 1 : 0"
 >>>>
-### src/views/Achievement.vue
+### src/views/ImageDict.vue
 <<<<
-          class="pointer-events-none absolute inset-x-0 bottom-2 text-center text-white/50"
+            <div v-if="tab === 'monsters'" class="flex min-w-0 items-center gap-2">
+              <el-button size="small" :disabled="!canMove(activeRow, -1)" @click="moveMonster(activeRow, -1)">
+                上移
+              </el-button>
+              <el-button size="small" :disabled="!canMove(activeRow, 1)" @click="moveMonster(activeRow, 1)">
+                下移
+              </el-button>
 >>>>
 <<<<
-          class="pointer-events-none absolute inset-x-0 bottom-2 text-center ah-text-muted"
+            <div v-if="isSeq(tab)" class="flex min-w-0 items-center gap-2">
+              <el-button size="small" :disabled="!canMove(activeRow, -1)" @click="moveRow(activeRow, -1)">
+                上移
+              </el-button>
+              <el-button size="small" :disabled="!canMove(activeRow, 1)" @click="moveRow(activeRow, 1)">
+                下移
+              </el-button>
 >>>>
-### src/views/Achievement.vue
+### src/views/ImageDict.vue
 <<<<
-      <!-- 调试面板（?dbg=ach） -->
-      <section v-if="dbg" class="grid grid-cols-1 gap-2">
-        <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">调试 · 对演示图</el-text>
-
-        <el-card shadow="never">
-          <div class="grid grid-cols-1 gap-3">
-            <div class="flex min-h-9 items-center gap-3">
-              <button
-                type="button"
-                class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-                :class="demoSrc ? 'border-line' : 'border-dashed border-line-2'"
-                aria-label="上传演示图"
-                @click="demoInput?.click()"
-              >
-                <img v-if="demoSrc" :src="demoSrc" alt="" class="size-full object-cover" />
-              </button>
-
-              <el-text size="small" class="min-w-0 flex-1 truncate" :class="demoSrc ? 'ah-text-ink' : 'ah-text-muted'">
-                {{ demoSrc ? '演示图已叠上（只给眼睛看，不进导出）' : '点左侧小图上传演示图' }}
-              </el-text>
-
-              <el-switch v-model="demoOn" :disabled="!demoSrc" size="small" />
-
-              <input
-                ref="demoInput"
-                type="file"
-                accept="image/*"
-                class="sr-only"
-                tabindex="-1"
-                aria-hidden="true"
-                @change="onPickDemo"
-              />
-            </div>
-
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
-              <el-text size="small" class="text-body">透明度</el-text>
-              <el-slider v-model="demoOpacity" :min="0" :max="100" :step="5" :show-tooltip="false" />
-              <el-input-number v-model="demoOpacity" size="small" :min="0" :max="100" :controls-position="right" />
-              <el-text size="small" class="ah-text-muted">%</el-text>
-            </div>
-
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
-              <el-text size="small" class="text-body">行距</el-text>
-              <el-slider v-model="L.lineH" :min="1" :max="2.5" :step="0.05" :show-tooltip="false" />
-              <el-input-number v-model="L.lineH" size="small" :min="1" :max="2.5" :step="0.05" :controls-position="right" />
-              <el-text size="small" class="ah-text-muted">× 字号</el-text>
-            </div>
-          </div>
-        </el-card>
-
-        <el-card v-for="p in LINES" :key="p.key" shadow="never">
-          <div class="grid grid-cols-1 gap-3">
-            <el-text size="small" class="font-medium text-ink">{{ p.label }}</el-text>
-
-            <div
-              v-for="f in FIELDS"
-              :key="f.k"
-              class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2"
-            >
-              <el-text size="small" class="text-body">{{ f.label }}</el-text>
-              <el-slider
-                v-model="L[p.key][f.k]"
-                :min="f.min"
-                :max="f.max(p)"
-                :step="f.step"
-                :show-tooltip="false"
-              />
-              <el-input-number
-                v-model="L[p.key][f.k]"
+            <div v-if="tab === 'monsters'" class="grid gap-1">
+              <el-text size="small" class="ah-text-muted">副名称（Boss 封面第二行）</el-text>
+>>>>
+<<<<
+            <div v-if="tab === 'monsters' || tab === 'weekly'" class="grid gap-1">
+              <el-text size="small" class="ah-text-muted">副名称（Boss 封面第二行）</el-text>
+>>>>
+### src/views/ImageDict.vue
+<<<<
+            <div v-if="tab !== 'monsters'" class="flex min-w-0 items-center gap-2">
+              <el-text size="small" class="ah-text-muted shrink-0">星级</el-text>
+>>>>
+<<<<
+            <div v-if="tab !== 'monsters' && tab !== 'weekly'" class="flex min-w-0 items-center gap-2">
+              <el-text size="small" class="ah-text-muted shrink-0">星级</el-text>
+>>>>
+### src/views/ImageDict.vue
+<<<<
+              <el-text v-if="tab === 'monsters' && row.sub" size="small" truncated class="ah-text-muted">
+>>>>
+<<<<
+              <el-text
+                v-if="(tab === 'monsters' || tab === 'weekly') && row.sub"
                 size="small"
-                :min="f.min"
-                :max="f.max(p)"
-                :step="f.step"
-                :controls-position="right"
-              />
-              <el-text size="small" class="ah-text-muted">{{ f.unit }}</el-text>
-            </div>
+                truncated
+                class="ah-text-muted"
+              >
+>>>>
+### src/views/ImageDict.vue
+<<<<
+              <el-tag v-else-if="tab === 'monsters'" size="small" type="info" effect="plain">
+>>>>
+<<<<
+              <el-tag v-else-if="tab === 'monsters' || tab === 'weekly'" size="small" type="info" effect="plain">
+>>>>
+### src/views/VideoCover.vue
+<<<<
+/* Boss 模式：第一行填 Boss 名 → 自动补怪物图标 */
+async function matchBoss() {
+  const name = s.sub1.trim()
+  s.sub1 = name
 
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-2">
-              <el-text size="small" class="text-body">颜色</el-text>
-              <el-text size="small" class="ah-text-muted">{{ L[p.key].color }}</el-text>
-              <el-color-picker v-model="L[p.key].color" size="small" />
-            </div>
-          </div>
-        </el-card>
+  if (!name) {
+    s.bossAvatar = null
+    return
+  }
+>>>>
+<<<<
+/* 上一次由 Boss 名自动写进第二行的那句。
+   拿它判断「第二行现在这行字还是不是我们写的」：
+   还是我们写的（或者空着）→ 跟着第一行换；你手动改过 → 一个字都不动。 */
+let autoSub2 = ''
 
+/* Boss 模式：第一行填 Boss 名 → 自动补怪物图标 + 副名称 */
+async function matchBoss() {
+  const name = s.sub1.trim()
+  s.sub1 = name
+
+  if (!name) {
+    s.bossAvatar = null
+    /* 名字清空了，我们写的那句副名称也一起收走 */
+    if (!s.sub2.trim() || s.sub2.trim() === autoSub2) {
+      s.sub2 = ''
+      autoSub2 = ''
+    }
+    return
+  }
+>>>>
+### src/views/VideoCover.vue
+<<<<
+    /* 第二行是副名称：空着才用字典里的补，手填过的不覆盖 */
+    if (!s.sub2.trim() && found.sub) s.sub2 = found.sub
+>>>>
+<<<<
+    /* 第二行是副名称：空着、或者里面还是上次自动写的那句 → 跟着换；
+       手动改过就一直留着，直到你把它清空（清空后又跟着走） */
+    const curSub = s.sub2.trim()
+    if (!curSub || curSub === autoSub2) {
+      s.sub2 = found.sub || ''
+      autoSub2 = found.sub || ''
+    }
+>>>>
+### src/views/Achievement.vue
+<<<<
+import { Delete } from '@element-plus/icons-vue'
+>>>>
+<<<<
+import { Delete, EditPen } from '@element-plus/icons-vue'
+>>>>
+### src/views/Achievement.vue
+<<<<
+      <!-- 字体 -->
+      <section class="grid grid-cols-1 gap-2">
+        <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">字体</el-text>
         <el-card shadow="never">
           <div class="grid grid-cols-1 gap-2">
-            <el-text size="small" class="break-all text-body">
-              1行 {{ L.line1.size }}px @ ({{ L.line1.x }}, {{ L.line1.y }}) {{ L.line1.color }}
-              · 2行 {{ L.line2.size }}px @ ({{ L.line2.x }}, {{ L.line2.y }}) {{ L.line2.color }}
-              · 行距 {{ L.lineH.toFixed(2) }}
-            </el-text>
-            <div class="flex flex-wrap gap-2">
-              <el-button size="small" @click="resetLayout">恢复默认</el-button>
-              <el-button size="small" @click="exportParams">导出参数</el-button>
+            <el-select v-model="fontFile" placeholder="默认系统字体" class="w-full" @change="repickFont(fontFile)">
+              <el-option v-for="f in fontOptions" :key="f.value" :label="f.label" :value="f.value" />
+            </el-select>
+            <el-text size="small" class="ah-text-muted">{{ fontLabel }}（字体十几个兆，选了才下）</el-text>
+          </div>
+        </el-card>
+      </section>
+>>>>
+<<<<
+      <!-- 字体（和两个封面同一行式样） -->
+      <section class="grid grid-cols-1 gap-2">
+        <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">
+          字体（仅作用于导出图片）
+        </el-text>
+        <el-card shadow="never">
+          <div class="flex items-center gap-2.5">
+            <el-icon class="shrink-0 text-muted"><EditPen /></el-icon>
+            <el-text size="small" class="ah-text-muted min-w-0 flex-1 truncate">{{ fontLabel }}</el-text>
+            <!-- el-select 默认撑满父级，宽度只能由外面这层容器定（EP 的 CSS 不带 @layer，w-* 会被压掉） -->
+            <div class="w-32 shrink-0">
+              <el-select v-model="fontFile" placeholder="选择字体" aria-label="选择字体">
+                <el-option
+                  v-for="o in fontOptions"
+                  :key="o.value"
+                  :label="o.label"
+                  :value="o.value"
+                  @click="repickFont(o.value)"
+                />
+              </el-select>
             </div>
           </div>
         </el-card>
       </section>
-
->>>>
-<<<<
-
 >>>>
 ### AGENTS.md
 <<<<
-| `src/components/{PreviewFrame,DockCta}` | 工具页外壳：预览框（16:9 + 右上角浮动工具栏 + 点一下淡出）、底部悬浮主操作 |
+- **识别码（= 字典的键）按分类定**：**角色 = 中文名**（空着才退英文名 `en`、最后退代号；头像代号 `Ambor` / `Noel` / `Feiyan` 本身就不准）；**武器 / 圣遗物 = 编号**（源里唯一，`11101` / `10001`，还能天然排序）；**怪物 = 代号**（怪物没有编号这回事，`order` 是**手填的「第几位」**：改一个数字后面的依次让位、整列永远 1…N 连续；上移 / 下移等于 ±1，走同一套插入逻辑；编号框宽度按最大位数自适应）。
 >>>>
 <<<<
-| `src/components/{PreviewFrame,DockCta}` | 工具页外壳：预览框（**比例可选，默认 16:9** + 白灰棋盘格底纹 + 右上角浮动工具栏 + 点一下淡出）、底部悬浮主操作 |
+- **识别码（= 字典的键）按分类定**：**角色 = 中文名**（空着才退英文名 `en`、最后退代号；头像代号 `Ambor` / `Noel` / `Feiyan` 本身就不准）；**武器 / 圣遗物 = 编号**（源里唯一，`11101` / `10001`，还能天然排序）；**怪物 / 周刷 Boss = 代号**。
+- **五个分类**：角色 / 圣遗物 / 武器 / 怪物 / **周刷 Boss**（`weekly`）。周刷 Boss 是纯手填的一类：头像走怪物图源（`UI_MonsterIcon_`，主 lunaris / 备 yatta），**立绘没有自动源** —— 图自己裁好放进 `public/images/gi/weekly/`、把路径粘进那一格（走仓库路径那条路）；同步时整个分类跳过，新增只认代号 / 图标链接。
+- **武器的立绘有源**（2026-12-08）：主 `api.lunaris.moe/data/assets/weapongacha/UI_Gacha_EquipIcon_<代号>.webp`、备 `gi.yatta.moe/assets/UI/UI_Gacha_EquipIcon_<代号>.png`。yatta 缺最新几把（银昼 `Bow_Ullr` 就没有），那些只能吃主源。`slotCfg()` 因此不再对 `art` 写死 `null`，改成读 `config[type].art`。
+- **序号 = 位置**（角色 / 怪物 / 周刷 Boss 同一套规则）：默认新增排最末尾；手动改成 N 就插到第 N 位，后面的依次让位；上移 / 下移等于 ±1。实现分两种：怪物 / 周刷用 `placeSeq`（整列重编 1…N，它们没有并列序号）；**角色用 `shiftSeq`（只挪中间那段、不重编）** —— 两个旅行者故意共用序号 1，重编会把它们拆成 1 / 2。**武器 / 圣遗物不参与**：它们的序号是编号，也就是身份。
 >>>>
 ### AGENTS.md
 <<<<
-**③ 旧的按钮一颗都别丢**
+- **副名称是手填列（`sub`）**：源里没有这一列（yatta 的 `specialName` 会混进深渊变体人名），只认手填；Boss 封面的第二行只在空着时用它补，不覆盖手填
 >>>>
 <<<<
-**预览框的比例与底纹**：`PreviewFrame` 的 `ratio` 默认 `16 / 9`，一图流与两个封面不用传；画面不是 16:9 的工具（成就制作那张 2137×477 的卡片）把自己的 `W / H` 传进来，否则上下会留一圈空底。底纹是**白灰棋盘格**（两个 45° 渐变错半格，颜色走 `--color-surface` / `--color-sunken`，夜里自动变深），透明的地方一眼看得出；画面不透明时它被完全盖住，等于没变。
-
-**③ 旧的按钮一颗都别丢**
+- **副名称是手填列（`sub`）**：源里没有这一列（yatta 的 `specialName` 会混进深渊变体人名），只认手填（怪物与周刷 Boss 都有）。Boss 封面填完第一行会自动把它写进第二行：**空着、或者里面还是上次自动写的那句 → 跟着换；手动改过就一直留着，直到被清空**（`autoSub2` 记住上一次自动写入的值，就靠它分辨「这行字还是不是我们写的」）
 >>>>
 ### CHANGELOG.md
 <<<<
-同时把首页与路由里的**图片处理 / 图表 / 角色梯队**摘掉（三份 `public/tools/*.html` 源码故意保留未删），全站不再有 iframe 工具。
+主标题 / 副标题 / 签名栏仍是显式基线（按眼睛调的位置，一行字本来就该用基线摆），不动。
 >>>>
 <<<<
-同时把首页与路由里的**图片处理 / 图表 / 角色梯队**摘掉（三份 `public/tools/*.html` 源码故意保留未删），全站不再有 iframe 工具。⑪ 成就制作**定稿**：两行写死在 `2137×477` 的底图上（第一行 95px @ (630, 70)、第二行 120px @ (630, 180)，行距 1.0，仍按比例存以便换分辨率），`?dbg=ach` 调试面板整块删掉。**预览框**改成按画面比例自适应（`ratio` 可选，默认仍是 16:9，只有成就制作传自己的 `W / H`），底纹由深色换成**白灰棋盘格**，透明区一眼看得出；顺带删掉误传的 `public/images/gi/achievement/1.txt`。
+主标题 / 副标题 / 签名栏仍是显式基线（按眼睛调的位置，一行字本来就该用基线摆），不动。⑬ 字典四件事：① **武器加立绘槽**（主源 lunaris `weapongacha/UI_Gacha_EquipIcon_*.webp`、备用源 yatta 同名 `.png`；yatta 缺最新几把）—— 顺带把 `slotCfg()` 里「立绘没有自动源」那条特例收掉，改成读 `config[type].art`；② **新增「周刷 Boss」栏**（`weekly`）：头像走怪物图源、立绘自己裁好放 `public/images/gi/weekly/` 粘路径、同步跳过、新增只认代号 / 链接，副名称字段同样有；③ **序号统一成「位置」语义**（角色 / 怪物 / 周刷 Boss）：新增排末尾、改数字即插队、上移下移走同一套插入，怪物与周刷整列重编 1…N、角色只挪中间那段（保住两个旅行者共用的序号 1）；武器 / 圣遗物仍按编号；④ **Boss 封面的副标题跟着第一行走**：`autoSub2` 记住上一次自动写入的副名称，空着或还是那句就跟着换，手改过的不动、清空后恢复跟随。另外把成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧下拉）。
 >>>>
-### src/lib/collectionCover.js
+### src/composables/useImageDict.js
 <<<<
-  const bg = bgImg ? blurredBg(bgImg, key) : null
-  if (bg) {
-    /* 只取中心 W×H：四周那圈 pad 是给模糊核留的余量，模糊后是半透明的，
-       直接画整张会让预览和导出的图片四周出现半透明边缘 */
-    ctx.drawImage(bg.canvas, bg.pad, bg.pad, W, H, 0, 0, W, H)
-  } else {
-    ctx.fillStyle = EMPTY_BG
-    ctx.fillRect(0, 0, W, H)
-  }
+function migrateRow(row, type) {
 >>>>
 <<<<
-  const bg = bgImg ? blurredBg(bgImg, key) : null
-  if (bg) {
-    /* 只取中心 W×H：四周那圈 pad 是给模糊核留的余量，模糊后是半透明的，
-       直接画整张会让预览和导出的图片四周出现半透明边缘 */
-    ctx.drawImage(bg.canvas, bg.pad, bg.pad, W, H, 0, 0, W, H)
-  }
-  /* 没有背景图时什么都不铺：画布保持透明，预览里露出来的是预览框的棋盘格，
-     导出也就是透明 PNG（原来这里铺的是 EMPTY_BG 的死深色） */
->>>>
-### src/lib/collectionCover.js
-<<<<
-/* 没有背景图时的底色 */
-const EMPTY_BG = '#1c1c22'
+/* 武器的立绘代号 = 头像代号（源里本来就是同一个代码）。
+   老字典没有 art 这一格，载入时补上；新增武器也走这里。 */
+function ensureArt(type, row) {
+  if (type === 'weapons' && row.key && !row.art) row.art = { key: row.key, url: '' }
+}
 
+function migrateRow(row, type) {
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    o.key = codeFrom(o.key, type, s)
+    if (!o.key && !o.url) delete row[s]
+  })
 
->>>>
-<<<<
-
->>>>
-### CHANGELOG.md
-<<<<
-底纹由深色换成**白灰棋盘格**，透明区一眼看得出；
->>>>
-<<<<
-底纹由深色换成**白灰棋盘格**，透明区一眼看得出 —— 合集封面「没有底图时铺的那层深色垫底」也一起撤了（现在没内容就是透明，导出即透明 PNG；视频封面那层深色是海报设计的一部分，保留）；
->>>>
-### AGENTS.md
-<<<<
-底纹是**白灰棋盘格**（两个 45° 渐变错半格，颜色走 `--color-surface` / `--color-sunken`，夜里自动变深），透明的地方一眼看得出；画面不透明时它被完全盖住，等于没变。
->>>>
-<<<<
-底纹是**白灰棋盘格**（两个 45° 渐变错半格，颜色走 `--color-surface` / `--color-sunken`，夜里自动变深），透明的地方一眼看得出；画面不透明时它被完全盖住，等于没变。**画面不许自己铺死底色**：没内容就得是透明（合集封面的 `EMPTY_BG` 撤了），否则预览里永远看不到棋盘格。**例外**：视频封面那层 `#1c1c22` 是海报设计的一部分（白字要靠它），故意留着。
->>>>
-### src/lib/fonts.js
-<<<<
-import { ref } from 'vue'
-import assets from 'virtual:gg-assets'
->>>>
-<<<<
-import { ref } from 'vue'
-import assets from 'virtual:gg-assets'
-import { clearInk } from './ink.js'
->>>>
-### src/lib/fonts.js
-<<<<
-    document.fonts.add(face)
-    installed = face
-    fontRev.value += 1
-    return true
->>>>
-<<<<
-    document.fonts.add(face)
-    installed = face
-    fontRev.value += 1
-    /* 墨迹缓存按 (内容, 字号, 字体) 存 —— 换了字体必须清，否则量到的是回退字体的边界 */
-    clearInk()
-    return true
->>>>
-### src/lib/fonts.js
-<<<<
-  installed = null
-  fontRev.value += 1
+  return row
 }
 >>>>
 <<<<
-  installed = null
-  fontRev.value += 1
-  clearInk()
+    o.key = codeFrom(o.key, type, s)
+    if (!o.key && !o.url) delete row[s]
+  })
+
+  ensureArt(type, row)
+  return row
 }
 >>>>
-### src/lib/collectionCover.js
+### src/composables/useImageDict.js
 <<<<
-export * from './fonts.js'
-
-export const W = 2560
+    if (f.card) row.card = { ...f.card }
+    data[type].push(row)
 >>>>
 <<<<
-import { inkBox } from './ink.js'
-
-export * from './fonts.js'
-
-export const W = 2560
+    if (f.card) row.card = { ...f.card }
+    ensureArt(type, row)
+    data[type].push(row)
 >>>>
-### src/lib/collectionCover.js
+### src/views/ImageDict.vue
 <<<<
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
+      <el-segmented v-model="tab" :options="TABS" block />
 >>>>
 <<<<
-  ctx.textAlign = 'center'
-  /* 基线自己算（下面每行按墨迹算）。不用 textBaseline='middle' ——
-     它取的是 x-height 的一半，既不是字身中心也不是墨迹中心，换字体会整体偏 */
-  ctx.textBaseline = 'alphabetic'
->>>>
-### src/lib/collectionCover.js
-<<<<
-  let y = H / 2 - total / 2
-  for (let i = 0; i < measured.length; i++) {
-    const line = measured[i]
-    y += line.fs / 2
-    ctx.font = `${line.fs}px ${font}`
-    ctx.strokeStyle = '#000'
-    ctx.lineWidth = 50
-    ctx.strokeText(line.text, W / 2, y)
-    ctx.fillStyle = line.color
-    ctx.fillText(line.text, W / 2, y)
-    y += line.fs / 2
-    if (i < measured.length - 1) y += measured[i + 1].group === line.group ? gap : groupGap
-  }
->>>>
-<<<<
-  let y = H / 2 - total / 2
-  for (let i = 0; i < measured.length; i++) {
-    const line = measured[i]
-    /* 这一行在块里的位置不变（行高仍是它自己的字号），只把基线从「字身框中心」
-       换成「墨迹中心」—— 每行都墨迹居中，整块自然也是墨迹居中 */
-    const ink = inkBox(line.text, line.fs, font)
-    const base = y + line.fs / 2 + (ink.asc - ink.desc) / 2
-    ctx.font = `${line.fs}px ${font}`
-    ctx.strokeStyle = '#000'
-    ctx.lineWidth = 50
-    ctx.strokeText(line.text, W / 2, base)
-    ctx.fillStyle = line.color
-    ctx.fillText(line.text, W / 2, base)
-    y += line.fs
-    if (i < measured.length - 1) y += measured[i + 1].group === line.group ? gap : groupGap
-  }
->>>>
-### src/lib/videoCover.js
-<<<<
-import assets from 'virtual:gg-assets'
-import { loadGlobalScript } from '../composables/useData.js'
->>>>
-<<<<
-import assets from 'virtual:gg-assets'
-import { loadGlobalScript } from '../composables/useData.js'
-import { inkDy } from './ink.js'
->>>>
-### src/lib/videoCover.js
-<<<<
-    textBaseline: s.capY + s.capH / 2 + s.capFontSize * 0.35,
->>>>
-<<<<
-    /* 基线 = 胶囊中心 + 墨迹半差：以前是「字号 × 0.35」的经验系数，换字体会偏 */
-    textBaseline: s.capY + s.capH / 2 + inkDy(s.capText, s.capFontSize, font),
->>>>
-### AGENTS.md
-<<<<
-- **两个封面还不是**：视频封面的胶囊文字用 `capFontSize * 0.35` 这个经验系数、签名行直接用给定基线；合集封面是 canvas 的 `textBaseline='middle'` + 拿 `line.fs` 当行高居中。换字体会偏 1–3px，待下一批统一。
->>>>
-<<<<
-- **两个封面现在也是了**（2026-12-07）：合集封面的标题块逐行算「字身框中心 + 墨迹半差」；视频封面的胶囊文字用 `inkDy()`，不再拿 `capFontSize * 0.35` 猜。
-- **还有一处故意留基线**：视频封面的主标题 / 副标题 / 签名栏是**显式基线**（`s.mainY + i * mainLineGap`、`sigY`）—— 那是按眼睛调的位置，一行文字本来就该用基线定位；多行之间共用一个基线网格才对，别拿墨迹去「修正」它。
-- **换字体要清墨迹缓存**：收在 `fonts.js` 的 `installFont` / `dropFont` 里，别在调用处各写一遍。
->>>>
-### CHANGELOG.md
-<<<<
-顺带删掉误传的 `public/images/gi/achievement/1.txt`。
->>>>
-<<<<
-顺带删掉误传的 `public/images/gi/achievement/1.txt`。⑫ **两个封面的文字也改成按墨迹定位**：合集封面的标题块逐行用「字身框中心 + 墨迹半差」算基线（原来是 canvas 的 `textBaseline='middle'`，那是 x-height 的一半），视频封面的胶囊文字用 `inkDy()` 取代 `capFontSize * 0.35` 这个经验系数；换字体的墨迹缓存清理收进 `fonts.js` 的 `installFont` / `dropFont`。主标题 / 副标题 / 签名栏仍是显式基线（按眼睛调的位置，一行字本来就该用基线摆），不动。
+      <!-- 五个页签（角色的）不再等宽铺满：「周刷 Boss」五个字等宽会被截成「周刷 …」，
+           这里让每格按自己的字宽排，窄屏放不下就横向滑 -->
+      <div class="-mx-1 overflow-x-auto px-1">
+        <el-segmented v-model="tab" :options="TABS" class="min-w-max" />
+      </div>
 >>>>
 
 == DELETES ==
-public/images/gi/achievement/1.txt
 
 == CHECKS ==
-test -f public/images/gi/achievement/bg.png
-test ! -f public/images/gi/achievement/1.txt
-grep -q "p(95, 2137)" src/lib/achievement.js
-grep -q "p(120, 2137)" src/lib/achievement.js
-grep -q "export const LINE_H = 1$" src/lib/achievement.js
-grep -q "export const FALLBACK = { w: 2137, h: 477 }" src/lib/achievement.js
-! grep -q "const dbg" src/views/Achievement.vue
-! grep -q "onPickDemo" src/views/Achievement.vue
-grep -q ":ratio=\"W / H\"" src/views/Achievement.vue
-grep -q "ratio: { type: Number, default: 16 / 9 }" src/components/PreviewFrame.vue
-grep -q "aspectRatio: String(ratio)" src/components/PreviewFrame.vue
-grep -q "background-image" src/components/PreviewFrame.vue
-! grep -q "aspect-video" src/components/PreviewFrame.vue
-! grep -q "const EMPTY_BG" src/lib/collectionCover.js
-! grep -q "text-white/50" src/views/CollectionCover.vue
-grep -q "fill=\"#1c1c22\"" src/views/VideoCover.vue
-grep -q "inkBox(line.text, line.fs, font)" src/lib/collectionCover.js
-! grep -q "textBaseline = 'middle'" src/lib/collectionCover.js
-grep -q "inkDy(s.capText, s.capFontSize, font)" src/lib/videoCover.js
-! grep -q "capFontSize \* 0.35" src/lib/videoCover.js
-test "$(grep -c 'clearInk()' src/lib/fonts.js)" -eq 2
-grep -q "两个封面现在也是了" AGENTS.md
-grep -q "画面不许自己铺死底色" AGENTS.md
-grep -q "比例可选，默认 16:9" AGENTS.md
-grep -q "⑪" CHANGELOG.md
-grep -q "⑫" CHANGELOG.md
+grep -q "weekly: '周刷 Boss'" src/composables/useImageDict.js
+grep -q "weapongacha/UI_Gacha_EquipIcon_" src/composables/useImageDict.js
+grep -q "const SEQ_TYPES" src/composables/useImageDict.js
+grep -q "function shiftSeq" src/composables/useImageDict.js
+grep -q "function placeSeq" src/composables/useImageDict.js
+grep -q "function ensureArt" src/composables/useImageDict.js
+! grep -q "nextMonsterOrder" src/composables/useImageDict.js
+! grep -q "findNameByOrder" src/composables/useImageDict.js
+! grep -q "placeMonster" src/composables/useImageDict.js
+grep -q "return { src: cfg.art || null, alt: cfg.art?.alt }" src/composables/useImageDict.js
+grep -q "cfg.art) parts.push" src/composables/useImageDict.js
+grep -q "type === 'monsters' || type === 'weekly'" src/composables/useImageDict.js
+grep -q "weekly: \[\]" src/composables/useImageDict.js
+grep -q "slotsOf" src/composables/useImageDict.js
+grep -q "slotsOf" src/views/ImageDict.vue
+grep -q "周刷 Boss" src/views/ImageDict.vue
+grep -q "min-w-max" src/views/ImageDict.vue
+grep -q "moveRow" src/views/ImageDict.vue
+! grep -q "moveMonster" src/views/ImageDict.vue
+test "$(grep -c 'autoSub2' src/views/VideoCover.vue)" -ge 4
+grep -q "字体（仅作用于导出图片）" src/views/Achievement.vue
+grep -q "EditPen" src/views/Achievement.vue
+grep -q "序号 = 位置" AGENTS.md
+grep -q "⑬" CHANGELOG.md
