@@ -1,16 +1,16 @@
 window.IMAGE_DICT = {
   config: {
-    characters: { prefix: "https://api.lunaris.moe/data/assets/avataricon/UI_AvatarIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_AvatarIcon_", ext: ".png" }, card: { prefix: "https://api.lunaris.moe/data/assets/namecardpic/UI_NameCardPic_", ext: "_P.png", alt: { prefix: "https://gi.yatta.moe/assets/UI/namecard/UI_NameCardPic_", ext: "_P.png" } } },
+    characters: { prefix: "https://api.lunaris.moe/data/assets/avataricon/UI_AvatarIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_AvatarIcon_", ext: ".png" }, card: { prefix: "https://api.lunaris.moe/data/assets/namecardpic/UI_NameCardPic_", ext: "_P.png", alt: { prefix: "https://gi.yatta.moe/assets/UI/namecard/UI_NameCardPic_", ext: "_P.png" } } , folder: { "": "/genshin-guide/images/gi/avatar/", art: "/genshin-guide/images/gi/art/" } },
     artifacts: { prefix: "https://api.lunaris.moe/data/assets/artifacts/UI_RelicIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/reliquary/UI_RelicIcon_", ext: ".png" } },
     weapons: { prefix: "https://api.lunaris.moe/data/assets/weaponicon/UI_EquipIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_EquipIcon_", ext: ".png" }, art: { prefix: "https://api.lunaris.moe/data/assets/weapongacha/UI_Gacha_EquipIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_Gacha_EquipIcon_", ext: ".png" } } },
-    monsters: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } },
-    weekly: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } }
+    monsters: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } , folder: { bg: "/genshin-guide/images/gi/backgrounds/" } },
+    weekly: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } , folder: { art: "/genshin-guide/images/gi/weekly/", bg: "/genshin-guide/images/gi/backgrounds/" } }
   },
 
   /* ============ 角色 ============ */
   characters: {
-    "旅行者": { name: "旅行者", star: 5, order: 1, url: "/genshin-guide/images/gi/avatar/旅行者.webp", card: { key: "Ysxf6" }, art: { url: "/genshin-guide/images/gi/art/001.旅行者.webp" } },
-    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, url: "/genshin-guide/images/gi/avatar/旅行者.webp", card: { key: "Ysxf6" }, art: { url: "/genshin-guide/images/gi/art/001.旅行者·冰.webp" } },
+    "旅行者": { name: "旅行者", star: 5, order: 1, file: "旅行者.webp", card: { key: "Ysxf6" }, art: { file: "001.旅行者.webp" } },
+    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, file: "旅行者.webp", card: { key: "Ysxf6" }, art: { file: "001.旅行者·冰.webp" } },
     "安柏": { name: "安柏", key: "Ambor", star: 4, order: 2, card: { key: "Ambor" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/6f0ef40157e95b0d59455c12f4d3f270_6966278935690800707.png" } },
     "凯亚": { name: "凯亚", key: "Kaeya", star: 4, order: 3, card: { key: "Kaeya" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/cbce61ef1ee5586c4e77b2070348685f_2003673786618101140.png" } },
     "丽莎": { name: "丽莎", key: "Lisa", star: 4, order: 4, card: { key: "Lisa" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/43922f5162840c215638affedad0459a_3369229991804918602.png" } },
@@ -130,7 +130,7 @@ window.IMAGE_DICT = {
     "阿罗夏": { name: "阿罗夏", key: "Alyosha", star: 4, order: 118, card: { key: "Alyosha" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/165500/06362b46d6f5c71ebdfd9e149513e36d_840920505687671432.png" } },
     "奥黛塔": { name: "奥黛塔", key: "Odette", star: 5, order: 119, card: { key: "Odette" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/165495/8099301bba7d1f37bb688c848618f7d8_6115297978588435734.png" } },
     "薇斯纳": { name: "薇斯纳", key: "Vesna", star: 5, order: 120, card: { key: "Vesna" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/166101/2fcf06b3387743b28d83c81877fbd3f9_4035024996550386837.png" } },
-    "沃雅妮莎": { name: "沃雅妮莎", key: "Vodyanitsa", star: 5, order: 121, card: { key: "Vodyanitsa" }, art: { url: "/genshin-guide/images/gi/art/121.沃雅妮莎.webp" } },
+    "沃雅妮莎": { name: "沃雅妮莎", key: "Vodyanitsa", star: 5, order: 121, card: { key: "Vodyanitsa" }, art: { file: "121.沃雅妮莎.webp" } },
     "瓦列里": { name: "瓦列里", key: "Valeriy", star: 4, order: 122, card: { key: "Valeriy" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/167099/8c6c7e6ecf5a42e13fd63523f5910100_3482945650514640705.png" } },
     "米提亚": { name: "米提亚", key: "Mitya", star: 5, order: 123, card: { key: "Mitya" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/167060/7634882dae5f51a9c8c20881eec25c30_5749592554917751632.png" } },
     "达妮卡": { name: "达妮卡", key: "Danica", star: 5, order: 124, card: { key: "Danica" } },
@@ -497,8 +497,8 @@ window.IMAGE_DICT = {
     "Chimera_OwlPangolin_02": { name: "斑劫", order: 21, sub: "陆行疾隼" },
     "Volkodlak_Greyhound_Furiosa": { name: "弗瑞奥萨", order: 22, sub: "已无守护之物的守护者" },
     "Snegurochka_Contessa_02": { name: "游雪的护刃", order: 23, sub: "离群的冰影" },
-    "Volkodlak_Whale": { name: "浪涛锚定者", order: 24, sub: "于风浪中贪婪索求", bg: { url: "/genshin-guide/images/gi/backgrounds/浪涛锚定者.webp" } },
-    "Leshy_Mature_Disaster": { name: "厄生古树种", order: 25, sub: "为厄难所吞噬的远古意志", bg: { url: "/genshin-guide/images/gi/backgrounds/厄生古树种.webp" } },
+    "Volkodlak_Whale": { name: "浪涛锚定者", order: 24, sub: "于风浪中贪婪索求", bg: { file: "浪涛锚定者.webp" } },
+    "Leshy_Mature_Disaster": { name: "厄生古树种", order: 25, sub: "为厄难所吞噬的远古意志", bg: { file: "厄生古树种.webp" } },
     "Volkodlak_LocalLegendCombine": { name: "喧闹兽众", order: 26, sub: "截晶骚乱者" },
     "Litolestes_01": { name: "太古硬猬兽", order: 27, sub: "由远古而来的变幻者" },
     "Chimera_Starlutra": { name: "嵌合海盘兽", order: 28, sub: "霜寒与炽烈之星" }
@@ -506,7 +506,7 @@ window.IMAGE_DICT = {
 
   /* ============ 周刷 Boss ============ */
   weekly: {
-    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", title: "暴风般\n狂啸之龙", art: { url: "/genshin-guide/images/gi/weekly/裂空的魔龙.webp" }, bg: { url: "/genshin-guide/images/gi/backgrounds/深入风龙废墟.webp" } },
+    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", title: "暴风般\n狂啸之龙", art: { file: "裂空的魔龙.webp" }, bg: { file: "深入风龙废墟.webp" } },
     "LupiBoreas": { name: "玻瑞亚斯", order: 2, sub: "奔狼的领主", title: "北风的王狼，\n奔狼的领主" },
     "Tartaglia": { name: "「公子」", order: 3, sub: "愚人众执行官末席", title: "黄金\n与孤影" },
     "Dahaka": { name: "若陀龙王", order: 4, sub: "被封印的岩龙之王", title: "摇撼山岳\n之龙" },
@@ -520,6 +520,6 @@ window.IMAGE_DICT = {
     "GiantChess": { name: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者", title: "与魔女们\n的赌局" },
     "Dotorre_Moon": { name: "「赝月的异端者」", order: 13, sub: "多托雷", title: "异端者\n的黄昏" },
     "DrData": { name: "「左道的胜义尊」", order: 14, sub: "多托雷", title: "阴妄\n一念" },
-    "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { url: "/genshin-guide/images/gi/weekly/永恒超验统辖矩阵.webp" } }
+    "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { file: "永恒超验统辖矩阵.webp" } }
   }
 };

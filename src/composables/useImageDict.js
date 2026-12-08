@@ -72,6 +72,13 @@ const DEFAULT_CONFIG = {
       ext: '_P.png',
       alt: { prefix: `${AMBER}namecard/UI_NameCardPic_`, ext: '_P.png' },
     },
+    /* 仓库里的图（自己传 / 自己裁的）：文件夹按「分类 + 槽位」定死，
+       条目里只写文件名（`art: { file: "001.旅行者.webp" }`），不用再抄一长串路径。
+       前缀是站点绝对路径，另一个仓库读同一份字典也能直接用。 */
+    folder: {
+      '': `${BASE}images/gi/avatar/`,
+      art: `${BASE}images/gi/art/`,
+    },
   },
   artifacts: {
     prefix: `${LU}artifacts/UI_RelicIcon_`,
@@ -94,14 +101,19 @@ const DEFAULT_CONFIG = {
     prefix: `${LU}monstericon/UI_MonsterIcon_`,
     ext: '.png',
     alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
+    folder: { bg: `${BASE}images/gi/backgrounds/` },
   },
   /* 周刷 Boss：头像同样走怪物图源（这两家都收着周本的图标）。
-     **立绘没有自动源** —— 图自己裁好放进 public/images/gi/weekly/，
-     再把路径（如 images/gi/weekly/雷电将军.webp）粘进那一格，走仓库路径那条路 */
+     **立绘 / 背景没有自动源** —— 图自己裁好放进 public/images/gi/weekly/ 与
+     public/images/gi/backgrounds/，字典里只写文件名（`art: { file: "裂空的魔龙.webp" }`） */
   weekly: {
     prefix: `${LU}monstericon/UI_MonsterIcon_`,
     ext: '.png',
     alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
+    folder: {
+      art: `${BASE}images/gi/weekly/`,
+      bg: `${BASE}images/gi/backgrounds/`,
+    },
   },
 }
 
@@ -351,12 +363,20 @@ function litConfig(cfg) {
   if (cfg.alt) parts.push(`alt: ${litSrc(cfg.alt)}`)
   if (cfg.card) parts.push(`card: { ${kvSrc(cfg.card)}, alt: ${litSrc(cfg.card.alt)} }`)
   if (cfg.art) parts.push(`art: { ${kvSrc(cfg.art)}, alt: ${litSrc(cfg.art.alt)} }`)
+  /* 文件夹要一起导出：另一个仓库读这份字典时也靠它拼仓库图 */
+  if (cfg.folder) {
+    const f = Object.entries(cfg.folder)
+      .map(([k, v]) => `${/^[a-z]*$/.test(k) ? k : `"${k}"`}: "${escJs(v)}"`)
+      .join(', ')
+    parts.push(`folder: { ${f} }`)
+  }
   return `{ ${parts.join(', ')} }`
 }
 
 const litSlot = (o) => {
   const p = []
   if (o.key) p.push(`key: "${escJs(o.key)}"`)
+  if (o.file) p.push(`file: "${escJs(o.file)}"`)
   if (o.url) p.push(`url: "${escJs(o.url)}"`)
   if (o.alt) p.push('alt: true')
   return `{ ${p.join(', ')} }`
@@ -422,6 +442,7 @@ function cloneRow(row) {
   if (row.alt) out.alt = true
   if (row.lock) out.lock = true
   if (row.nameLock) out.nameLock = true
+  if (row.file) out.file = row.file
   if (row.sub) out.sub = row.sub
   if (row.title) out.title = row.title
   if (row.en) out.en = row.en
@@ -431,11 +452,20 @@ function cloneRow(row) {
   return out
 }
 
+/* 仓库图落在哪个文件夹：分类 + 槽位说了算（条目只存文件名） */
+function slotFolder(type, slot = '') {
+  const cfg = DEFAULT_CONFIG[type]
+  return (cfg && cfg.folder && cfg.folder[slot]) || ''
+}
+/* 文件名 → 完整地址；没配文件夹（比如武器立绘）就拼不出来 */
+const joinFile = (type, slot, file) => (file ? slotFolder(type, slot) + file : '')
+
 function readSlot(o) {
   if (!o || typeof o !== 'object') return null
   const s = { key: o.key || '', url: o.url || '' }
+  if (o.file) s.file = String(o.file)
   if (o.alt) s.alt = true
-  return s.key || s.url ? s : null
+  return s.key || s.url || s.file ? s : null
 }
 
 /* 老数据归一：全名 key → 代号；local:true → 站点绝对路径。
@@ -457,6 +487,13 @@ function migrateRow(row, type) {
   }
   row.key = codeFrom(row.key, type)
 
+  /* 仓库里的图：地址正好落在本分类这一格的文件夹里 → 只留文件名 */
+  const dir0 = slotFolder(type, '')
+  if (dir0 && row.url && row.url.startsWith(dir0)) {
+    row.file = row.url.slice(dir0.length)
+    row.url = ''
+  }
+
   SLOTS.forEach((s) => {
     if (!s || !row[s]) return
     const o = row[s]
@@ -464,8 +501,13 @@ function migrateRow(row, type) {
       if (o.url && !/^https?:\/\//i.test(o.url)) o.url = repoUrl(o.url) || o.url
       delete o.local
     }
+    const dir = slotFolder(type, s)
+    if (dir && o.url && o.url.startsWith(dir)) {
+      o.file = o.url.slice(dir.length)
+      o.url = ''
+    }
     o.key = codeFrom(o.key, type, s)
-    if (!o.key && !o.url) delete row[s]
+    if (!o.key && !o.url && !o.file) delete row[s]
   })
 
   ensureArt(type, row)
@@ -489,6 +531,7 @@ function dictToRows(dict, type) {
     if (item.alt) row.alt = true
     if (item.lock) row.lock = true
     if (item.nameLock) row.nameLock = true
+    if (item.file) row.file = item.file
     if (item.sub) row.sub = item.sub
     if (item.title) row.title = item.title
     const card = readSlot(item.card)
@@ -684,8 +727,9 @@ export function useImageDict() {
 
   const keyword = computed(() => search.value.trim().toLowerCase())
 
-  const missingCard = (row) => !row.card?.key && !row.card?.url
-  const missingArt = (row) => !row.art?.key && !row.art?.url
+  /* 只存文件名（file）也算「有图」，别让筛选标成「缺立绘」 */
+  const missingCard = (row) => !row.card?.key && !row.card?.url && !row.card?.file
+  const missingArt = (row) => !row.art?.key && !row.art?.url && !row.art?.file
 
   /* 这一条还有没有该补的东西。名片最常见 ——
      以前只有「名字框失焦」那一条路会去补它，所以缺名片的行得人工踢一脚 */
@@ -769,6 +813,7 @@ export function useImageDict() {
   function slotSrc(type, row, slot = '') {
     if (!row) return { src: '', alt: '' }
     if (!slot) {
+      if (row.file) return { src: joinFile(type, '', row.file), alt: '' }
       if (row.url) return { src: row.url, alt: '' }
       const useAlt = hasAlt(type, '') && !!row.alt
       return {
@@ -779,7 +824,8 @@ export function useImageDict() {
 
     const o = row[slot]
     if (!o) return { src: '', alt: '' }
-    if (o.url) return { src: o.url, alt: '' } /* 兜底链接 / 仓库绝对路径 */
+    if (o.file) return { src: joinFile(type, slot, o.file), alt: '' }
+    if (o.url) return { src: o.url, alt: '' } /* 兜底链接 */
     const useAlt = hasAlt(type, slot) && !!o.alt
     return {
       src: joinSrc(srcOf(type, slot, useAlt), o.key),
@@ -1160,13 +1206,20 @@ export function useImageDict() {
 
     const repo = repoUrl(url)
     if (repo) {
+      /* 落在这个分类这一格的文件夹里 → 只存文件名，路径不抄进字典 */
+      const dir = slotFolder(type, slot)
+      const file = dir && repo.startsWith(dir) ? repo.slice(dir.length) : ''
       if (slot) {
         const o = ensureSlot(row, slot)
         o.key = ''
-        o.url = repo
+        o.url = file ? '' : repo
+        if (file) o.file = file
+        else delete o.file
         delete o.alt
       } else {
-        row.url = repo
+        row.url = file ? '' : repo
+        if (file) row.file = file
+        else delete row.file
         delete row.alt
       }
       markDirty()
@@ -1179,6 +1232,7 @@ export function useImageDict() {
        勾了「备用源」才走 yatta（你粘的链接来自哪个源都不影响）；
        提不出代号才原样留 URL。仓库链接在上面已经单独处理过 */
     const put = (o) => {
+      delete o.file
       if (code) {
         o.key = code
         o.url = ''
@@ -1217,6 +1271,7 @@ export function useImageDict() {
     if (slot) delete row[slot]
     else {
       row.url = ''
+      delete row.file
       delete row.alt
     }
     markDirty()

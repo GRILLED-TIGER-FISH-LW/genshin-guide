@@ -557,8 +557,11 @@ onMounted(init)
                   >
                     {{
                       meta.slot
-                        ? activeRow[meta.slot]?.key || activeRow[meta.slot]?.url || '未设置'
-                        : activeRow.key || '未设置'
+                        ? activeRow[meta.slot]?.key ||
+                          activeRow[meta.slot]?.file ||
+                          activeRow[meta.slot]?.url ||
+                          '未设置'
+                        : activeRow.key || activeRow.file || '未设置'
                     }}
                   </el-text>
                   <el-button
