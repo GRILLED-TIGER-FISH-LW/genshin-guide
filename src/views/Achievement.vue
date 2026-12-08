@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { Delete } from '@element-plus/icons-vue'
+import { Delete, EditPen } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PreviewFrame from '../components/PreviewFrame.vue'
 import DockCta from '../components/DockCta.vue'
@@ -355,15 +355,27 @@ onMounted(async () => {
         </el-card>
       </section>
 
-      <!-- 字体 -->
+      <!-- 字体（和两个封面同一行式样） -->
       <section class="grid grid-cols-1 gap-2">
-        <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">字体</el-text>
+        <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">
+          字体（仅作用于导出图片）
+        </el-text>
         <el-card shadow="never">
-          <div class="grid grid-cols-1 gap-2">
-            <el-select v-model="fontFile" placeholder="默认系统字体" class="w-full" @change="repickFont(fontFile)">
-              <el-option v-for="f in fontOptions" :key="f.value" :label="f.label" :value="f.value" />
-            </el-select>
-            <el-text size="small" class="ah-text-muted">{{ fontLabel }}（字体十几个兆，选了才下）</el-text>
+          <div class="flex items-center gap-2.5">
+            <el-icon class="shrink-0 text-muted"><EditPen /></el-icon>
+            <el-text size="small" class="ah-text-muted min-w-0 flex-1 truncate">{{ fontLabel }}</el-text>
+            <!-- el-select 默认撑满父级，宽度只能由外面这层容器定（EP 的 CSS 不带 @layer，w-* 会被压掉） -->
+            <div class="w-32 shrink-0">
+              <el-select v-model="fontFile" placeholder="选择字体" aria-label="选择字体">
+                <el-option
+                  v-for="o in fontOptions"
+                  :key="o.value"
+                  :label="o.label"
+                  :value="o.value"
+                  @click="repickFont(o.value)"
+                />
+              </el-select>
+            </div>
           </div>
         </el-card>
       </section>

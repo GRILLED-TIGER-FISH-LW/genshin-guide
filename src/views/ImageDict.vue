@@ -63,8 +63,10 @@ const {
   setName,
   setStar,
   setSub,
-  moveMonster,
+  moveRow,
   canMove,
+  slotsOf,
+  isSeq,
   orderDigits,
   addCandidates,
   pickAddCandidate,
@@ -98,6 +100,7 @@ const TABS = [
   { value: 'artifacts', label: '圣遗物' },
   { value: 'weapons', label: '武器' },
   { value: 'monsters', label: '怪物' },
+  { value: 'weekly', label: '周刷 Boss' },
 ]
 const SLOT_LABEL = { '': '头像', card: '名片', art: '立绘' }
 
@@ -139,26 +142,9 @@ const filterOptions = computed(() =>
   FILTERS.map((f) => ({ value: f.value, label: `${f.label} ${counts.value[f.value] ?? 0}` })),
 )
 
-/* 详情栏的槽位列：角色三个（头像 / 名片 / 立绘），其余只有头像 */
-const AVATAR_META = {
-  slot: '',
-  title: '头像',
-}
-const SLOT_META = computed(() =>
-  isCharTab.value
-    ? [
-        AVATAR_META,
-        {
-          slot: 'card',
-          title: '名片',
-        },
-        {
-          slot: 'art',
-          title: '立绘',
-        },
-      ]
-    : [AVATAR_META],
-)
+/* 详情栏的槽位列由「这个分类有哪几格」推出来：
+   角色三个（头像 / 名片 / 立绘），武器与周刷两个（头像 + 立绘），其余只有头像 */
+const SLOT_META = computed(() => slotsOf(tab.value).map((slot) => ({ slot, title: SLOT_LABEL[slot] })))
 
 /* 地址框：有草稿（正在打字）就显示草稿，否则显示这一格已保存的地址 ——
    slotSrc 是「按已保存的值算出来的真实地址」，所以刷新后框里照样有东西。 */
@@ -297,7 +283,11 @@ onMounted(init)
         </template>
       </el-input>
 
-      <el-segmented v-model="tab" :options="TABS" block />
+      <!-- 五个页签（角色的）不再等宽铺满：「周刷 Boss」五个字等宽会被截成「周刷 …」，
+           这里让每格按自己的字宽排，窄屏放不下就横向滑 -->
+      <div class="-mx-1 overflow-x-auto px-1">
+        <el-segmented v-model="tab" :options="TABS" class="min-w-max" />
+      </div>
 
       <el-segmented v-if="isCharTab" v-model="filter" :options="filterOptions" block />
 
@@ -381,10 +371,15 @@ onMounted(init)
             <span class="flex flex-wrap items-center gap-1">
               <el-text size="small" class="ah-text-muted">No.{{ row.order || 0 }}</el-text>
               <el-text v-if="row.star" size="small" class="text-gold">{{ row.star }}★</el-text>
-              <el-text v-if="tab === 'monsters' && row.sub" size="small" truncated class="ah-text-muted">
+              <el-text
+                v-if="(tab === 'monsters' || tab === 'weekly') && row.sub"
+                size="small"
+                truncated
+                class="ah-text-muted"
+              >
                 {{ row.sub }}
               </el-text>
-              <el-tag v-else-if="tab === 'monsters'" size="small" type="info" effect="plain">
+              <el-tag v-else-if="tab === 'monsters' || tab === 'weekly'" size="small" type="info" effect="plain">
                 缺副名称
               </el-tag>
               <el-tag v-if="slotAlt(row, '')" size="small" type="warning" effect="plain">备用源</el-tag>
@@ -421,7 +416,7 @@ onMounted(init)
                    怪物填的是「第几位」—— 改完后面的行依次让位 -->
               <el-input-number
                 :model-value="activeRow.order || 0"
-                :min="tab === 'monsters' ? 1 : 0"
+                :min="isSeq(tab) ? 1 : 0"
                 size="small"
                 controls-position="right"
                 :style="{ width: orderWidth, minWidth: '56px' }"
@@ -439,11 +434,11 @@ onMounted(init)
               />
             </div>
 
-            <div v-if="tab === 'monsters'" class="flex min-w-0 items-center gap-2">
-              <el-button size="small" :disabled="!canMove(activeRow, -1)" @click="moveMonster(activeRow, -1)">
+            <div v-if="isSeq(tab)" class="flex min-w-0 items-center gap-2">
+              <el-button size="small" :disabled="!canMove(activeRow, -1)" @click="moveRow(activeRow, -1)">
                 上移
               </el-button>
-              <el-button size="small" :disabled="!canMove(activeRow, 1)" @click="moveMonster(activeRow, 1)">
+              <el-button size="small" :disabled="!canMove(activeRow, 1)" @click="moveRow(activeRow, 1)">
                 下移
               </el-button>
               <el-text size="small" truncated class="min-w-0 flex-1 ah-text-muted">
@@ -452,7 +447,7 @@ onMounted(init)
             </div>
 
             <!-- 副名称：Boss 封面的第二行。源里没有这一列，只认手填 -->
-            <div v-if="tab === 'monsters'" class="grid gap-1">
+            <div v-if="tab === 'monsters' || tab === 'weekly'" class="grid gap-1">
               <el-text size="small" class="ah-text-muted">副名称（Boss 封面第二行）</el-text>
               <el-input
                 :model-value="activeRow.sub || ''"
@@ -463,7 +458,7 @@ onMounted(init)
               />
             </div>
 
-            <div v-if="tab !== 'monsters'" class="flex min-w-0 items-center gap-2">
+            <div v-if="tab !== 'monsters' && tab !== 'weekly'" class="flex min-w-0 items-center gap-2">
               <el-text size="small" class="ah-text-muted shrink-0">星级</el-text>
               <el-input-number
                 :model-value="activeRow.star ?? 5"
