@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Delete, Download, Refresh, Upload } from '@element-
 import { ElMessageBox } from 'element-plus'
 import DockCta from '../components/DockCta.vue'
 import PreviewFrame from '../components/PreviewFrame.vue'
+import SliderRow from '../components/SliderRow.vue'
 import { dictEntry, loadUiIcons, matchIconInfo } from '../composables/useIconLib.js'
 import { useToast } from '../composables/useToast.js'
 import { download, loadImageMeta, svgToPng, urlToDataURL } from '../lib/assets.js'
@@ -815,18 +816,8 @@ function clearTeamCore() {
               />
             </div>
 
-            <div v-if="slot.key === 'charImg' && s.charImg" class="flex items-center gap-2">
-              <el-text size="small" class="ah-text-muted shrink-0">立绘左右偏移</el-text>
-              <el-slider v-model="s.imgX" class="min-w-0 flex-1" :min="-400" :max="400" />
-              <el-input-number
-                v-model="s.imgX"
-                :min="-400"
-                :max="400"
-                size="small"
-                controls-position="right"
-                style="width: 88px"
-              />
-              <el-text size="small" class="ah-text-muted shrink-0">px</el-text>
+            <div v-if="slot.key === 'charImg' && s.charImg">
+              <SliderRow v-model="s.imgX" label="立绘左右偏移" :min="-400" :max="400" unit="px" />
             </div>
           </template>
         </div>

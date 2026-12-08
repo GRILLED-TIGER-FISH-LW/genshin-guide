@@ -4,6 +4,7 @@ import { Delete, Grid, Aim } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import PreviewFrame from '../components/PreviewFrame.vue'
 import DockCta from '../components/DockCta.vue'
+import SliderRow from '../components/SliderRow.vue'
 import { loadImageMeta, download } from '../lib/assets.js'
 
 /* 立绘裁切（原「图片处理 → 对位裁切」搬进 SPA）
@@ -18,6 +19,10 @@ import { loadImageMeta, download } from '../lib/assets.js'
  *
  * 坐标语义跟老版一致：X / Y 是**覆盖图中心相对底图中心**的偏移（底图原尺寸的 px），
  * 缩放是百分比，导出时统一乘 1/缩放。
+ *
+ * 预览框和其它工具一样是 16:9（PreviewFrame 的默认比例）：底图不是 16:9 时
+ * 画布按 contain 缩进去、两边露棋盘格。手指位移要按「画出来那一块」换算（boxScale），
+ * 不能按外框 —— 不然图越扁，拖起来越飘。
  * ========================================================================= */
 
 const DEFAULT_REF = 'images/gi/art/121.沃雅妮莎.webp'
@@ -40,7 +45,6 @@ const showGrid = ref(true)
 let refImg = null
 let ovImg = null
 
-const ratio = computed(() => (refSize.value.w || 16) / (refSize.value.h || 9))
 const status = computed(() => {
   if (!refSrc.value && !ovSrc.value) return '先放底图与覆盖图'
   if (!refSrc.value) return '缺底图'
@@ -201,14 +205,22 @@ let anchor = null
 const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
 const mid = (a, b) => ({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 })
 
+/* 画布 CSS 盒 = 16:9 的框，画本身是 contain 进去的 —— 位移按画出来那块换算 */
+function boxScale() {
+  const el = cv.value
+  const r = el.getBoundingClientRect()
+  const ar = el.width / el.height
+  const cw = Math.min(r.width, r.height * ar)
+  const ch = cw / ar
+  return { sX: el.width / cw, sY: el.height / ch }
+}
+
 function onDown(e) {
   if (!ovImg) return
   pointers.set(e.pointerId, e)
   cv.value.setPointerCapture(e.pointerId)
 
-  const r = cv.value.getBoundingClientRect()
-  const sX = cv.value.width / r.width
-  const sY = cv.value.height / r.height
+  const { sX, sY } = boxScale()
 
   if (pointers.size === 1) {
     anchor = { x: posX.value, y: posY.value, px: e.clientX, py: e.clientY, sX, sY }
@@ -309,10 +321,10 @@ onMounted(async () => {
 <template>
   <div class="relative grid h-full min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
     <div class="grid grid-cols-1 border-b border-line bg-canvas p-3">
-      <PreviewFrame :ratio="ratio">
+      <PreviewFrame>
         <canvas
           ref="cv"
-          class="block size-full touch-none"
+          class="block size-full touch-none object-contain"
           @pointerdown="onDown"
           @pointermove="onMove"
           @pointerup="onUp"
@@ -320,6 +332,18 @@ onMounted(async () => {
         />
 
         <template #toolbar>
+          <el-button
+            :type="showGrid ? 'primary' : 'default'"
+            plain
+            circle
+            :aria-pressed="showGrid"
+            aria-label="辅助网格"
+            title="辅助网格"
+            @click.stop="showGrid = !showGrid"
+          >
+            <el-icon><Grid /></el-icon>
+          </el-button>
+
           <el-button type="danger" plain circle aria-label="重置" title="重置" @click.stop="reset">
             <el-icon><Delete /></el-icon>
           </el-button>
@@ -335,7 +359,7 @@ onMounted(async () => {
             <div class="flex min-h-9 items-center gap-3">
               <button
                 type="button"
-                class="grid aspect-video w-14 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                 :class="refSrc ? 'border-line' : 'border-dashed border-line-2'"
                 aria-label="上传底图"
                 @click="refInput?.click()"
@@ -352,7 +376,7 @@ onMounted(async () => {
             <div class="flex min-h-9 items-center gap-3">
               <button
                 type="button"
-                class="grid aspect-video w-14 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                 :class="ovSrc ? 'border-line' : 'border-dashed border-line-2'"
                 aria-label="上传覆盖图"
                 @click="ovInput?.click()"
@@ -373,39 +397,12 @@ onMounted(async () => {
         <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">覆盖图位置</el-text>
         <el-card shadow="never">
           <div class="grid grid-cols-1 gap-3">
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
-              <el-text size="small" class="text-body">缩放</el-text>
-              <el-slider v-model="zoom" :min="5" :max="300" :step="1" :show-tooltip="false" />
-              <el-input-number v-model="zoom" size="small" :min="5" :max="300" :controls-position="right" />
-              <el-text size="small" class="ah-text-muted">%</el-text>
-            </div>
-
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
-              <el-text size="small" class="text-body">透明度</el-text>
-              <el-slider v-model="opacity" :min="0" :max="100" :step="5" :show-tooltip="false" />
-              <el-input-number v-model="opacity" size="small" :min="0" :max="100" :controls-position="right" />
-              <el-text size="small" class="ah-text-muted">%</el-text>
-            </div>
-
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
-              <el-text size="small" class="text-body">X 偏移</el-text>
-              <el-slider v-model="posX" :min="-2000" :max="2000" :step="1" :show-tooltip="false" />
-              <el-input-number v-model="posX" size="small" :min="-2000" :max="2000" :controls-position="right" />
-              <el-text size="small" class="ah-text-muted">px</el-text>
-            </div>
-
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
-              <el-text size="small" class="text-body">Y 偏移</el-text>
-              <el-slider v-model="posY" :min="-2000" :max="2000" :step="1" :show-tooltip="false" />
-              <el-input-number v-model="posY" size="small" :min="-2000" :max="2000" :controls-position="right" />
-              <el-text size="small" class="ah-text-muted">px</el-text>
-            </div>
+            <SliderRow v-model="zoom" label="缩放" :min="5" :max="300" unit="%" />
+            <SliderRow v-model="opacity" label="透明度" :min="0" :max="100" :step="5" unit="%" />
+            <SliderRow v-model="posX" label="X 偏移" :min="-2000" :max="2000" unit="px" />
+            <SliderRow v-model="posY" label="Y 偏移" :min="-2000" :max="2000" unit="px" />
 
             <div class="flex flex-wrap items-center gap-2">
-              <el-button size="small" @click="showGrid = !showGrid">
-                <template #icon><el-icon><Grid /></el-icon></template>
-                {{ showGrid ? '隐藏辅助网格' : '显示辅助网格' }}
-              </el-button>
               <el-button size="small" @click="reset">
                 <template #icon><el-icon><Aim /></el-icon></template>
                 完全居中
@@ -417,6 +414,6 @@ onMounted(async () => {
       </section>
     </main>
 
-    <DockCta :disabled="!refSrc || !ovSrc" @click="exportPng">导出裁切透明 PNG</DockCta>
+    <DockCta :disabled="!refSrc || !ovSrc" @click="exportPng">导出图片</DockCta>
   </div>
 </template>

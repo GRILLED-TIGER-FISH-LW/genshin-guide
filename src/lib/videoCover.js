@@ -247,7 +247,18 @@ function imageLib() {
 export async function findMonster(name) {
   const lib = await imageLib()
   if (!lib?.fromName) throw new Error('图标库缺少 fromName')
-  const found = await lib.fromName('monsters', name)
+  /* 先查「怪物」再查「周刷 Boss」：周本 Boss 现在住在自己的页签（weekly）里，
+     只查 monsters 会让 Boss 封面的头像整块空掉。两处都查，谁先命中用谁。
+     fromName 是通用实现（dict[type] + config[type] 的规则），两步都走得通。 */
+  let found = null
+  for (const type of ['monsters', 'weekly']) {
+    try {
+      found = await lib.fromName(type, name)
+    } catch {
+      found = null
+    }
+    if (found?.dataURL) break
+  }
   return { url: found?.dataURL || '', sub: found?.sub || '' }
 }
 

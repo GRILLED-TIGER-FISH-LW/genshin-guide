@@ -382,6 +382,6 @@ onMounted(async () => {
 
     </main>
 
-    <DockCta :loading="exporting" :disabled="!bgSrc" @click="exportPng">导出成就图片</DockCta>
+    <DockCta :loading="exporting" :disabled="!bgSrc" @click="exportPng">导出图片</DockCta>
   </div>
 </template>
