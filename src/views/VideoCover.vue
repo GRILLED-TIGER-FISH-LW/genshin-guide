@@ -12,6 +12,7 @@ import {
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PreviewFrame from '../components/PreviewFrame.vue'
+import SliderRow from '../components/SliderRow.vue'
 import * as fonts from '../lib/fonts.js'
 import * as cover from '../lib/videoCover.js'
 
@@ -857,21 +858,7 @@ onMounted(async () => {
         <el-segmented v-model="mode" :options="cover.MODE_OPTIONS" block />
 
         <el-card v-if="s.guideType === 'character'" shadow="never">
-          <div class="grid gap-2">
-            <el-text size="small" class="ah-text-muted">立绘 X 位置</el-text>
-            <div class="flex items-center gap-2">
-              <el-slider class="min-w-0 flex-1" v-model="s.characterX" :min="0" :max="W" />
-              <el-input-number
-                v-model="s.characterX"
-                :min="0"
-                :max="W"
-                size="small"
-                controls-position="right"
-                style="width: 88px"
-              />
-              <el-text size="small" class="ah-text-muted shrink-0">px</el-text>
-            </div>
-          </div>
+          <SliderRow v-model="s.characterX" label="立绘 X 位置" :min="0" :max="W" unit="px" />
         </el-card>
 
         <el-card v-if="s.guideType === 'custom'" shadow="never">
@@ -941,58 +928,16 @@ onMounted(async () => {
                 </el-button>
               </div>
 
-              <div class="grid gap-2">
-                <el-text size="small" class="ah-text-muted">X 位置</el-text>
-                <div class="flex items-center gap-2">
-                  <el-slider class="min-w-0 flex-1" v-model="f.x" :min="0" :max="W" />
-                  <el-input-number
-                    v-model="f.x"
-                    :min="0"
-                    :max="W"
-                    size="small"
-                    controls-position="right"
-                    style="width: 88px"
-                  />
-                  <el-text size="small" class="ah-text-muted shrink-0">px</el-text>
-                </div>
-              </div>
-              <div class="grid gap-2">
-                <el-text size="small" class="ah-text-muted">缩放</el-text>
-                <div class="flex items-center gap-2">
-                  <el-slider
-                    class="min-w-0 flex-1"
-                    :model-value="Math.round(f.scale * 100)"
-                    :min="10"
-                    :max="200"
-                    @update:model-value="f.scale = $event / 100"
-                  />
-                  <el-input-number
-                    :model-value="Math.round(f.scale * 100)"
-                    :min="10"
-                    :max="200"
-                    size="small"
-                    controls-position="right"
-                    style="width: 88px"
-                    @update:model-value="f.scale = $event / 100"
-                  />
-                  <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
-                </div>
-              </div>
-              <div class="grid gap-2">
-                <el-text size="small" class="ah-text-muted">圆角</el-text>
-                <div class="flex items-center gap-2">
-                  <el-slider class="min-w-0 flex-1" v-model="f.rounded" :min="0" :max="100" />
-                  <el-input-number
-                    v-model="f.rounded"
-                    :min="0"
-                    :max="100"
-                    size="small"
-                    controls-position="right"
-                    style="width: 88px"
-                  />
-                  <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
-                </div>
-              </div>
+              <SliderRow v-model="f.x" label="X 位置" :min="0" :max="W" unit="px" />
+              <SliderRow
+                label="缩放"
+                :model-value="Math.round(f.scale * 100)"
+                :min="10"
+                :max="200"
+                unit="%"
+                @update:model-value="f.scale = $event / 100"
+              />
+              <SliderRow v-model="f.rounded" label="圆角" :min="0" :max="100" unit="%" />
 
               <el-checkbox v-model="f.underMiddle">置于中层背景下方</el-checkbox>
             </div>
@@ -1045,35 +990,11 @@ onMounted(async () => {
             />
           </div>
 
-          <div class="mt-4 grid gap-2">
-            <el-text size="small" class="ah-text-muted">背景亮度</el-text>
-            <div class="flex items-center gap-2">
-              <el-slider class="min-w-0 flex-1" v-model="s.midBrightness" :min="-100" :max="100" />
-              <el-input-number
-                v-model="s.midBrightness"
-                :min="-100"
-                :max="100"
-                size="small"
-                controls-position="right"
-                style="width: 88px"
-              />
-              <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
-            </div>
+          <div class="mt-4">
+            <SliderRow v-model="s.midBrightness" label="背景亮度" :min="-100" :max="100" unit="%" />
           </div>
-          <div class="mt-4 grid gap-2">
-            <el-text size="small" class="ah-text-muted">背景模糊</el-text>
-            <div class="flex items-center gap-2">
-              <el-slider class="min-w-0 flex-1" v-model="s.midBlur" :min="0" :max="100" />
-              <el-input-number
-                v-model="s.midBlur"
-                :min="0"
-                :max="100"
-                size="small"
-                controls-position="right"
-                style="width: 88px"
-              />
-              <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
-            </div>
+          <div class="mt-4">
+            <SliderRow v-model="s.midBlur" label="背景模糊" :min="0" :max="100" unit="%" />
           </div>
         </el-card>
       </section>

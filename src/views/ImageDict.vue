@@ -102,7 +102,14 @@ const TABS = [
   { value: 'monsters', label: '怪物' },
   { value: 'weekly', label: '周刷 Boss' },
 ]
-const SLOT_LABEL = { '': '头像', card: '名片', art: '立绘' }
+const SLOT_LABEL = { '': '头像', card: '名片', art: '立绘', bg: '背景' }
+/* 地址框的提示按槽位给：立绘 / 背景都没有源可拼，只能粘仓库里的路径（背景连代号都没有） */
+const SLOT_HINT = {
+  '': '粘链接，或直接填代号',
+  card: '粘链接，或直接填代号',
+  art: '粘立绘链接，或仓库里的路径',
+  bg: '粘仓库里的路径，如 images/gi/backgrounds/xxx.webp',
+}
 
 const reportOpen = ref(false)
 /* 每次打开「日志」都重跑一次图源自检：数据可能刚载入 / 刚同步过，旧结果会误导 */
@@ -142,8 +149,9 @@ const filterOptions = computed(() =>
   FILTERS.map((f) => ({ value: f.value, label: `${f.label} ${counts.value[f.value] ?? 0}` })),
 )
 
-/* 详情栏的槽位列由「这个分类有哪几格」推出来：
-   角色三个（头像 / 名片 / 立绘），武器与周刷两个（头像 + 立绘），其余只有头像 */
+/* 详情栏的槽位列由「这个分类有哪几格」推出来（`slotsOf` 说了算）：
+   角色 头像 / 名片 / 立绘，武器 头像 / 立绘，周刷 Boss 头像 / 立绘 / 背景，
+   怪物 头像 / 背景，圣遗物只有头像 */
 const SLOT_META = computed(() => slotsOf(tab.value).map((slot) => ({ slot, title: SLOT_LABEL[slot] })))
 
 /* 地址框：有草稿（正在打字）就显示草稿，否则显示这一格已保存的地址 ——
@@ -520,7 +528,7 @@ onMounted(init)
                   type="url"
                   size="small"
                   clearable
-                  :placeholder="meta.slot === 'art' ? '粘立绘链接，或仓库里的路径' : '粘链接，或直接填代号'"
+                  :placeholder="SLOT_HINT[meta.slot] || '粘链接，或直接填代号'"
                   :aria-label="`${meta.title} 地址`"
                   @input="onUrlInput(meta.slot, $event)"
                   @change="commitUrl(activeRow, meta.slot)"
@@ -531,7 +539,7 @@ onMounted(init)
                   <el-text
                     size="small"
                     class="min-w-0 ah-text-muted"
-                    :class="meta.slot === 'art' ? 'break-all' : 'truncated'"
+                    :class="meta.slot ? 'break-all' : 'truncated'"
                   >
                     {{
                       meta.slot
