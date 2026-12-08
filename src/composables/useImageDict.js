@@ -129,8 +129,10 @@ const isSeq = (type) => SEQ_TYPES.includes(type)
 
 /* 每个分类在详情栏里有哪几格：角色三格、武器 / 周刷两格（头像 + 立绘）、其余只有头像 */
 const slotsOf = (type) => {
-  if (type === 'characters') return SLOTS
-  if (type === 'weapons' || type === 'weekly') return ['', 'art']
+  if (type === 'characters') return ['', 'card', 'art']
+  if (type === 'weekly') return ['', 'art', 'bg']
+  if (type === 'weapons') return ['', 'art']
+  if (type === 'monsters') return ['', 'bg']
   return ['']
 }
 
@@ -142,9 +144,9 @@ const CHECK_LABEL = {
   empty: '生成不出地址（代号丢了）',
 }
 
-/* 槽位：'' = 头像，'card' = 名片，'art' = 立绘 */
-const SLOTS = ['', 'card', 'art']
-const SLOT_LABELS = { '': '头像', card: '名片', art: '立绘' }
+/* 槽位：'' = 头像，'card' = 名片，'art' = 立绘，'bg' = 背景 */
+const SLOTS = ['', 'card', 'art', 'bg']
+const SLOT_LABELS = { '': '头像', card: '名片', art: '立绘', bg: '背景' }
 
 /* 各分类的图标名前缀：key 只留代号，这一截进 config.prefix */
 const ICON_RE = {
@@ -363,6 +365,7 @@ function litRow(row, dictKey = '') {
   if (row.nameLock) p.push('nameLock: true')
   if (row.card) p.push(`card: ${litSlot(row.card)}`)
   if (row.art) p.push(`art: ${litSlot(row.art)}`)
+  if (row.bg) p.push(`bg: ${litSlot(row.bg)}`)
   return `{ ${p.join(', ')} }`
 }
 
@@ -411,6 +414,7 @@ function cloneRow(row) {
   if (row.en) out.en = row.en
   if (row.card) out.card = { ...row.card }
   if (row.art) out.art = { ...row.art }
+  if (row.bg) out.bg = { ...row.bg }
   return out
 }
 
@@ -475,8 +479,10 @@ function dictToRows(dict, type) {
     if (item.sub) row.sub = item.sub
     const card = readSlot(item.card)
     const art = readSlot(item.art)
+    const bg = readSlot(item.bg)
     if (card) row.card = card
     if (art) row.art = art
+    if (bg) row.bg = bg
     return migrateRow(row, type)
   })
 
@@ -717,7 +723,9 @@ export function useImageDict() {
     if (!slot) return { src: { prefix: cfg.prefix, ext: cfg.ext }, alt: cfg.alt }
     if (slot === 'card') return { src: cfg.card, alt: cfg.card?.alt }
     /* 立绘：配了规则就能拼（武器有），没配就只能手填（角色 / 周刷） */
-    return { src: cfg.art || null, alt: cfg.art?.alt }
+    if (slot === 'art') return { src: cfg.art || null, alt: cfg.art?.alt }
+    /* 背景：两家园鉴站都没有副本 / 场景图，一律手填（仓库里的图），没有源可拼 */
+    return { src: null, alt: null }
   }
 
   /* 这一格该用哪组规则：带 alt 标记就用备用源 */
