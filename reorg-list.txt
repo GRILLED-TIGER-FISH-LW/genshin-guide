@@ -1,698 +1,246 @@
-# 清单文件：给 .github/workflows/reorg.yml 读的。四段，每段开头一行 == 段名 ==。
+# 清单文件：给 .github/workflows/reorg.yml 读的。五段，每段开头一行 == 段名 ==。
 #   MOVES    一行一条：旧路径 -> 新路径
 #   EDITS    一条一个块：### 文件路径，然后 <<<< 原文 >>>>，再 <<<< 新文 >>>>
 #            —— 这一段里不要写 # 注释行（会被当成文件路径）
 #            —— 一个 ### 只能跟一对块；同一文件要改多处，就重复写几遍 ### 路径
+#   NEWS     新建文件：### 路径 + 一段 <<<< 全文 >>>>（本批不用，B 批才用）
 #   DELETES  一行一个路径（文件或目录都行）
 #   CHECKS   一行一条命令，非 0 即中止
 #
-# 清单名（workflow 里的 batch）：dict-weekly      → 分支 reorg-dict-weekly
+# 清单名（workflow 里的 batch）：dict-bg          → 分支 reorg-dict-bg
+# 这是 A 批。B 批（crop-tool）等这份合进 main 再用 —— B 会用这次新加的 NEWS 段建文件。
 #
-# 基准：main @ e689465（PR #69 reorg: ach-ink 已合并）
+# 基准：main @ fdb5d11（「Create 1.txt」，2026-12-08）
+#   ⚠️ 这次的基准跟以前不一样：dict-weekly（a03aa39，PR #67）**已经在 main 里了**，
+#      所以它那 39 块不再出现在本清单里 —— 本批只有下面 13 块。
+#      13 块全部按 fdb5d11 的现状逐字对的，已在干净副本上跑过一遍（含 npm run build）。
 #
-# 这批四件事：
-#   ① Boss 封面：第一行填 Boss 名后自动把副名称写进第二行，且「跟着换」——
-#      空着、或里面还是上次自动写的那句就覆盖；手动改过的不动，清空后恢复跟随。
-#      （靠 autoSub2 记住上一次自动写入的值来判断「这行字还是不是我们写的」）
-#   ② 成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧 128px 下拉）。
-#   ③ 武器加立绘槽：主源 lunaris weapongacha/UI_Gacha_EquipIcon_*.webp，
-#      备用源 yatta 同名 .png（它缺最新几把，银昼 Bow_Ullr 就没有）。
-#      武器的立绘代号 = 头像代号，载入时与新增时自动补上这一格。
-#   ④ 新增「周刷 Boss」栏（weekly）：头像走怪物图源、立绘自己裁好放
-#      public/images/gi/weekly/ 粘路径、同步跳过、新增只认代号 / 链接，带副名称。
-#      同时把「序号 = 位置」统一到角色 / 怪物 / 周刷 Boss：新增排末尾、改数字即插队、
-#      上移下移走同一套插入（怪物与周刷整列重编 1…N，角色只挪中间那段，保住两个旅行者共用的 1）。
+# 本批干什么：
+#   ① 字典加「背景」槽（bg）：怪物 = 头像/背景，周刷 Boss = 头像/立绘/背景。
+#      两家园鉴站都没有这类图（lunaris 的资源树只有 23 类图标；yatta 没有 dungeon / domain
+#      接口，UI_DungeonPic_* 各种命名全 404），所以**没有源规则**，只认手填的仓库路径
+#      public/images/gi/backgrounds/<中文名>.webp。导出/导入都带上 bg，同步跳过它。
+#      顺带把槽位表收成一处：角色 头像/名片/立绘、武器 头像/立绘、周刷 头像/立绘/背景、
+#      怪物 头像/背景；详情栏缩略图统一 16:9（短边铺满、长边裁、居中）。
+#   ② .github/workflows/reorg.yml 加 NEWS 段（新建文本文件；已存在则中止、不覆盖）——
+#      B 批要用它建 src/views/ArtCrop.vue。图片这类二进制还是走网页端上传。
+#   ③ AGENTS.md / CHANGELOG.md（⑭）跟着写。
 #
-# 跑法：改这个文件 → 提交 → Actions → Reorg → Run workflow（清单名 = 分支名）
+# 跑法（两种，挑一种）：
+#   ① 把这份文件整份覆盖到仓库根的 reorg-list.txt 再提交（跟以前一样，最省事）；
+#   ② 直接提交这份文件，然后 Actions → Reorg → Run workflow，把「清单文件路径」填成
+#      reorg-list-A-dict-bg.txt（它默认读 reorg-list.txt，不改就等于没跑这份）；
+#   「清单名」一律填 dict-bg → 分支 reorg-dict-bg → compare 页面开 PR → Merge。
+#   合完再跑 B 批（reorg-list-B-crop-tool.txt，清单名 crop-tool）。
 
 == MOVES ==
 
 == EDITS ==
 ### src/composables/useImageDict.js
 <<<<
-  weapons: {
-    prefix: `${LU}weaponicon/UI_EquipIcon_`,
-    ext: '.webp',
-    alt: { prefix: `${AMBER}UI_EquipIcon_`, ext: '.png' },
-  },
-  monsters: {
-    prefix: `${LU}monstericon/UI_MonsterIcon_`,
-    ext: '.png',
-    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
-  },
-}
+/* 槽位：'' = 头像，'card' = 名片，'art' = 立绘 */
+const SLOTS = ['', 'card', 'art']
+const SLOT_LABELS = { '': '头像', card: '名片', art: '立绘' }
 >>>>
 <<<<
-  weapons: {
-    prefix: `${LU}weaponicon/UI_EquipIcon_`,
-    ext: '.webp',
-    alt: { prefix: `${AMBER}UI_EquipIcon_`, ext: '.png' },
-    /* 立绘（武器大图）：lunaris 的 weapongacha；备用源 yatta 同一个文件名、.png。
-       yatta 缺最新几把（银昼 Bow_Ullr 就没有），那些只能吃主源 */
-    art: {
-      prefix: `${LU}weapongacha/UI_Gacha_EquipIcon_`,
-      ext: '.webp',
-      alt: { prefix: `${AMBER}UI_Gacha_EquipIcon_`, ext: '.png' },
-    },
-  },
-  monsters: {
-    prefix: `${LU}monstericon/UI_MonsterIcon_`,
-    ext: '.png',
-    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
-  },
-  /* 周刷 Boss：头像同样走怪物图源（这两家都收着周本的图标）。
-     **立绘没有自动源** —— 图自己裁好放进 public/images/gi/weekly/，
-     再把路径（如 images/gi/weekly/雷电将军.webp）粘进那一格，走仓库路径那条路 */
-  weekly: {
-    prefix: `${LU}monstericon/UI_MonsterIcon_`,
-    ext: '.png',
-    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
-  },
-}
+/* 槽位：'' = 头像，'card' = 名片，'art' = 立绘，'bg' = 背景 */
+const SLOTS = ['', 'card', 'art', 'bg']
+const SLOT_LABELS = { '': '头像', card: '名片', art: '立绘', bg: '背景' }
 >>>>
 ### src/composables/useImageDict.js
 <<<<
-const TYPES = ['characters', 'artifacts', 'weapons', 'monsters']
-const LABELS = { characters: '角色', artifacts: '圣遗物', weapons: '武器', monsters: '怪物' }
->>>>
-<<<<
-const TYPES = ['characters', 'artifacts', 'weapons', 'monsters', 'weekly']
-const LABELS = {
-  characters: '角色',
-  artifacts: '圣遗物',
-  weapons: '武器',
-  monsters: '怪物',
-  weekly: '周刷 Boss',
-}
-
-/* 「序号 = 位置」的分类：改数字就是插到那一位，后面的依次让位。
-   武器 / 圣遗物 的序号是**编号**（也是它们的身份），不参与插入。 */
-const SEQ_TYPES = ['characters', 'monsters', 'weekly']
-const isSeq = (type) => SEQ_TYPES.includes(type)
-
-/* 每个分类在详情栏里有哪几格：角色三格、武器 / 周刷两格（头像 + 立绘）、其余只有头像 */
 const slotsOf = (type) => {
   if (type === 'characters') return SLOTS
   if (type === 'weapons' || type === 'weekly') return ['', 'art']
   return ['']
 }
 >>>>
-### src/composables/useImageDict.js
 <<<<
-  weapons: { '': /^UI_EquipIcon_/i },
-  monsters: { '': /^UI_MonsterIcon_/i },
-}
->>>>
-<<<<
-  weapons: { '': /^UI_EquipIcon_/i, art: /^UI_Gacha_EquipIcon_/i },
-  monsters: { '': /^UI_MonsterIcon_/i },
-  weekly: { '': /^UI_MonsterIcon_/i },
+const slotsOf = (type) => {
+  if (type === 'characters') return ['', 'card', 'art']
+  if (type === 'weekly') return ['', 'art', 'bg']
+  if (type === 'weapons') return ['', 'art']
+  if (type === 'monsters') return ['', 'bg']
+  return ['']
 }
 >>>>
 ### src/composables/useImageDict.js
 <<<<
-  if (type === 'monsters') return row.key || ''
->>>>
-<<<<
-  if (type === 'monsters' || type === 'weekly') return row.key || ''
->>>>
-### src/composables/useImageDict.js
-<<<<
-  const data = reactive({ characters: [], artifacts: [], weapons: [], monsters: [] })
->>>>
-<<<<
-  const data = reactive({ characters: [], artifacts: [], weapons: [], monsters: [], weekly: [] })
->>>>
-### src/composables/useImageDict.js
-<<<<
-    if (!slot) return { src: { prefix: cfg.prefix, ext: cfg.ext }, alt: cfg.alt }
-    if (slot === 'card') return { src: cfg.card, alt: cfg.card?.alt }
-    return { src: null, alt: null } /* 立绘没有自动源 */
->>>>
-<<<<
-    if (!slot) return { src: { prefix: cfg.prefix, ext: cfg.ext }, alt: cfg.alt }
     if (slot === 'card') return { src: cfg.card, alt: cfg.card?.alt }
     /* 立绘：配了规则就能拼（武器有），没配就只能手填（角色 / 周刷） */
     return { src: cfg.art || null, alt: cfg.art?.alt }
 >>>>
-### src/composables/useImageDict.js
 <<<<
-  if (cfg.card) parts.push(`card: { ${kvSrc(cfg.card)}, alt: ${litSrc(cfg.card.alt)} }`)
-  return `{ ${parts.join(', ')} }`
->>>>
-<<<<
-  if (cfg.card) parts.push(`card: { ${kvSrc(cfg.card)}, alt: ${litSrc(cfg.card.alt)} }`)
-  if (cfg.art) parts.push(`art: { ${kvSrc(cfg.art)}, alt: ${litSrc(cfg.art.alt)} }`)
-  return `{ ${parts.join(', ')} }`
+    if (slot === 'card') return { src: cfg.card, alt: cfg.card?.alt }
+    /* 立绘：配了规则就能拼（武器有），没配就只能手填（角色 / 周刷） */
+    if (slot === 'art') return { src: cfg.art || null, alt: cfg.art?.alt }
+    /* 背景：两家园鉴站都没有副本 / 场景图，一律手填（仓库里的图），没有源可拼 */
+    return { src: null, alt: null }
 >>>>
 ### src/composables/useImageDict.js
 <<<<
-  if (type === 'monsters') {
-    rows.sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.key).localeCompare(String(b.key)))
-    rows.forEach((r, i) => {
-      r.order = i + 1
-    })
-  }
+  if (row.card) p.push(`card: ${litSlot(row.card)}`)
+  if (row.art) p.push(`art: ${litSlot(row.art)}`)
 >>>>
 <<<<
-  if (type === 'monsters' || type === 'weekly') {
-    /* 这两类的序号就是位置：读进来先按原序号排一遍，再重编 1…N。
-       角色不这么干 —— 两个旅行者故意共用序号 1，重编会把它们拆开 */
-    rows.sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.key).localeCompare(String(b.key)))
-    rows.forEach((r, i) => {
-      r.order = i + 1
-    })
-  }
+  if (row.card) p.push(`card: ${litSlot(row.card)}`)
+  if (row.art) p.push(`art: ${litSlot(row.art)}`)
+  if (row.bg) p.push(`bg: ${litSlot(row.bg)}`)
 >>>>
 ### src/composables/useImageDict.js
 <<<<
-    if (tab.value === 'characters') {
-      const name = (row.name || '').trim()
-      if (name) row.order = findOrderByName(name, row) || next
-      else {
-        row.order = next
-        if (next > 0) row.name = findNameByOrder(next, row) || row.name
-      }
-    } else if (tab.value === 'monsters') {
-      /* 怪物：编号是位置，改数字 = 插到那一位，后面的依次让位 */
-      placeMonster(row, next)
-    } else {
-      row.order = next
-    }
+    const card = readSlot(item.card)
+    const art = readSlot(item.art)
+    if (card) row.card = card
+    if (art) row.art = art
 >>>>
 <<<<
-    if (isSeq(tab.value)) {
-      /* 序号 = 位置：改数字 = 插到那一位，后面的依次让位。
-         角色用「挪一格」版（不重编），怪物 / 周刷用「重编 1…N」版 */
-      if (tab.value === 'characters') shiftSeq(tab.value, row, next)
-      else placeSeq(tab.value, row, next)
-    } else {
-      /* 武器 / 圣遗物：序号就是编号，也就是身份，直接写 */
-      row.order = next
-    }
+    const card = readSlot(item.card)
+    const art = readSlot(item.art)
+    const bg = readSlot(item.bg)
+    if (card) row.card = card
+    if (art) row.art = art
+    if (bg) row.bg = bg
 >>>>
 ### src/composables/useImageDict.js
 <<<<
-  function findOrderByName(name, exclude) {
-    if (!name) return 0
-    const hit = data.characters.find((r) => r !== exclude && r.name === name && r.order)
-    return hit ? hit.order : nameToOrder[name] || 0
-  }
-
-  function findNameByOrder(order, exclude) {
-    if (!order) return ''
-    const hit = data.characters.find((r) => r !== exclude && r.order === order && r.name)
-    return hit ? hit.name : orderToName[order] || ''
-  }
-
-
+  if (row.card) out.card = { ...row.card }
+  if (row.art) out.art = { ...row.art }
+  return out
 >>>>
 <<<<
-  /* 有序列表（按序号排好的副本） */
-  function seqList(type) {
-    return data[type].slice().sort((a, b) => (a.order || 0) - (b.order || 0))
-  }
-
-  /* 新增时默认排到最末尾 */
-  function nextOrder(type) {
-    return data[type].reduce((max, r) => Math.max(max, r.order || 0), 0) + 1
-  }
-
-  /* 插到第 position 位，然后整列重编 1…N（怪物 / 周刷：它们没有并列序号） */
-  function placeSeq(type, row, position) {
-    const rest = seqList(type).filter((r) => r !== row)
-    const at = Math.min(Math.max(1, position || 1), rest.length + 1) - 1
-    rest.splice(at, 0, row)
-    rest.forEach((r, i) => {
-      r.order = i + 1
-    })
-    markDirty()
-  }
-
-  /* 插到第 position 位，但**不重编**，只把中间那段挪一格。
-     角色用它：两个旅行者故意共用序号 1，重编会把它们拆成 1 / 2。 */
-  function shiftSeq(type, row, position) {
-    const p = Math.max(1, position || 1)
-    const cur = row.order || 0
-    if (!cur) {
-      data[type].forEach((r) => {
-        if (r !== row && (r.order || 0) >= p) r.order = (r.order || 0) + 1
-      })
-    } else if (p < cur) {
-      data[type].forEach((r) => {
-        if (r !== row && (r.order || 0) >= p && (r.order || 0) < cur) r.order += 1
-      })
-    } else if (p > cur) {
-      data[type].forEach((r) => {
-        if (r !== row && (r.order || 0) > cur && (r.order || 0) <= p) r.order -= 1
-      })
-    }
-    row.order = p
-    markDirty()
-  }
-
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-  function monstersInOrder() {
-    return data.monsters.slice().sort((a, b) => (a.order || 0) - (b.order || 0))
-  }
-
-  function nextMonsterOrder() {
-    return data.monsters.length + 1
-  }
-
-  /* 把 row 插到第 position 位（1 起）：先摘出来、插进去，再整列重编 1…N */
-  function placeMonster(row, position) {
-    const rest = monstersInOrder().filter((r) => r !== row)
-    const at = Math.min(Math.max(1, position || 1), rest.length + 1) - 1
-    rest.splice(at, 0, row)
-    rest.forEach((r, i) => {
-      r.order = i + 1
-    })
-    markDirty()
-  }
-
-  function canMove(row, delta) {
-    const list = monstersInOrder()
-    const i = list.indexOf(row)
-    const j = i + delta
-    return i >= 0 && j >= 0 && j < list.length
-  }
-
-  function moveMonster(row, delta) {
-    if (!canMove(row, delta)) return
-    placeMonster(row, monstersInOrder().indexOf(row) + delta + 1)
-  }
->>>>
-<<<<
-  function canMove(row, delta) {
-    const list = seqList(tab.value)
-    const i = list.indexOf(row)
-    const j = i + delta
-    return i >= 0 && j >= 0 && j < list.length
-  }
-
-  /* 上移 / 下移 = 把序号挪一位，走同一套插入逻辑 */
-  function moveRow(row, delta) {
-    if (!canMove(row, delta)) return
-    const target = seqList(tab.value).indexOf(row) + delta + 1
-    if (tab.value === 'characters') shiftSeq(tab.value, row, target)
-    else placeSeq(tab.value, row, target)
-  }
->>>>
-### src/composables/useImageDict.js
-<<<<
-    if (idx >= 0) data[tab.value].splice(idx, 1)
-    if (tab.value === 'monsters') {
-      monstersInOrder().forEach((r, i) => {
-        r.order = i + 1
-      })
-    }
->>>>
-<<<<
-    if (idx >= 0) data[tab.value].splice(idx, 1)
-    /* 怪物 / 周刷：删完重编 1…N；角色不重编（会拆散共用序号 1 的两个旅行者） */
-    if (tab.value === 'monsters' || tab.value === 'weekly') {
-      seqList(tab.value).forEach((r, i) => {
-        r.order = i + 1
-      })
-    }
->>>>
-### src/composables/useImageDict.js
-<<<<
-      if (tab.value === 'monsters') {
-        const key = codeFrom(one, tab.value)
->>>>
-<<<<
-      if (tab.value === 'monsters' || tab.value === 'weekly') {
-        const key = codeFrom(one, tab.value)
->>>>
-### src/composables/useImageDict.js
-<<<<
-        const same = data.monsters.find((r) => r.key === key)
->>>>
-<<<<
-        const same = data[tab.value].find((r) => r.key === key)
->>>>
-### src/composables/useImageDict.js
-<<<<
-        const row = { key, name, order: nextMonsterOrder(), star: null, local: true }
-        data.monsters.push(row)
->>>>
-<<<<
-        const row = { key, name, order: nextOrder(tab.value), star: null, local: true }
-        data[tab.value].push(row)
->>>>
-### src/composables/useImageDict.js
-<<<<
-      if (type === 'monsters') {
-        amber[type] = {}
-        excluded[type] = new Set()
-        continue
-      }
->>>>
-<<<<
-      if (type === 'monsters' || type === 'weekly') {
-        amber[type] = {}
-        excluded[type] = new Set()
-        continue
-      }
->>>>
-### src/composables/useImageDict.js
-<<<<
-          ;(t === 'characters' ? SLOTS : ['']).forEach((s) => {
->>>>
-<<<<
-          ;slotsOf(t).forEach((s) => {
->>>>
-### src/composables/useImageDict.js
-<<<<
-        ;(tab.value === 'characters' ? ['', 'art'] : ['']).forEach((s) => {
->>>>
-<<<<
-        ;slotsOf(tab.value).forEach((s) => {
->>>>
-### src/composables/useImageDict.js
-<<<<
-    moveMonster,
-    canMove,
->>>>
-<<<<
-    moveRow,
-    canMove,
-    isSeq,
-    slotsOf,
+  if (row.card) out.card = { ...row.card }
+  if (row.art) out.art = { ...row.art }
+  if (row.bg) out.bg = { ...row.bg }
+  return out
 >>>>
 ### src/views/ImageDict.vue
 <<<<
-  moveMonster,
-  canMove,
+                class="thumb grid shrink-0 place-items-center rounded-ctl border border-line-2"
+                :class="meta.slot ? 'h-16 w-28' : 'size-12'"
+                :style="meta.slot ? {} : starStyle(activeRow)"
 >>>>
 <<<<
-  moveRow,
-  canMove,
-  slotsOf,
-  isSeq,
+                class="thumb grid shrink-0 place-items-center rounded-ctl border border-line-2"
+                :class="meta.slot ? 'aspect-video w-28' : 'size-12'"
+                :style="meta.slot ? {} : starStyle(activeRow)"
 >>>>
-### src/views/ImageDict.vue
+### .github/workflows/reorg.yml
 <<<<
-  { value: 'monsters', label: '怪物' },
-]
+#   清单在仓库根的 `reorg-list.txt`（四段：MOVES / EDITS / DELETES / CHECKS，格式见那个文件顶部）。
 >>>>
 <<<<
-  { value: 'monsters', label: '怪物' },
-  { value: 'weekly', label: '周刷 Boss' },
-]
+#   清单在仓库根的 `reorg-list.txt`（五段：MOVES / EDITS / NEWS / DELETES / CHECKS，格式见那个文件顶部）。
+#   NEWS = 新建文件（`### 路径` + 一段 <<<< … >>>> 全文）；只用来建文本文件 —— 图片这类二进制
+#   还是网页端上传。
 >>>>
-### src/views/ImageDict.vue
+### .github/workflows/reorg.yml
 <<<<
-/* 详情栏的槽位列：角色三个（头像 / 名片 / 立绘），其余只有头像 */
-const AVATAR_META = {
-  slot: '',
-  title: '头像',
-}
-const SLOT_META = computed(() =>
-  isCharTab.value
-    ? [
-        AVATAR_META,
-        {
-          slot: 'card',
-          title: '名片',
-        },
-        {
-          slot: 'art',
-          title: '立绘',
-        },
-      ]
-    : [AVATAR_META],
-)
->>>>
-<<<<
-/* 详情栏的槽位列由「这个分类有哪几格」推出来：
-   角色三个（头像 / 名片 / 立绘），武器与周刷两个（头像 + 立绘），其余只有头像 */
-const SLOT_META = computed(() => slotsOf(tab.value).map((slot) => ({ slot, title: SLOT_LABEL[slot] })))
->>>>
-### src/views/ImageDict.vue
-<<<<
-                :min="tab === 'monsters' ? 1 : 0"
->>>>
-<<<<
-                :min="isSeq(tab) ? 1 : 0"
->>>>
-### src/views/ImageDict.vue
-<<<<
-            <div v-if="tab === 'monsters'" class="flex min-w-0 items-center gap-2">
-              <el-button size="small" :disabled="!canMove(activeRow, -1)" @click="moveMonster(activeRow, -1)">
-                上移
-              </el-button>
-              <el-button size="small" :disabled="!canMove(activeRow, 1)" @click="moveMonster(activeRow, 1)">
-                下移
-              </el-button>
->>>>
-<<<<
-            <div v-if="isSeq(tab)" class="flex min-w-0 items-center gap-2">
-              <el-button size="small" :disabled="!canMove(activeRow, -1)" @click="moveRow(activeRow, -1)">
-                上移
-              </el-button>
-              <el-button size="small" :disabled="!canMove(activeRow, 1)" @click="moveRow(activeRow, 1)">
-                下移
-              </el-button>
->>>>
-### src/views/ImageDict.vue
-<<<<
-            <div v-if="tab === 'monsters'" class="grid gap-1">
-              <el-text size="small" class="ah-text-muted">副名称（Boss 封面第二行）</el-text>
->>>>
-<<<<
-            <div v-if="tab === 'monsters' || tab === 'weekly'" class="grid gap-1">
-              <el-text size="small" class="ah-text-muted">副名称（Boss 封面第二行）</el-text>
->>>>
-### src/views/ImageDict.vue
-<<<<
-            <div v-if="tab !== 'monsters'" class="flex min-w-0 items-center gap-2">
-              <el-text size="small" class="ah-text-muted shrink-0">星级</el-text>
->>>>
-<<<<
-            <div v-if="tab !== 'monsters' && tab !== 'weekly'" class="flex min-w-0 items-center gap-2">
-              <el-text size="small" class="ah-text-muted shrink-0">星级</el-text>
->>>>
-### src/views/ImageDict.vue
-<<<<
-              <el-text v-if="tab === 'monsters' && row.sub" size="small" truncated class="ah-text-muted">
->>>>
-<<<<
-              <el-text
-                v-if="(tab === 'monsters' || tab === 'weekly') && row.sub"
-                size="small"
-                truncated
-                class="ah-text-muted"
-              >
->>>>
-### src/views/ImageDict.vue
-<<<<
-              <el-tag v-else-if="tab === 'monsters'" size="small" type="info" effect="plain">
->>>>
-<<<<
-              <el-tag v-else-if="tab === 'monsters' || tab === 'weekly'" size="small" type="info" effect="plain">
->>>>
-### src/views/VideoCover.vue
-<<<<
-/* Boss 模式：第一行填 Boss 名 → 自动补怪物图标 */
-async function matchBoss() {
-  const name = s.sub1.trim()
-  s.sub1 = name
+          moves = pick(section('MOVES'))
+          records = split_records(section('EDITS'))
+          deletes = pick(section('DELETES'))
+          checks = pick(section('CHECKS'))
 
-  if (!name) {
-    s.bossAvatar = null
-    return
-  }
->>>>
-<<<<
-/* 上一次由 Boss 名自动写进第二行的那句。
-   拿它判断「第二行现在这行字还是不是我们写的」：
-   还是我们写的（或者空着）→ 跟着第一行换；你手动改过 → 一个字都不动。 */
-let autoSub2 = ''
+          print('清单文件 %s：MOVES %d 条 / EDITS %d 块 / DELETES %d 条 / CHECKS %d 条'
+                % (list_path, len(moves), len(records), len(deletes), len(checks)))
 
-/* Boss 模式：第一行填 Boss 名 → 自动补怪物图标 + 副名称 */
-async function matchBoss() {
-  const name = s.sub1.trim()
-  s.sub1 = name
+          if not (moves or records or deletes):
+              die('清单四段里没有要做的改动')
+>>>>
+<<<<
+          moves = pick(section('MOVES'))
+          records = split_records(section('EDITS'))
+          news = split_records(section('NEWS'))
+          deletes = pick(section('DELETES'))
+          checks = pick(section('CHECKS'))
 
-  if (!name) {
-    s.bossAvatar = null
-    /* 名字清空了，我们写的那句副名称也一起收走 */
-    if (!s.sub2.trim() || s.sub2.trim() === autoSub2) {
-      s.sub2 = ''
-      autoSub2 = ''
-    }
-    return
-  }
+          print('清单文件 %s：MOVES %d 条 / EDITS %d 块 / NEWS %d 个 / DELETES %d 条 / CHECKS %d 条'
+                % (list_path, len(moves), len(records), len(news), len(deletes), len(checks)))
+
+          if not (moves or records or news or deletes):
+              die('清单五段里没有要做的改动')
 >>>>
-### src/views/VideoCover.vue
+### .github/workflows/reorg.yml
 <<<<
-    /* 第二行是副名称：空着才用字典里的补，手填过的不覆盖 */
-    if (!s.sub2.trim() && found.sub) s.sub2 = found.sub
+          # ③ 删
 >>>>
 <<<<
-    /* 第二行是副名称：空着、或者里面还是上次自动写的那句 → 跟着换；
-       手动改过就一直留着，直到你把它清空（清空后又跟着走） */
-    const curSub = s.sub2.trim()
-    if (!curSub || curSub === autoSub2) {
-      s.sub2 = found.sub || ''
-      autoSub2 = found.sub || ''
-    }
->>>>
-### src/views/Achievement.vue
-<<<<
-import { Delete } from '@element-plus/icons-vue'
->>>>
-<<<<
-import { Delete, EditPen } from '@element-plus/icons-vue'
->>>>
-### src/views/Achievement.vue
-<<<<
-      <!-- 字体 -->
-      <section class="grid grid-cols-1 gap-2">
-        <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">字体</el-text>
-        <el-card shadow="never">
-          <div class="grid grid-cols-1 gap-2">
-            <el-select v-model="fontFile" placeholder="默认系统字体" class="w-full" @change="repickFont(fontFile)">
-              <el-option v-for="f in fontOptions" :key="f.value" :label="f.label" :value="f.value" />
-            </el-select>
-            <el-text size="small" class="ah-text-muted">{{ fontLabel }}（字体十几个兆，选了才下）</el-text>
-          </div>
-        </el-card>
-      </section>
->>>>
-<<<<
-      <!-- 字体（和两个封面同一行式样） -->
-      <section class="grid grid-cols-1 gap-2">
-        <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">
-          字体（仅作用于导出图片）
-        </el-text>
-        <el-card shadow="never">
-          <div class="flex items-center gap-2.5">
-            <el-icon class="shrink-0 text-muted"><EditPen /></el-icon>
-            <el-text size="small" class="ah-text-muted min-w-0 flex-1 truncate">{{ fontLabel }}</el-text>
-            <!-- el-select 默认撑满父级，宽度只能由外面这层容器定（EP 的 CSS 不带 @layer，w-* 会被压掉） -->
-            <div class="w-32 shrink-0">
-              <el-select v-model="fontFile" placeholder="选择字体" aria-label="选择字体">
-                <el-option
-                  v-for="o in fontOptions"
-                  :key="o.value"
-                  :label="o.label"
-                  :value="o.value"
-                  @click="repickFont(o.value)"
-                />
-              </el-select>
-            </div>
-          </div>
-        </el-card>
-      </section>
+          # ②b 新建（NEWS）：### 路径 + 一段 <<<< … >>>> 的全文
+          #     已经存在就中止 —— 防手滑把现有文件覆盖掉
+          for rec in news:
+              lines = rec.split('\n')
+              path = lines[0].strip()
+              got = blocks('\n'.join(lines[1:]))
+              if len(got) != 1:
+                  die('%s：NEWS 只该有一段 <<<< … >>>>，实际 %d 段' % (path, len(got)))
+              p = Path(path)
+              if p.exists():
+                  die('NEWS 要新建的文件已经存在：' + path)
+              p.parent.mkdir(parents=True, exist_ok=True)
+              p.write_text(got[0] + '\n', encoding='utf-8')
+              print('新建 ' + path)
+
+          # ③ 删
 >>>>
 ### AGENTS.md
 <<<<
-- **识别码（= 字典的键）按分类定**：**角色 = 中文名**（空着才退英文名 `en`、最后退代号；头像代号 `Ambor` / `Noel` / `Feiyan` 本身就不准）；**武器 / 圣遗物 = 编号**（源里唯一，`11101` / `10001`，还能天然排序）；**怪物 = 代号**（怪物没有编号这回事，`order` 是**手填的「第几位」**：改一个数字后面的依次让位、整列永远 1…N 连续；上移 / 下移等于 ±1，走同一套插入逻辑；编号框宽度按最大位数自适应）。
+- 条目字段：`name` / `order` / `star` / `url` / `alt` / `lock` / `card` / `art`。
 >>>>
 <<<<
-- **识别码（= 字典的键）按分类定**：**角色 = 中文名**（空着才退英文名 `en`、最后退代号；头像代号 `Ambor` / `Noel` / `Feiyan` 本身就不准）；**武器 / 圣遗物 = 编号**（源里唯一，`11101` / `10001`，还能天然排序）；**怪物 / 周刷 Boss = 代号**。
-- **五个分类**：角色 / 圣遗物 / 武器 / 怪物 / **周刷 Boss**（`weekly`）。周刷 Boss 是纯手填的一类：头像走怪物图源（`UI_MonsterIcon_`，主 lunaris / 备 yatta），**立绘没有自动源** —— 图自己裁好放进 `public/images/gi/weekly/`、把路径粘进那一格（走仓库路径那条路）；同步时整个分类跳过，新增只认代号 / 图标链接。
-- **武器的立绘有源**（2026-12-08）：主 `api.lunaris.moe/data/assets/weapongacha/UI_Gacha_EquipIcon_<代号>.webp`、备 `gi.yatta.moe/assets/UI/UI_Gacha_EquipIcon_<代号>.png`。yatta 缺最新几把（银昼 `Bow_Ullr` 就没有），那些只能吃主源。`slotCfg()` 因此不再对 `art` 写死 `null`，改成读 `config[type].art`。
-- **序号 = 位置**（角色 / 怪物 / 周刷 Boss 同一套规则）：默认新增排最末尾；手动改成 N 就插到第 N 位，后面的依次让位；上移 / 下移等于 ±1。实现分两种：怪物 / 周刷用 `placeSeq`（整列重编 1…N，它们没有并列序号）；**角色用 `shiftSeq`（只挪中间那段、不重编）** —— 两个旅行者故意共用序号 1，重编会把它们拆成 1 / 2。**武器 / 圣遗物不参与**：它们的序号是编号，也就是身份。
+- 条目字段：`name` / `order` / `star` / `url` / `alt` / `lock` / `card` / `art` / `bg`。
+  - `bg`：**背景**（怪物 = 地方传奇的场景图、周刷 Boss = 副本图）。两家园鉴站都没有这类图，
+    所以**没有源规则**，只认手填的仓库路径（`images/gi/backgrounds/<中文名>.webp`）。
+    详情栏的槽位由 `slotsOf(type)` 决定：角色 `''/card/art`、武器 `''/art`、
+    周刷 Boss `''/art/bg`、怪物 `''/bg`、圣遗物只有 `''`。
 >>>>
 ### AGENTS.md
 <<<<
-- **副名称是手填列（`sub`）**：源里没有这一列（yatta 的 `specialName` 会混进深渊变体人名），只认手填；Boss 封面的第二行只在空着时用它补，不覆盖手填
+**清单文件（`reorg-list.txt`）四段**（每段开头一行 `== 段名 ==`）：
+
+| 段 | 格式 |
+|---|---|
+| `MOVES` | 一行一条：`旧路径 -> 新路径` |
+| `EDITS` | 一条一个块：`### 文件路径`，然后 `<<<<` 原文 `>>>>`，再 `<<<<` 新文 `>>>>`（原文可多行，逐字查找，找不到就中止） |
+| `DELETES` | 一行一个路径（文件或目录都行） |
+| `CHECKS` | 一行一条命令，非 0 即中止（失败会打印该命令的输出） |
 >>>>
 <<<<
-- **副名称是手填列（`sub`）**：源里没有这一列（yatta 的 `specialName` 会混进深渊变体人名），只认手填（怪物与周刷 Boss 都有）。Boss 封面填完第一行会自动把它写进第二行：**空着、或者里面还是上次自动写的那句 → 跟着换；手动改过就一直留着，直到被清空**（`autoSub2` 记住上一次自动写入的值，就靠它分辨「这行字还是不是我们写的」）
+**清单文件（`reorg-list.txt`）五段**（每段开头一行 `== 段名 ==`）：
+
+| 段 | 格式 |
+|---|---|
+| `MOVES` | 一行一条：`旧路径 -> 新路径` |
+| `EDITS` | 一条一个块：`### 文件路径`，然后 `<<<<` 原文 `>>>>`，再 `<<<<` 新文 `>>>>`（原文可多行，逐字查找，找不到就中止） |
+| `NEWS` | **新建文件**：`### 路径`，然后一段 `<<<<` 全文 `>>>>`。文件**已存在就中止**（防手滑覆盖）。只用来建文本文件，图片这类二进制还是网页端上传 |
+| `DELETES` | 一行一个路径（文件或目录都行） |
+| `CHECKS` | 一行一条命令，非 0 即中止（失败会打印该命令的输出） |
+
+> 顺序：`MOVES → EDITS → NEWS → DELETES → CHECKS → 构建 → 推送`。
+> **`NEWS` 是 2026-12-08 才加的**：那之后的清单才能建文件；`adventurer-handbook` 那份 `reorg.yml` 还没同步，等哪天动那个仓库时一起带过去。
 >>>>
 ### CHANGELOG.md
 <<<<
-主标题 / 副标题 / 签名栏仍是显式基线（按眼睛调的位置，一行字本来就该用基线摆），不动。
+另外把成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧下拉）。
 >>>>
 <<<<
-主标题 / 副标题 / 签名栏仍是显式基线（按眼睛调的位置，一行字本来就该用基线摆），不动。⑬ 字典四件事：① **武器加立绘槽**（主源 lunaris `weapongacha/UI_Gacha_EquipIcon_*.webp`、备用源 yatta 同名 `.png`；yatta 缺最新几把）—— 顺带把 `slotCfg()` 里「立绘没有自动源」那条特例收掉，改成读 `config[type].art`；② **新增「周刷 Boss」栏**（`weekly`）：头像走怪物图源、立绘自己裁好放 `public/images/gi/weekly/` 粘路径、同步跳过、新增只认代号 / 链接，副名称字段同样有；③ **序号统一成「位置」语义**（角色 / 怪物 / 周刷 Boss）：新增排末尾、改数字即插队、上移下移走同一套插入，怪物与周刷整列重编 1…N、角色只挪中间那段（保住两个旅行者共用的序号 1）；武器 / 圣遗物仍按编号；④ **Boss 封面的副标题跟着第一行走**：`autoSub2` 记住上一次自动写入的副名称，空着或还是那句就跟着换，手改过的不动、清空后恢复跟随。另外把成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧下拉）。
+另外把成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧下拉）。⑭ 字典加**背景**槽（`bg`）：怪物 = 地方传奇的场景图、周刷 Boss = 副本图；两家园鉴站都没有这类图（lunaris 的资源树只有 23 类图标，yatta 没有 dungeon/domain 接口，`UI_DungeonPic_*` 各种命名全 404），所以**没有源规则**，只认手填的仓库路径（`public/images/gi/backgrounds/<中文名>.webp`）。详情栏槽位按分类给：角色 头像/名片/立绘、武器 头像/立绘、周刷 Boss 头像/立绘/背景、怪物 头像/背景；缩略图统一 16:9（短边铺满、长边裁、居中）。顺带给 `reorg.yml` 加了 `NEWS` 段（可新建文本文件，已存在则中止），以后新文件也能走清单了。
 >>>>
-### src/composables/useImageDict.js
-<<<<
-function migrateRow(row, type) {
->>>>
-<<<<
-/* 武器的立绘代号 = 头像代号（源里本来就是同一个代码）。
-   老字典没有 art 这一格，载入时补上；新增武器也走这里。 */
-function ensureArt(type, row) {
-  if (type === 'weapons' && row.key && !row.art) row.art = { key: row.key, url: '' }
-}
 
-function migrateRow(row, type) {
->>>>
-### src/composables/useImageDict.js
-<<<<
-    o.key = codeFrom(o.key, type, s)
-    if (!o.key && !o.url) delete row[s]
-  })
-
-  return row
-}
->>>>
-<<<<
-    o.key = codeFrom(o.key, type, s)
-    if (!o.key && !o.url) delete row[s]
-  })
-
-  ensureArt(type, row)
-  return row
-}
->>>>
-### src/composables/useImageDict.js
-<<<<
-    if (f.card) row.card = { ...f.card }
-    data[type].push(row)
->>>>
-<<<<
-    if (f.card) row.card = { ...f.card }
-    ensureArt(type, row)
-    data[type].push(row)
->>>>
-### src/views/ImageDict.vue
-<<<<
-      <el-segmented v-model="tab" :options="TABS" block />
->>>>
-<<<<
-      <!-- 五个页签（角色的）不再等宽铺满：「周刷 Boss」五个字等宽会被截成「周刷 …」，
-           这里让每格按自己的字宽排，窄屏放不下就横向滑 -->
-      <div class="-mx-1 overflow-x-auto px-1">
-        <el-segmented v-model="tab" :options="TABS" class="min-w-max" />
-      </div>
->>>>
+== NEWS ==
 
 == DELETES ==
 
 == CHECKS ==
-grep -q "weekly: '周刷 Boss'" src/composables/useImageDict.js
-grep -q "weapongacha/UI_Gacha_EquipIcon_" src/composables/useImageDict.js
-grep -q "const SEQ_TYPES" src/composables/useImageDict.js
-grep -q "function shiftSeq" src/composables/useImageDict.js
-grep -q "function placeSeq" src/composables/useImageDict.js
-grep -q "function ensureArt" src/composables/useImageDict.js
-! grep -q "nextMonsterOrder" src/composables/useImageDict.js
-! grep -q "findNameByOrder" src/composables/useImageDict.js
-! grep -q "placeMonster" src/composables/useImageDict.js
-grep -q "return { src: cfg.art || null, alt: cfg.art?.alt }" src/composables/useImageDict.js
-grep -q "cfg.art) parts.push" src/composables/useImageDict.js
-grep -q "type === 'monsters' || type === 'weekly'" src/composables/useImageDict.js
-grep -q "weekly: \[\]" src/composables/useImageDict.js
-grep -q "slotsOf" src/composables/useImageDict.js
-grep -q "slotsOf" src/views/ImageDict.vue
-grep -q "周刷 Boss" src/views/ImageDict.vue
-grep -q "min-w-max" src/views/ImageDict.vue
-grep -q "moveRow" src/views/ImageDict.vue
-! grep -q "moveMonster" src/views/ImageDict.vue
-test "$(grep -c 'autoSub2' src/views/VideoCover.vue)" -ge 4
-grep -q "字体（仅作用于导出图片）" src/views/Achievement.vue
-grep -q "EditPen" src/views/Achievement.vue
-grep -q "序号 = 位置" AGENTS.md
-grep -q "⑬" CHANGELOG.md
+grep -q "bg: '背景'" src/composables/useImageDict.js
+grep -q "if (row.bg) p.push" src/composables/useImageDict.js
+grep -q "const bg = readSlot(item.bg)" src/composables/useImageDict.js
+grep -q "if (row.bg) out.bg" src/composables/useImageDict.js
+grep -q "if (slot === 'art') return { src: cfg.art || null" src/composables/useImageDict.js
+grep -qF "if (type === 'monsters') return ['', 'bg']" src/composables/useImageDict.js
+grep -qF "if (type === 'weekly') return ['', 'art', 'bg']" src/composables/useImageDict.js
+grep -q "aspect-video w-28" src/views/ImageDict.vue
+grep -q "NEWS" .github/workflows/reorg.yml
+grep -q "NEWS 要新建的文件已经存在" .github/workflows/reorg.yml
+grep -q "地方传奇的场景图" AGENTS.md
+grep -q "五段" AGENTS.md
+grep -q "⑭" CHANGELOG.md
