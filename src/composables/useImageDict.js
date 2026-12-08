@@ -82,8 +82,23 @@ const DEFAULT_CONFIG = {
     prefix: `${LU}weaponicon/UI_EquipIcon_`,
     ext: '.webp',
     alt: { prefix: `${AMBER}UI_EquipIcon_`, ext: '.png' },
+    /* 立绘（武器大图）：lunaris 的 weapongacha；备用源 yatta 同一个文件名、.png。
+       yatta 缺最新几把（银昼 Bow_Ullr 就没有），那些只能吃主源 */
+    art: {
+      prefix: `${LU}weapongacha/UI_Gacha_EquipIcon_`,
+      ext: '.webp',
+      alt: { prefix: `${AMBER}UI_Gacha_EquipIcon_`, ext: '.png' },
+    },
   },
   monsters: {
+    prefix: `${LU}monstericon/UI_MonsterIcon_`,
+    ext: '.png',
+    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
+  },
+  /* 周刷 Boss：头像同样走怪物图源（这两家都收着周本的图标）。
+     **立绘没有自动源** —— 图自己裁好放进 public/images/gi/weekly/，
+     再把路径（如 images/gi/weekly/雷电将军.webp）粘进那一格，走仓库路径那条路 */
+  weekly: {
     prefix: `${LU}monstericon/UI_MonsterIcon_`,
     ext: '.png',
     alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
@@ -98,8 +113,26 @@ const AMBER_ENDPOINTS = {
   namecard: 'https://gi.yatta.moe/api/v2/CHS/namecard',
 }
 
-const TYPES = ['characters', 'artifacts', 'weapons', 'monsters']
-const LABELS = { characters: '角色', artifacts: '圣遗物', weapons: '武器', monsters: '怪物' }
+const TYPES = ['characters', 'artifacts', 'weapons', 'monsters', 'weekly']
+const LABELS = {
+  characters: '角色',
+  artifacts: '圣遗物',
+  weapons: '武器',
+  monsters: '怪物',
+  weekly: '周刷 Boss',
+}
+
+/* 「序号 = 位置」的分类：改数字就是插到那一位，后面的依次让位。
+   武器 / 圣遗物 的序号是**编号**（也是它们的身份），不参与插入。 */
+const SEQ_TYPES = ['characters', 'monsters', 'weekly']
+const isSeq = (type) => SEQ_TYPES.includes(type)
+
+/* 每个分类在详情栏里有哪几格：角色三格、武器 / 周刷两格（头像 + 立绘）、其余只有头像 */
+const slotsOf = (type) => {
+  if (type === 'characters') return SLOTS
+  if (type === 'weapons' || type === 'weekly') return ['', 'art']
+  return ['']
+}
 
 /* 图源自检的三种失败态 */
 const CHECK_LABEL = {
@@ -121,8 +154,9 @@ const ICON_RE = {
     art: /^UI_Gacha_AvatarImg_/i,
   },
   artifacts: { '': /^UI_RelicIcon_/i },
-  weapons: { '': /^UI_EquipIcon_/i },
+  weapons: { '': /^UI_EquipIcon_/i, art: /^UI_Gacha_EquipIcon_/i },
   monsters: { '': /^UI_MonsterIcon_/i },
+  weekly: { '': /^UI_MonsterIcon_/i },
 }
 const ANY_ICON_RE = /^UI_[A-Za-z]+_/
 
@@ -194,7 +228,7 @@ const routeKey = (s) => String(s || '').split(':')[0].trim().toLowerCase()
                    都不收，三家园鉴站都查不到），所以 order 只是 1…N 的顺序号。 */
 const identOf = (type, row) => {
   if (type === 'characters') return row.name || row.en || row.key || ''
-  if (type === 'monsters') return row.key || ''
+  if (type === 'monsters' || type === 'weekly') return row.key || ''
   return String(row.order || row.key || '')
 }
 
@@ -303,6 +337,7 @@ function litConfig(cfg) {
   const parts = [kvSrc(cfg)]
   if (cfg.alt) parts.push(`alt: ${litSrc(cfg.alt)}`)
   if (cfg.card) parts.push(`card: { ${kvSrc(cfg.card)}, alt: ${litSrc(cfg.card.alt)} }`)
+  if (cfg.art) parts.push(`art: { ${kvSrc(cfg.art)}, alt: ${litSrc(cfg.art.alt)} }`)
   return `{ ${parts.join(', ')} }`
 }
 
@@ -388,6 +423,12 @@ function readSlot(o) {
 
 /* 老数据归一：全名 key → 代号；local:true → 站点绝对路径。
    「其实是源拼得出来的链接」那部分交给 tidyRow（要用到 config，得在实例里做） */
+/* 武器的立绘代号 = 头像代号（源里本来就是同一个代码）。
+   老字典没有 art 这一格，载入时补上；新增武器也走这里。 */
+function ensureArt(type, row) {
+  if (type === 'weapons' && row.key && !row.art) row.art = { key: row.key, url: '' }
+}
+
 function migrateRow(row, type) {
   if (row.local) {
     /* 老格式：key 就是文件名（仓库里的图放 public/images/gi/avatar/） */
@@ -410,6 +451,7 @@ function migrateRow(row, type) {
     if (!o.key && !o.url) delete row[s]
   })
 
+  ensureArt(type, row)
   return row
 }
 
@@ -440,7 +482,9 @@ function dictToRows(dict, type) {
 
   /* 怪物：编号就是位置 —— 读进来按原编号排一遍再重编 1…N，顺序和以前一致；
      老字典（键是 8 位编号、order 也是编号）也在这里一次迁掉。 */
-  if (type === 'monsters') {
+  if (type === 'monsters' || type === 'weekly') {
+    /* 这两类的序号就是位置：读进来先按原序号排一遍，再重编 1…N。
+       角色不这么干 —— 两个旅行者故意共用序号 1，重编会把它们拆开 */
     rows.sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.key).localeCompare(String(b.key)))
     rows.forEach((r, i) => {
       r.order = i + 1
@@ -475,7 +519,7 @@ export function useImageDict() {
   const filter = ref('all')
 
   const config = reactive(structuredClone(DEFAULT_CONFIG))
-  const data = reactive({ characters: [], artifacts: [], weapons: [], monsters: [] })
+  const data = reactive({ characters: [], artifacts: [], weapons: [], monsters: [], weekly: [] })
   const log = ref(readLog())
 
   const orderToName = {}
@@ -672,7 +716,8 @@ export function useImageDict() {
     const cfg = config[type] || {}
     if (!slot) return { src: { prefix: cfg.prefix, ext: cfg.ext }, alt: cfg.alt }
     if (slot === 'card') return { src: cfg.card, alt: cfg.card?.alt }
-    return { src: null, alt: null } /* 立绘没有自动源 */
+    /* 立绘：配了规则就能拼（武器有），没配就只能手填（角色 / 周刷） */
+    return { src: cfg.art || null, alt: cfg.art?.alt }
   }
 
   /* 这一格该用哪组规则：带 alt 标记就用备用源 */
@@ -860,7 +905,7 @@ export function useImageDict() {
       const noSrc = []
       TYPES.forEach((t) => {
         data[t].forEach((row) => {
-          ;(t === 'characters' ? SLOTS : ['']).forEach((s) => {
+          ;slotsOf(t).forEach((s) => {
             if (!slotSrc(t, row, s).src) {
               noSrc.push({ type: t, name: row.name || row.key || '(未命名)', slot: s })
             }
@@ -871,7 +916,7 @@ export function useImageDict() {
       /* ② 抽样：当前页签前 4 条（角色连立绘一起），看这台设备上能不能真加载 */
       const targets = []
       data[tab.value].slice(0, 4).forEach((row) => {
-        ;(tab.value === 'characters' ? ['', 'art'] : ['']).forEach((s) => {
+        ;slotsOf(tab.value).forEach((s) => {
           targets.push({
             name: row.name || row.key || '(未命名)',
             slot: s,
@@ -905,16 +950,47 @@ export function useImageDict() {
 
   /* ---------------- 行的读写 ---------------- */
 
-  function findOrderByName(name, exclude) {
-    if (!name) return 0
-    const hit = data.characters.find((r) => r !== exclude && r.name === name && r.order)
-    return hit ? hit.order : nameToOrder[name] || 0
+  /* 有序列表（按序号排好的副本） */
+  function seqList(type) {
+    return data[type].slice().sort((a, b) => (a.order || 0) - (b.order || 0))
   }
 
-  function findNameByOrder(order, exclude) {
-    if (!order) return ''
-    const hit = data.characters.find((r) => r !== exclude && r.order === order && r.name)
-    return hit ? hit.name : orderToName[order] || ''
+  /* 新增时默认排到最末尾 */
+  function nextOrder(type) {
+    return data[type].reduce((max, r) => Math.max(max, r.order || 0), 0) + 1
+  }
+
+  /* 插到第 position 位，然后整列重编 1…N（怪物 / 周刷：它们没有并列序号） */
+  function placeSeq(type, row, position) {
+    const rest = seqList(type).filter((r) => r !== row)
+    const at = Math.min(Math.max(1, position || 1), rest.length + 1) - 1
+    rest.splice(at, 0, row)
+    rest.forEach((r, i) => {
+      r.order = i + 1
+    })
+    markDirty()
+  }
+
+  /* 插到第 position 位，但**不重编**，只把中间那段挪一格。
+     角色用它：两个旅行者故意共用序号 1，重编会把它们拆成 1 / 2。 */
+  function shiftSeq(type, row, position) {
+    const p = Math.max(1, position || 1)
+    const cur = row.order || 0
+    if (!cur) {
+      data[type].forEach((r) => {
+        if (r !== row && (r.order || 0) >= p) r.order = (r.order || 0) + 1
+      })
+    } else if (p < cur) {
+      data[type].forEach((r) => {
+        if (r !== row && (r.order || 0) >= p && (r.order || 0) < cur) r.order += 1
+      })
+    } else if (p > cur) {
+      data[type].forEach((r) => {
+        if (r !== row && (r.order || 0) > cur && (r.order || 0) <= p) r.order -= 1
+      })
+    }
+    row.order = p
+    markDirty()
   }
 
   function setOrder(row, value) {
@@ -924,17 +1000,13 @@ export function useImageDict() {
        不跟着挪的话 activeRow 按旧身份找不到行，详情栏会被 v-if 关掉 */
     const oldIdent = identOf(tab.value, row)
 
-    if (tab.value === 'characters') {
-      const name = (row.name || '').trim()
-      if (name) row.order = findOrderByName(name, row) || next
-      else {
-        row.order = next
-        if (next > 0) row.name = findNameByOrder(next, row) || row.name
-      }
-    } else if (tab.value === 'monsters') {
-      /* 怪物：编号是位置，改数字 = 插到那一位，后面的依次让位 */
-      placeMonster(row, next)
+    if (isSeq(tab.value)) {
+      /* 序号 = 位置：改数字 = 插到那一位，后面的依次让位。
+         角色用「挪一格」版（不重编），怪物 / 周刷用「重编 1…N」版 */
+      if (tab.value === 'characters') shiftSeq(tab.value, row, next)
+      else placeSeq(tab.value, row, next)
     } else {
+      /* 武器 / 圣遗物：序号就是编号，也就是身份，直接写 */
       row.order = next
     }
 
@@ -979,35 +1051,19 @@ export function useImageDict() {
   /* 怪物的编号是**位置**（第几行）：改一个数字，后面的依次让位 ——
      50 行里把新加的第 51 行改成 20，原来的 20 变 21、21 变 22……整列永远是 1…N 连续。
      所以「上移 / 下移」= 把编号 ±1，走的是同一套插入逻辑。 */
-  function monstersInOrder() {
-    return data.monsters.slice().sort((a, b) => (a.order || 0) - (b.order || 0))
-  }
-
-  function nextMonsterOrder() {
-    return data.monsters.length + 1
-  }
-
-  /* 把 row 插到第 position 位（1 起）：先摘出来、插进去，再整列重编 1…N */
-  function placeMonster(row, position) {
-    const rest = monstersInOrder().filter((r) => r !== row)
-    const at = Math.min(Math.max(1, position || 1), rest.length + 1) - 1
-    rest.splice(at, 0, row)
-    rest.forEach((r, i) => {
-      r.order = i + 1
-    })
-    markDirty()
-  }
-
   function canMove(row, delta) {
-    const list = monstersInOrder()
+    const list = seqList(tab.value)
     const i = list.indexOf(row)
     const j = i + delta
     return i >= 0 && j >= 0 && j < list.length
   }
 
-  function moveMonster(row, delta) {
+  /* 上移 / 下移 = 把序号挪一位，走同一套插入逻辑 */
+  function moveRow(row, delta) {
     if (!canMove(row, delta)) return
-    placeMonster(row, monstersInOrder().indexOf(row) + delta + 1)
+    const target = seqList(tab.value).indexOf(row) + delta + 1
+    if (tab.value === 'characters') shiftSeq(tab.value, row, target)
+    else placeSeq(tab.value, row, target)
   }
 
   function setStar(row, value) {
@@ -1018,8 +1074,9 @@ export function useImageDict() {
   function removeRow(row) {
     const idx = data[tab.value].indexOf(row)
     if (idx >= 0) data[tab.value].splice(idx, 1)
-    if (tab.value === 'monsters') {
-      monstersInOrder().forEach((r, i) => {
+    /* 怪物 / 周刷：删完重编 1…N；角色不重编（会拆散共用序号 1 的两个旅行者） */
+    if (tab.value === 'monsters' || tab.value === 'weekly') {
+      seqList(tab.value).forEach((r, i) => {
         r.order = i + 1
       })
     }
@@ -1539,6 +1596,7 @@ export function useImageDict() {
     /* 源里这条只有备用源有 → 图也走备用源 */
     if (item.source === 'amber') row.alt = true
     if (f.card) row.card = { ...f.card }
+    ensureArt(type, row)
     data[type].push(row)
     markDirty()
     /* 新建的这行直接选中：详情栏打开，之后填序号不会再弹回去 */
@@ -1612,13 +1670,13 @@ export function useImageDict() {
       /* 怪物不做源匹配：源只负责给图。按链接 / 代号建一行，名字手填、编号自动
          排到末尾（顺序号）。名字只有「含中文」的输入才认 —— 源里的正式名和游戏
          里常不一样。身份就是代号，所以同一只怪不要建两行。 */
-      if (tab.value === 'monsters') {
+      if (tab.value === 'monsters' || tab.value === 'weekly') {
         const key = codeFrom(one, tab.value)
         if (!key) {
           toast.error('没认出代号：粘这只怪的图标链接，或直接填代号（如 Slime_Moon_01）')
           return false
         }
-        const same = data.monsters.find((r) => r.key === key)
+        const same = data[tab.value].find((r) => r.key === key)
         if (same) {
           activeKey.value = identOf('monsters', same)
           toast.error(`「${same.name || key}」已经在列表里了`)
@@ -1626,8 +1684,8 @@ export function useImageDict() {
         }
         const isUrl = /^https?:/i.test(one)
         const name = !isUrl && /[^\x00-\x7F]/.test(one) ? one : ''
-        const row = { key, name, order: nextMonsterOrder(), star: null, local: true }
-        data.monsters.push(row)
+        const row = { key, name, order: nextOrder(tab.value), star: null, local: true }
+        data[tab.value].push(row)
         markDirty()
         activeKey.value = identOf('monsters', row)
         return true
@@ -1771,7 +1829,7 @@ export function useImageDict() {
     for (const type of TYPES) {
       /* 怪物不做源匹配：不拉源、不合并；图只用源地址按代号拼（lunaris 主 / yatta 备）。
          本地怪物行（含手填的）会在下面的合并里被原样保留。 */
-      if (type === 'monsters') {
+      if (type === 'monsters' || type === 'weekly') {
         amber[type] = {}
         excluded[type] = new Set()
         continue
@@ -2082,8 +2140,10 @@ export function useImageDict() {
     setLock,
     setStar,
     setSub,
-    moveMonster,
+    moveRow,
     canMove,
+    isSeq,
+    slotsOf,
     orderDigits,
     resolveAdd,
     addItem,

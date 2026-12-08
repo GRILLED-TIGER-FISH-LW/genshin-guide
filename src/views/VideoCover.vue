@@ -174,13 +174,23 @@ async function matchCharacter() {
   await reloadBg()
 }
 
-/* Boss 模式：第一行填 Boss 名 → 自动补怪物图标 */
+/* 上一次由 Boss 名自动写进第二行的那句。
+   拿它判断「第二行现在这行字还是不是我们写的」：
+   还是我们写的（或者空着）→ 跟着第一行换；你手动改过 → 一个字都不动。 */
+let autoSub2 = ''
+
+/* Boss 模式：第一行填 Boss 名 → 自动补怪物图标 + 副名称 */
 async function matchBoss() {
   const name = s.sub1.trim()
   s.sub1 = name
 
   if (!name) {
     s.bossAvatar = null
+    /* 名字清空了，我们写的那句副名称也一起收走 */
+    if (!s.sub2.trim() || s.sub2.trim() === autoSub2) {
+      s.sub2 = ''
+      autoSub2 = ''
+    }
     return
   }
 
@@ -194,8 +204,13 @@ async function matchBoss() {
     const img = await cover.loadImage(found.url)
     if (!img) throw new Error('图标解码失败')
     s.bossAvatar = { url: found.url, w: img.width, h: img.height }
-    /* 第二行是副名称：空着才用字典里的补，手填过的不覆盖 */
-    if (!s.sub2.trim() && found.sub) s.sub2 = found.sub
+    /* 第二行是副名称：空着、或者里面还是上次自动写的那句 → 跟着换；
+       手动改过就一直留着，直到你把它清空（清空后又跟着走） */
+    const curSub = s.sub2.trim()
+    if (!curSub || curSub === autoSub2) {
+      s.sub2 = found.sub || ''
+      autoSub2 = found.sub || ''
+    }
   } catch (err) {
     s.bossAvatar = null
     ElMessage.error(`图标加载失败：${err.message}`)
