@@ -49,11 +49,24 @@ export const TOOLS = [
     ],
   },
   {
-    key: 'achievement',
-    label: '成就制作',
-    icon: 'solar:cup-star',
-    /* 已搬进 SPA：用真组件。原来是「图片处理」的第 7 个子功能 */
-    component: () => import('./views/Achievement.vue'),
+    key: 'image-tools',
+    label: '图片处理',
+    icon: 'solar:gallery',
+    /* 没有自己的页面：两个子功能都是 SPA 组件，
+       路由会自动 redirect 到第一个（立绘裁切）。
+       「立绘裁切」= 老工具页里的「对位裁切」，2026-12-08 搬进 SPA */
+    subtools: [
+      {
+        key: 'crop',
+        label: '立绘裁切',
+        component: () => import('./views/ArtCrop.vue'),
+      },
+      {
+        key: 'achievement',
+        label: '成就制作',
+        component: () => import('./views/Achievement.vue'),
+      },
+    ],
   },
 ]
 
