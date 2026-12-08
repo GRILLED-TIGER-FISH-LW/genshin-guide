@@ -16,7 +16,7 @@
 
 import assets from 'virtual:gg-assets'
 import { loadGlobalScript } from '../composables/useData.js'
-import { inkDy } from './ink.js'
+import { inkBox, inkDy } from './ink.js'
 
 export const W = 3840
 export const H = 2160
@@ -85,18 +85,31 @@ export const DEFAULTS = {
 
 export const fresh = () => structuredClone(DEFAULTS)
 
+/* 四个模式各画什么：
+     character 角色攻略 —— 立绘 + 名片图（第一行自动配编号）
+     boss      世界 Boss —— 怪物图标 + 那一块圆形底座（BOSS_BASE）
+     weekly    周刷 Boss —— 立绘 + 背景，**不铺圆形底座**；第一行填 Boss 名，
+               第二行自动带出字典里的副名称（和 boss 模式同一套 autoSub2）
+     custom    自定义 */
 export const MODE_MAIN_TEXTS = {
   character: '角色培养\n攻略图鉴',
   boss: '世界Boss\n&地方传奇',
+  weekly: '周本Boss\n攻略图鉴',
 }
-export const MODE_CAP_TEXT = { character: '攻略', boss: '攻略' }
+export const MODE_CAP_TEXT = { character: '攻略', boss: '攻略', weekly: '周本' }
 export const MODE_SUB_LABELS = {
   character: { sub1: '第一行（自动编号）', sub2: '第二行（角色名）' },
   boss: { sub1: '第一行（BOSS 名）', sub2: '第二行' },
+  weekly: { sub1: '第一行（周本 Boss 名）', sub2: '第二行（副名称，自动带出）' },
   custom: { sub1: '第一行', sub2: '第二行' },
 }
-export const MODE_LABEL = { character: '角色攻略', boss: 'Boss攻略', custom: '自定义' }
-export const MODE_OPTIONS = ['character', 'boss', 'custom'].map((value) => ({
+export const MODE_LABEL = {
+  character: '角色攻略',
+  boss: 'Boss攻略',
+  weekly: '周刷 Boss',
+  custom: '自定义',
+}
+export const MODE_OPTIONS = ['character', 'boss', 'weekly', 'custom'].map((value) => ({
   value,
   label: MODE_LABEL[value],
 }))
@@ -110,7 +123,7 @@ export const SUB_SIZE_OPTIONS = [
 export function applyMode(s, type) {
   s.guideType = type
 
-  if (type === 'character' || type === 'boss') {
+  if (type === 'character' || type === 'boss' || type === 'weekly') {
     s.mainText = MODE_MAIN_TEXTS[type]
     s.capText = MODE_CAP_TEXT[type]
   } else {
@@ -124,14 +137,14 @@ export function applyMode(s, type) {
   if (type === 'character') {
     s.sub1Size = 200
     s.sub2Size = 250
-  } else if (type === 'boss') {
+  } else if (type === 'boss' || type === 'weekly') {
     s.sub1Size = 250
     s.sub2Size = 200
   }
 
   s.bg = ''
 
-  if (type !== 'character') s.characterArt = null
+  if (type !== 'character' && type !== 'weekly') s.characterArt = null
   if (type !== 'boss') s.bossAvatar = null
 }
 
@@ -188,11 +201,23 @@ export async function loadData() {
     if (src.prefix) namecards[name] = src.prefix + cardKey + (src.ext || '')
   }
 
+  /* 周刷 Boss：立绘与背景都是自己裁好放进 public/images/gi/{weekly,backgrounds}/ 的，
+     字典里存的是站点绝对路径（art.url / bg.url），这里各收一张表 */
+  const weeklyArt = {}
+  const weeklyBg = {}
+  const weeklyTitle = {}
+  for (const [key, item] of Object.entries(dict.weekly || {})) {
+    const name = item.name || key
+    if (item.art?.url) weeklyArt[name] = item.art.url
+    if (item.bg?.url) weeklyBg[name] = item.bg.url
+    if (item.title) weeklyTitle[name] = item.title
+  }
+
   /* logo 清单在构建期扫 public/images/logos/ 生成（见 vite.config.js 的 gg-asset-list），
      不再读 data/ 下那份手写清单：往目录里丢图就能在下拉里选到。 */
   const logos = assets.logos.length ? assets.logos : [{ name: '原神', file: DEFAULT_LOGO_FILE }]
 
-  return { orders, art, namecards, logos }
+  return { orders, art, namecards, weeklyArt, weeklyBg, weeklyTitle, logos }
 }
 
 /* 「刻晴·雷」这种带元素后缀的名字，查表时要能回退到本体 */
@@ -209,6 +234,11 @@ function pick(dict, name) {
 
 export const artOf = (dicts, name) => pick(dicts.art, name)
 export const namecardOf = (dicts, name) => pick(dicts.namecards, name)
+/* 周刷 Boss 的两张图（立绘 / 背景）；名字对不上就回退到去元素后缀的本体 */
+export const weeklyArtOf = (dicts, name) => pick(dicts.weeklyArt || {}, name)
+export const weeklyBgOf = (dicts, name) => pick(dicts.weeklyBg || {}, name)
+/* 主标题（两行文案，字典里存、封面直接用）；没填就退回模式默认那句 */
+export const weeklyTitleOf = (dicts, name) => pick(dicts.weeklyTitle || {}, name)
 
 export function characterNo(dicts, name) {
   if (!name) return ''
@@ -264,6 +294,16 @@ export async function findMonster(name) {
 
 export async function findMonsterIcon(name) {
   return (await findMonster(name)).url
+}
+
+/* 只取副名称（周刷 Boss 模式不画头像，别为了这一句话去把图标也下载下来） */
+export async function weeklySub(name) {
+  await imageLib()
+  const dict = window.IMAGE_DICT || {}
+  const rows = Object.fromEntries(
+    Object.entries(dict.weekly || {}).map(([key, item]) => [item.name || key, item]),
+  )
+  return pick(rows, name)?.sub || ''
 }
 
 /* =========================================================================
@@ -491,7 +531,7 @@ export function collectFloats(s) {
     return out
   }
 
-  if (s.guideType === 'character') {
+  if (s.guideType === 'character' || s.guideType === 'weekly') {
     if (!s.characterArt?.url) return []
     return [
       {
@@ -516,6 +556,18 @@ export const mainLines = (s) =>
     .split('\n')
     .filter((line, i) => line.trim() !== '' || i === 0)
     .slice(0, 2)
+
+/* 副标题一行能用的最大**整数**字号：从设定值往下 1px 地试，量到放得下为止。
+   maxWidth = 「从 subX 到安全区右边缘」还剩多少宽（安全区 = 16:9 被平台裁成 4:3 后
+   还看得见的那块，就是 safeBoundX 那两条参考线以内）。40px 兜底，不会缩到看不见。
+   量的宽度走 ink.js 的 canvas measureText，跟画出来的是什么字体就是什么字体。 */
+export function fitSubSize(text, size, maxWidth, family) {
+  let px = Math.round(Number(size) || 0)
+  if (px <= 0 || !(maxWidth > 0)) return px
+  const s = String(text || '')
+  while (px > 40 && inkBox(s, px, family).width > maxWidth) px -= 1
+  return px
+}
 
 export function subLines(s) {
   const out = []
@@ -714,7 +766,9 @@ export function normalizeImported(raw, cur) {
     fontData: strOr(r.fontData),
     fontName: strOr(r.fontName),
     fontFileName: strOr(r.fontFileName),
-    guideType: ['character', 'boss', 'custom'].includes(r.guideType) ? r.guideType : 'character',
+    guideType: ['character', 'boss', 'weekly', 'custom'].includes(r.guideType)
+      ? r.guideType
+      : 'character',
     bossAvatar: art(r.bossAvatar),
     characterArt: art(r.characterArt),
     characterX: numOr(r.characterX, cur.characterX),

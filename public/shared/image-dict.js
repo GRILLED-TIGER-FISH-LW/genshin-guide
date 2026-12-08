@@ -506,20 +506,20 @@ window.IMAGE_DICT = {
 
   /* ============ 周刷 Boss ============ */
   weekly: {
-    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", art: { url: "/genshin-guide/images/gi/weekly/裂空的魔龙.webp" }, bg: { url: "/genshin-guide/images/gi/backgrounds/深入风龙废墟.webp" } },
-    "LupiBoreas": { name: "北风的王狼，奔狼的领主", order: 2, sub: "奔狼的领主" },
-    "Tartaglia": { name: "「公子」", order: 3, sub: "愚人众执行官末席" },
-    "Dahaka": { name: "若陀龙王", order: 4, sub: "被封印的岩龙之王" },
-    "LaSignora": { name: "「女士」", order: 5, sub: "愚人众执行官第八席" },
-    "Shougun_Mitakenarukami": { name: "祸津御建鸣神命", order: 6, sub: "雷电之稻妻殿" },
-    "Nada": { name: "「正机之神」", order: 7, sub: "七叶寂照秘密主" },
-    "Apep": { name: "终末绿洲的守望者", order: 8, sub: "历经千年之「末日」的进化生命" },
-    "Ptahur_Devourer": { name: "吞星之鲸", order: 9, sub: "无光星海彼端的访客" },
-    "Nihil": { name: "「仆人」", order: 10, sub: "愚人众执行官第四席" },
-    "TheAbyssXiuhcoatl": { name: "蚀灭的源焰之主", order: 11, sub: "受塑的已死之龙" },
-    "GiantChess": { name: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者" },
-    "Dotorre_Moon": { name: "「赝月的异端者」", order: 13, sub: "多托雷" },
-    "DrData": { name: "「左道的胜义尊」", order: 14, sub: "多托雷" },
-    "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { url: "/genshin-guide/images/gi/weekly/永恒超验统辖矩阵.webp" } }
+    "Dvalin": { name: "裂空的魔龙", title: "裂空的魔龙", order: 1, sub: "往日的天空之王", art: { url: "/genshin-guide/images/gi/weekly/裂空的魔龙.webp" }, bg: { url: "/genshin-guide/images/gi/backgrounds/深入风龙废墟.webp" } },
+    "LupiBoreas": { name: "北风的王狼，奔狼的领主", title: "北风的王狼，奔狼的领主", order: 2, sub: "奔狼的领主" },
+    "Tartaglia": { name: "「公子」", title: "「公子」", order: 3, sub: "愚人众执行官末席" },
+    "Dahaka": { name: "若陀龙王", title: "若陀龙王", order: 4, sub: "被封印的岩龙之王" },
+    "LaSignora": { name: "「女士」", title: "「女士」", order: 5, sub: "愚人众执行官第八席" },
+    "Shougun_Mitakenarukami": { name: "祸津御建鸣神命", title: "祸津御建鸣神命", order: 6, sub: "雷电之稻妻殿" },
+    "Nada": { name: "「正机之神」", title: "「正机之神」", order: 7, sub: "七叶寂照秘密主" },
+    "Apep": { name: "终末绿洲的守望者", title: "终末绿洲的守望者", order: 8, sub: "历经千年之「末日」的进化生命" },
+    "Ptahur_Devourer": { name: "吞星之鲸", title: "吞星之鲸", order: 9, sub: "无光星海彼端的访客" },
+    "Nihil": { name: "「仆人」", title: "「仆人」", order: 10, sub: "愚人众执行官第四席" },
+    "TheAbyssXiuhcoatl": { name: "蚀灭的源焰之主", title: "蚀灭的源焰之主", order: 11, sub: "受塑的已死之龙" },
+    "GiantChess": { name: "门扉前的弈局", title: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者" },
+    "Dotorre_Moon": { name: "「赝月的异端者」", title: "「赝月的异端者」", order: 13, sub: "多托雷" },
+    "DrData": { name: "「左道的胜义尊」", title: "「左道的胜义尊」", order: 14, sub: "多托雷" },
+    "Metatron": { name: "永恒超验统辖矩阵", title: "永恒超验统辖矩阵", order: 15, art: { url: "/genshin-guide/images/gi/weekly/永恒超验统辖矩阵.webp" } }
   }
 };

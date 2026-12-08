@@ -358,6 +358,7 @@ function litRow(row, dictKey = '') {
   if (row.star != null) p.push(`star: ${row.star}`)
   p.push(`order: ${row.order || 0}`)
   if (row.sub) p.push(`sub: "${escJs(row.sub)}"`)
+  if (row.title) p.push(`title: "${escJs(row.title)}"`)
   if (row.en) p.push(`en: "${escJs(row.en)}"`)
   if (row.url) p.push(`url: "${escJs(row.url)}"`)
   if (row.alt) p.push('alt: true')
@@ -411,6 +412,7 @@ function cloneRow(row) {
   if (row.lock) out.lock = true
   if (row.nameLock) out.nameLock = true
   if (row.sub) out.sub = row.sub
+  if (row.title) out.title = row.title
   if (row.en) out.en = row.en
   if (row.card) out.card = { ...row.card }
   if (row.art) out.art = { ...row.art }
@@ -477,6 +479,7 @@ function dictToRows(dict, type) {
     if (item.lock) row.lock = true
     if (item.nameLock) row.nameLock = true
     if (item.sub) row.sub = item.sub
+    if (item.title) row.title = item.title
     const card = readSlot(item.card)
     const art = readSlot(item.art)
     const bg = readSlot(item.bg)
@@ -1053,6 +1056,15 @@ export function useImageDict() {
     const v = String(value ?? '').trim()
     if (v) row.sub = v
     else delete row.sub
+    markDirty()
+  }
+
+  /* 主标题：周刷 Boss 封面的大标题（两行，用回车分）。源里没有、只认手填；
+     清空就从条目里删掉，导出时也就不写，封面会退回模式默认的那句。 */
+  function setTitle(row, value) {
+    const v = String(value ?? '').replace(/\r/g, '').trim()
+    if (v) row.title = v
+    else delete row.title
     markDirty()
   }
 
@@ -2148,6 +2160,7 @@ export function useImageDict() {
     setLock,
     setStar,
     setSub,
+    setTitle,
     moveRow,
     canMove,
     isSeq,

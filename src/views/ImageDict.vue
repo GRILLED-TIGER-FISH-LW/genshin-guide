@@ -64,6 +64,7 @@ const {
   setName,
   setStar,
   setSub,
+  setTitle,
   moveRow,
   canMove,
   slotsOf,
@@ -451,6 +452,19 @@ onMounted(init)
               <el-text size="small" truncated class="min-w-0 flex-1 ah-text-muted">
                 编号 = 第几位，改完后面的依次让位
               </el-text>
+            </div>
+
+            <!-- 主标题：周刷 Boss 封面的大标题（两行文案），源里没有，只认手填 -->
+            <div v-if="tab === 'weekly'" class="grid gap-1">
+              <el-text size="small" class="ah-text-muted">主标题（周刷 Boss 封面）</el-text>
+              <el-input
+                :model-value="activeRow.title || ''"
+                type="textarea"
+                :rows="2"
+                placeholder="两行用回车分开，如：风魔龙 / 特瓦林"
+                aria-label="主标题"
+                @input="setTitle(activeRow, $event)"
+              />
             </div>
 
             <!-- 副名称：Boss 封面的第二行。源里没有这一列，只认手填 -->
