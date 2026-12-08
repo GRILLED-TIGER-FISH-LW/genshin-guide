@@ -187,13 +187,22 @@ export async function loadData() {
   const dict = window.IMAGE_DICT || {}
   const cardCfg = dict.config?.characters?.card
 
+  /* 仓库图只存文件名，文件夹在 config[type].folder 里 */
+  const folders = dict.config || {}
+  const fileSrc = (type, slot, o) => {
+    if (!o) return ''
+    if (o.file) return ((folders[type]?.folder || {})[slot] || '') + o.file
+    return o.url || ''
+  }
+
   const orders = {}
   const art = {}
   const namecards = {}
   for (const [key, item] of Object.entries(dict.characters || {})) {
     const name = item.name || key
     if (item.order) orders[name] = item.order
-    if (item.art?.url) art[name] = item.art.url
+    const artSrc = fileSrc('characters', 'art', item.art)
+    if (artSrc) art[name] = artSrc
 
     const cardKey = item.card?.key
     if (!cardKey || !cardCfg) continue
@@ -208,8 +217,10 @@ export async function loadData() {
   const weeklyTitle = {}
   for (const [key, item] of Object.entries(dict.weekly || {})) {
     const name = item.name || key
-    if (item.art?.url) weeklyArt[name] = item.art.url
-    if (item.bg?.url) weeklyBg[name] = item.bg.url
+    const a = fileSrc('weekly', 'art', item.art)
+    const b = fileSrc('weekly', 'bg', item.bg)
+    if (a) weeklyArt[name] = a
+    if (b) weeklyBg[name] = b
     if (item.title) weeklyTitle[name] = item.title
   }
 

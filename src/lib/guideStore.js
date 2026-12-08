@@ -218,7 +218,10 @@ export async function rematchMissing(d) {
 
   /* 大背景用的是名片图。注意规则在 config.characters.card 里 ——
      config.characters 那一层的 prefix/ext 是头像规则，拿它去拼 card.key 会拼出头像 */
-  const cardCfg = (await dictConfig('characters'))?.card
+  const charCfg = await dictConfig('characters')
+  const cardCfg = charCfg?.card
+  /* 立绘：字典里可能只存文件名，文件夹在 config.characters.folder.art */
+  const artSrc = entry?.art?.file ? (charCfg?.folder?.art || '') + entry.art.file : entry?.art?.url || ''
   const cardSrc = entry?.card?.alt && cardCfg?.alt ? cardCfg.alt : cardCfg
   const element = themeToElementName(d.theme)
 
@@ -227,8 +230,8 @@ export async function rematchMissing(d) {
   const tasks = []
 
   /* 立绘 */
-  if (!d.charImgManual && !d.charImgDeleted && entry?.art?.url) {
-    const url = entry.art.url
+  if (!d.charImgManual && !d.charImgDeleted && artSrc) {
+    const url = artSrc
     tasks.push(async () => {
       const meta = await loadImageMeta(url)
       return () => {
