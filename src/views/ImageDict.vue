@@ -13,6 +13,7 @@ import {
 import { ElMessageBox } from 'element-plus'
 import SyncReport from '../components/SyncReport.vue'
 import { useImageDict } from '../composables/useImageDict.js'
+import { numWidth } from '../lib/numBox.js'
 
 /* 图片字典编辑器 · 界面（全量走 Element Plus）
  * -------------------------------------------------------------------------
@@ -127,9 +128,6 @@ const conflicts = ref([])
 const useSource = ref([])
 
 const isCharTab = computed(() => tab.value === 'characters')
-
-/* 编号框宽度 = 位数 × 9px + 两侧内边距与步进按钮（44px）；四类共用同一个控件 */
-const orderWidth = computed(() => `${orderDigits.value * 9 + 44}px`)
 
 /* 地址框的草稿：只对「当前选中的那条 + 那个槽位」有效，切行 / 切换页签自动作废 */
 const draft = ref({ key: '', value: '' })
@@ -427,7 +425,8 @@ onMounted(init)
                 :min="isSeq(tab) ? 1 : 0"
                 size="small"
                 controls-position="right"
-                :style="{ width: orderWidth, minWidth: '56px' }"
+                class="num-box"
+                :style="{ width: numWidth(0, 10 ** orderDigits - 1) }"
                 aria-label="编号"
                 @change="setOrder(activeRow, $event)"
               />
@@ -474,7 +473,8 @@ onMounted(init)
                 :max="5"
                 size="small"
                 controls-position="right"
-                style="width: 88px"
+                class="num-box"
+                :style="{ width: numWidth(1, 5) }"
                 aria-label="星级"
                 @change="setStar(activeRow, $event)"
               />
