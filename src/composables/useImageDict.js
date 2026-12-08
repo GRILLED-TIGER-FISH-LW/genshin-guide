@@ -332,6 +332,17 @@ function escJs(s) {
     .replace(/\r?\n/g, ' ')
 }
 
+/* 多行字段专用（目前只有主标题 title）：换行要留下来。
+   escJs 是给单行字段写的 —— 它把换行拍平成空格，字典是「一条一行」的源码，
+   真换行会把文件写坏，所以这里转义成 \n 两个字面量，读回来仍是真换行。 */
+function escJsLines(s) {
+  return String(s ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '')
+    .replace(/\n/g, '\\n')
+}
+
 const kvSrc = (o) => `prefix: "${escJs(o.prefix)}", ext: "${escJs(o.ext || '')}"`
 const litSrc = (o) => `{ ${kvSrc(o)} }`
 
@@ -358,7 +369,7 @@ function litRow(row, dictKey = '') {
   if (row.star != null) p.push(`star: ${row.star}`)
   p.push(`order: ${row.order || 0}`)
   if (row.sub) p.push(`sub: "${escJs(row.sub)}"`)
-  if (row.title) p.push(`title: "${escJs(row.title)}"`)
+  if (row.title) p.push(`title: "${escJsLines(row.title)}"`)
   if (row.en) p.push(`en: "${escJs(row.en)}"`)
   if (row.url) p.push(`url: "${escJs(row.url)}"`)
   if (row.alt) p.push('alt: true')
