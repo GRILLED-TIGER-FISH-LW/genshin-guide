@@ -1,602 +1,403 @@
 # 清单文件：给 .github/workflows/reorg.yml 读的。五段，每段开头一行 == 段名 ==。
-#   MOVES    一行一条：旧路径 -> 新路径
-#   EDITS    一条一个块：### 文件路径，然后 <<<< 原文 >>>>，再 <<<< 新文 >>>>
-#            —— 这一段里不要写 # 注释行（会被当成文件路径）
-#            —— 一个 ### 只能跟一对块；同一文件要改多处，就重复写几遍 ### 路径
-#   NEWS     新建文件：### 路径 + 一段 <<<< 全文 >>>>（已存在就中止）
-#   DELETES  一行一个路径（文件或目录都行）
-#   CHECKS   一行一条命令，非 0 即中止
+#   MOVES / EDITS / NEWS / DELETES / CHECKS
 #
-# 清单名（workflow 里的 batch）：ui-consistency   → 分支 reorg-ui-consistency
+# 清单名（workflow 里的 batch）：slider-fix   → 分支 reorg-slider-fix
+# 基准：main @ 7b2f37e（ui-consistency 已合并）
 #
-# 基准：main @ c83078e（A 批 dict-bg + B 批 crop-tool 都已在里面）
+# ① 数字框宽度（真 bug）：上一版按「每个字 8px + 34」写死宽度，把 EP 的两条内边距
+#    （左 15 + 右 31 = 46px，`--small` + `is-controls-right` 的实际值）算漏了 ——
+#    0~100 这种三位数的框只剩十来像素，于是「只看得见一个半数字」，
+#    左边那截空白就是 EP 的 padding-left 15px。现在：
+#      · 新增 src/lib/numBox.js：numWidth(min, max) = 位数 × 7px + 36px
+#      · app.css 加一个 .num-box，只收紧两条内边距（控件仍是 EP 的 el-input-number）
+#      · SliderRow 与字典的「编号」「星级」全改用它，页面里不再写死 px；
+#        封面里漏掉的那行「文字亮度」也并进 SliderRow（现在一共 7 行）
+# ② 立绘裁切的缩放上限 300% → 500%（滑杆、输入框、双指缩放三处一起）。
+# ③ CHANGELOG 缩掉以前的流水账：12-07 / 12-05 / 11 月 / 10 月四条压成三行（14.8 KB → 5 KB）。
+# ④ AGENTS.md 同样缩：八条「上一批」历史并成三条、滑块约定改写成 SliderRow 版、
+#    末尾「图片处理待办」按现状重写（对位裁切与成就制作都已经搬完）。
 #
-# 这一批把提的 8 条一次改完：
-#   ① 周本 Boss 头像全掉图 —— 周本搬进「周刷 Boss」页签后，Boss 封面还只查「怪物」那本字典。
-#      findMonster 改成先查 monsters 再查 weekly（IMAGE_LIB.fromName 本来就是通用实现）。
-#   ② 字典「背景」槽没有标题 —— ImageDict.vue 里自己抄了一份 SLOT_LABEL，漏了 bg；
-#      顺手把每个槽位的地址框提示也分开写（背景只认仓库路径，没有代号可填）。
-#   ③ 导出按钮一律叫「导出图片」（立绘裁切原来是「导出裁切透明 PNG」、成就制作是「导出成就图片」）。
-#   ④ 立绘裁切的预览框跟封面不一样大 —— 它按底图自己的比例（2154×1320）撑，不是 16:9。
-#      改成 PreviewFrame 默认的 16:9，画布 object-contain 缩进去，两侧露棋盘格；
-#      手指位移改按「画出来那一块」换算（boxScale），不然拖动会飘。
-#   ⑤ 滑杆行统一：新建 src/components/SliderRow.vue（标题一行 + 滑杆 + 数值框 + 单位），
-#      一图流 / 两个封面 / 立绘裁切全用它；数值框宽度按「这一行最长的数字」算，
-#      不再写死 88px（-200 这种四字符刚好放下）。
-#   ⑥ 立绘裁切的素材小图从 16:9 的 w-14 改成正方的 size-9（跟字典列表一致）。
-#   ⑦ 其他一致性：网格开关从卡片里挪到右上工具栏（和封面的「参考线」同一位置、同一套样式）；
-#      槽位下面的长路径一律折行，不再 truncate。
-#   ⑧ CHANGELOG 改写：今天的事今天开一条（2026-12-08），12-07 那条不再续编号；
-#      条目只写「起因 / 经过 / 结果」三行。AGENTS.md 里把这条规则写死。
-#
-# 跑法（两种，挑一种）：
-#   ① 把这份文件整份覆盖到仓库根的 reorg-list.txt 再提交（跟以前一样，最省事）；
-#   ② 直接提交这份文件，Run workflow 时把「清单文件路径」填成 reorg-list-ui-consistency.txt；
-#   「清单名」填 ui-consistency → 分支 reorg-ui-consistency → compare 开 PR → Merge。
-#   这次有 1 个新建文件（SliderRow.vue），走 NEWS 段 —— 不用手动贴。
+# 跑法：内容覆盖到 reorg-list.txt（或提交后把「清单文件路径」填成这份的文件名），
+#      清单名填 slider-fix → 分支 reorg-slider-fix → compare 开 PR → Merge。
+# 有 1 个新建文件（numBox.js），走 NEWS 段 —— 不用手动贴。
 
 == MOVES ==
 
 == EDITS ==
-### src/lib/videoCover.js
-<<<<
-export async function findMonster(name) {
-  const lib = await imageLib()
-  if (!lib?.fromName) throw new Error('图标库缺少 fromName')
-  const found = await lib.fromName('monsters', name)
-  return { url: found?.dataURL || '', sub: found?.sub || '' }
-}
->>>>
-<<<<
-export async function findMonster(name) {
-  const lib = await imageLib()
-  if (!lib?.fromName) throw new Error('图标库缺少 fromName')
-  /* 先查「怪物」再查「周刷 Boss」：周本 Boss 现在住在自己的页签（weekly）里，
-     只查 monsters 会让 Boss 封面的头像整块空掉。两处都查，谁先命中用谁。
-     fromName 是通用实现（dict[type] + config[type] 的规则），两步都走得通。 */
-  let found = null
-  for (const type of ['monsters', 'weekly']) {
-    try {
-      found = await lib.fromName(type, name)
-    } catch {
-      found = null
-    }
-    if (found?.dataURL) break
-  }
-  return { url: found?.dataURL || '', sub: found?.sub || '' }
-}
->>>>
-### src/views/ImageDict.vue
-<<<<
-const SLOT_LABEL = { '': '头像', card: '名片', art: '立绘' }
->>>>
-<<<<
-const SLOT_LABEL = { '': '头像', card: '名片', art: '立绘', bg: '背景' }
-/* 地址框的提示按槽位给：立绘 / 背景都没有源可拼，只能粘仓库里的路径（背景连代号都没有） */
-const SLOT_HINT = {
-  '': '粘链接，或直接填代号',
-  card: '粘链接，或直接填代号',
-  art: '粘立绘链接，或仓库里的路径',
-  bg: '粘仓库里的路径，如 images/gi/backgrounds/xxx.webp',
-}
->>>>
-### src/views/ImageDict.vue
-<<<<
-/* 详情栏的槽位列由「这个分类有哪几格」推出来：
-   角色三个（头像 / 名片 / 立绘），武器与周刷两个（头像 + 立绘），其余只有头像 */
->>>>
-<<<<
-/* 详情栏的槽位列由「这个分类有哪几格」推出来（`slotsOf` 说了算）：
-   角色 头像 / 名片 / 立绘，武器 头像 / 立绘，周刷 Boss 头像 / 立绘 / 背景，
-   怪物 头像 / 背景，圣遗物只有头像 */
->>>>
-### src/views/ImageDict.vue
-<<<<
-                  :placeholder="meta.slot === 'art' ? '粘立绘链接，或仓库里的路径' : '粘链接，或直接填代号'"
->>>>
-<<<<
-                  :placeholder="SLOT_HINT[meta.slot] || '粘链接，或直接填代号'"
->>>>
-### src/views/ImageDict.vue
-<<<<
-                    :class="meta.slot === 'art' ? 'break-all' : 'truncated'"
->>>>
-<<<<
-                    :class="meta.slot ? 'break-all' : 'truncated'"
->>>>
-### src/views/ArtCrop.vue
-<<<<
-import PreviewFrame from '../components/PreviewFrame.vue'
-import DockCta from '../components/DockCta.vue'
->>>>
-<<<<
-import PreviewFrame from '../components/PreviewFrame.vue'
-import DockCta from '../components/DockCta.vue'
-import SliderRow from '../components/SliderRow.vue'
->>>>
-### src/views/ArtCrop.vue
-<<<<
- * 坐标语义跟老版一致：X / Y 是**覆盖图中心相对底图中心**的偏移（底图原尺寸的 px），
- * 缩放是百分比，导出时统一乘 1/缩放。
->>>>
-<<<<
- * 坐标语义跟老版一致：X / Y 是**覆盖图中心相对底图中心**的偏移（底图原尺寸的 px），
- * 缩放是百分比，导出时统一乘 1/缩放。
- *
- * 预览框和其它工具一样是 16:9（PreviewFrame 的默认比例）：底图不是 16:9 时
- * 画布按 contain 缩进去、两边露棋盘格。手指位移要按「画出来那一块」换算（boxScale），
- * 不能按外框 —— 不然图越扁，拖起来越飘。
->>>>
-### src/views/ArtCrop.vue
-<<<<
-const ratio = computed(() => (refSize.value.w || 16) / (refSize.value.h || 9))
-const status = computed(() => {
->>>>
-<<<<
-const status = computed(() => {
->>>>
-### src/views/ArtCrop.vue
-<<<<
-function onDown(e) {
-  if (!ovImg) return
-  pointers.set(e.pointerId, e)
-  cv.value.setPointerCapture(e.pointerId)
-
-  const r = cv.value.getBoundingClientRect()
-  const sX = cv.value.width / r.width
-  const sY = cv.value.height / r.height
->>>>
-<<<<
-/* 画布 CSS 盒 = 16:9 的框，画本身是 contain 进去的 —— 位移按画出来那块换算 */
-function boxScale() {
-  const el = cv.value
-  const r = el.getBoundingClientRect()
-  const ar = el.width / el.height
-  const cw = Math.min(r.width, r.height * ar)
-  const ch = cw / ar
-  return { sX: el.width / cw, sY: el.height / ch }
-}
-
-function onDown(e) {
-  if (!ovImg) return
-  pointers.set(e.pointerId, e)
-  cv.value.setPointerCapture(e.pointerId)
-
-  const { sX, sY } = boxScale()
->>>>
-### src/views/ArtCrop.vue
-<<<<
-      <PreviewFrame :ratio="ratio">
-        <canvas
-          ref="cv"
-          class="block size-full touch-none"
-          @pointerdown="onDown"
-          @pointermove="onMove"
-          @pointerup="onUp"
-          @pointercancel="onUp"
-        />
-
-        <template #toolbar>
-          <el-button type="danger" plain circle aria-label="重置" title="重置" @click.stop="reset">
-            <el-icon><Delete /></el-icon>
-          </el-button>
-        </template>
->>>>
-<<<<
-      <PreviewFrame>
-        <canvas
-          ref="cv"
-          class="block size-full touch-none object-contain"
-          @pointerdown="onDown"
-          @pointermove="onMove"
-          @pointerup="onUp"
-          @pointercancel="onUp"
-        />
-
-        <template #toolbar>
-          <el-button
-            :type="showGrid ? 'primary' : 'default'"
-            plain
-            circle
-            :aria-pressed="showGrid"
-            aria-label="辅助网格"
-            title="辅助网格"
-            @click.stop="showGrid = !showGrid"
-          >
-            <el-icon><Grid /></el-icon>
-          </el-button>
-
-          <el-button type="danger" plain circle aria-label="重置" title="重置" @click.stop="reset">
-            <el-icon><Delete /></el-icon>
-          </el-button>
-        </template>
->>>>
-### src/views/ArtCrop.vue
-<<<<
-                class="grid aspect-video w-14 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-                :class="refSrc ? 'border-line' : 'border-dashed border-line-2'"
-                aria-label="上传底图"
->>>>
-<<<<
-                class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-                :class="refSrc ? 'border-line' : 'border-dashed border-line-2'"
-                aria-label="上传底图"
->>>>
-### src/views/ArtCrop.vue
-<<<<
-                class="grid aspect-video w-14 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-                :class="ovSrc ? 'border-line' : 'border-dashed border-line-2'"
-                aria-label="上传覆盖图"
->>>>
-<<<<
-                class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-                :class="ovSrc ? 'border-line' : 'border-dashed border-line-2'"
-                aria-label="上传覆盖图"
->>>>
-### src/views/ArtCrop.vue
-<<<<
-          <div class="grid grid-cols-1 gap-3">
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
-              <el-text size="small" class="text-body">缩放</el-text>
-              <el-slider v-model="zoom" :min="5" :max="300" :step="1" :show-tooltip="false" />
-              <el-input-number v-model="zoom" size="small" :min="5" :max="300" :controls-position="right" />
-              <el-text size="small" class="ah-text-muted">%</el-text>
-            </div>
-
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
-              <el-text size="small" class="text-body">透明度</el-text>
-              <el-slider v-model="opacity" :min="0" :max="100" :step="5" :show-tooltip="false" />
-              <el-input-number v-model="opacity" size="small" :min="0" :max="100" :controls-position="right" />
-              <el-text size="small" class="ah-text-muted">%</el-text>
-            </div>
-
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
-              <el-text size="small" class="text-body">X 偏移</el-text>
-              <el-slider v-model="posX" :min="-2000" :max="2000" :step="1" :show-tooltip="false" />
-              <el-input-number v-model="posX" size="small" :min="-2000" :max="2000" :controls-position="right" />
-              <el-text size="small" class="ah-text-muted">px</el-text>
-            </div>
-
-            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
-              <el-text size="small" class="text-body">Y 偏移</el-text>
-              <el-slider v-model="posY" :min="-2000" :max="2000" :step="1" :show-tooltip="false" />
-              <el-input-number v-model="posY" size="small" :min="-2000" :max="2000" :controls-position="right" />
-              <el-text size="small" class="ah-text-muted">px</el-text>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <el-button size="small" @click="showGrid = !showGrid">
-                <template #icon><el-icon><Grid /></el-icon></template>
-                {{ showGrid ? '隐藏辅助网格' : '显示辅助网格' }}
-              </el-button>
-              <el-button size="small" @click="reset">
-                <template #icon><el-icon><Aim /></el-icon></template>
-                完全居中
-              </el-button>
-              <el-text size="small" class="ah-text-muted">{{ status }}</el-text>
-            </div>
-          </div>
->>>>
-<<<<
-          <div class="grid grid-cols-1 gap-3">
-            <SliderRow v-model="zoom" label="缩放" :min="5" :max="300" unit="%" />
-            <SliderRow v-model="opacity" label="透明度" :min="0" :max="100" :step="5" unit="%" />
-            <SliderRow v-model="posX" label="X 偏移" :min="-2000" :max="2000" unit="px" />
-            <SliderRow v-model="posY" label="Y 偏移" :min="-2000" :max="2000" unit="px" />
-
-            <div class="flex flex-wrap items-center gap-2">
-              <el-button size="small" @click="reset">
-                <template #icon><el-icon><Aim /></el-icon></template>
-                完全居中
-              </el-button>
-              <el-text size="small" class="ah-text-muted">{{ status }}</el-text>
-            </div>
-          </div>
->>>>
-### src/views/ArtCrop.vue
-<<<<
-<DockCta :disabled="!refSrc || !ovSrc" @click="exportPng">导出裁切透明 PNG</DockCta>
->>>>
-<<<<
-<DockCta :disabled="!refSrc || !ovSrc" @click="exportPng">导出图片</DockCta>
->>>>
-### src/views/Achievement.vue
-<<<<
-<DockCta :loading="exporting" :disabled="!bgSrc" @click="exportPng">导出成就图片</DockCta>
->>>>
-<<<<
-<DockCta :loading="exporting" :disabled="!bgSrc" @click="exportPng">导出图片</DockCta>
->>>>
-### src/views/VideoCover.vue
-<<<<
-import PreviewFrame from '../components/PreviewFrame.vue'
->>>>
-<<<<
-import PreviewFrame from '../components/PreviewFrame.vue'
-import SliderRow from '../components/SliderRow.vue'
->>>>
-### src/views/VideoCover.vue
-<<<<
-          <div class="grid gap-2">
-            <el-text size="small" class="ah-text-muted">立绘 X 位置</el-text>
-            <div class="flex items-center gap-2">
-              <el-slider class="min-w-0 flex-1" v-model="s.characterX" :min="0" :max="W" />
-              <el-input-number
-                v-model="s.characterX"
-                :min="0"
-                :max="W"
-                size="small"
-                controls-position="right"
-                style="width: 88px"
-              />
-              <el-text size="small" class="ah-text-muted shrink-0">px</el-text>
-            </div>
-          </div>
->>>>
-<<<<
-          <SliderRow v-model="s.characterX" label="立绘 X 位置" :min="0" :max="W" unit="px" />
->>>>
-### src/views/VideoCover.vue
-<<<<
-              <div class="grid gap-2">
-                <el-text size="small" class="ah-text-muted">X 位置</el-text>
-                <div class="flex items-center gap-2">
-                  <el-slider class="min-w-0 flex-1" v-model="f.x" :min="0" :max="W" />
-                  <el-input-number
-                    v-model="f.x"
-                    :min="0"
-                    :max="W"
-                    size="small"
-                    controls-position="right"
-                    style="width: 88px"
-                  />
-                  <el-text size="small" class="ah-text-muted shrink-0">px</el-text>
-                </div>
-              </div>
->>>>
-<<<<
-              <SliderRow v-model="f.x" label="X 位置" :min="0" :max="W" unit="px" />
->>>>
-### src/views/VideoCover.vue
-<<<<
-              <div class="grid gap-2">
-                <el-text size="small" class="ah-text-muted">缩放</el-text>
-                <div class="flex items-center gap-2">
-                  <el-slider
-                    class="min-w-0 flex-1"
-                    :model-value="Math.round(f.scale * 100)"
-                    :min="10"
-                    :max="200"
-                    @update:model-value="f.scale = $event / 100"
-                  />
-                  <el-input-number
-                    :model-value="Math.round(f.scale * 100)"
-                    :min="10"
-                    :max="200"
-                    size="small"
-                    controls-position="right"
-                    style="width: 88px"
-                    @update:model-value="f.scale = $event / 100"
-                  />
-                  <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
-                </div>
-              </div>
->>>>
-<<<<
-              <SliderRow
-                label="缩放"
-                :model-value="Math.round(f.scale * 100)"
-                :min="10"
-                :max="200"
-                unit="%"
-                @update:model-value="f.scale = $event / 100"
-              />
->>>>
-### src/views/VideoCover.vue
-<<<<
-              <div class="grid gap-2">
-                <el-text size="small" class="ah-text-muted">圆角</el-text>
-                <div class="flex items-center gap-2">
-                  <el-slider class="min-w-0 flex-1" v-model="f.rounded" :min="0" :max="100" />
-                  <el-input-number
-                    v-model="f.rounded"
-                    :min="0"
-                    :max="100"
-                    size="small"
-                    controls-position="right"
-                    style="width: 88px"
-                  />
-                  <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
-                </div>
-              </div>
->>>>
-<<<<
-              <SliderRow v-model="f.rounded" label="圆角" :min="0" :max="100" unit="%" />
->>>>
-### src/views/VideoCover.vue
-<<<<
-          <div class="mt-4 grid gap-2">
-            <el-text size="small" class="ah-text-muted">背景亮度</el-text>
-            <div class="flex items-center gap-2">
-              <el-slider class="min-w-0 flex-1" v-model="s.midBrightness" :min="-100" :max="100" />
-              <el-input-number
-                v-model="s.midBrightness"
-                :min="-100"
-                :max="100"
-                size="small"
-                controls-position="right"
-                style="width: 88px"
-              />
-              <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
-            </div>
-          </div>
->>>>
-<<<<
-          <div class="mt-4">
-            <SliderRow v-model="s.midBrightness" label="背景亮度" :min="-100" :max="100" unit="%" />
-          </div>
->>>>
-### src/views/VideoCover.vue
-<<<<
-          <div class="mt-4 grid gap-2">
-            <el-text size="small" class="ah-text-muted">背景模糊</el-text>
-            <div class="flex items-center gap-2">
-              <el-slider class="min-w-0 flex-1" v-model="s.midBlur" :min="0" :max="100" />
-              <el-input-number
-                v-model="s.midBlur"
-                :min="0"
-                :max="100"
-                size="small"
-                controls-position="right"
-                style="width: 88px"
-              />
-              <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
-            </div>
-          </div>
->>>>
-<<<<
-          <div class="mt-4">
-            <SliderRow v-model="s.midBlur" label="背景模糊" :min="0" :max="100" unit="%" />
-          </div>
->>>>
-### src/views/CharacterGuide.vue
-<<<<
-import PreviewFrame from '../components/PreviewFrame.vue'
->>>>
-<<<<
-import PreviewFrame from '../components/PreviewFrame.vue'
-import SliderRow from '../components/SliderRow.vue'
->>>>
-### src/views/CharacterGuide.vue
-<<<<
-            <div v-if="slot.key === 'charImg' && s.charImg" class="flex items-center gap-2">
-              <el-text size="small" class="ah-text-muted shrink-0">立绘左右偏移</el-text>
-              <el-slider v-model="s.imgX" class="min-w-0 flex-1" :min="-400" :max="400" />
-              <el-input-number
-                v-model="s.imgX"
-                :min="-400"
-                :max="400"
-                size="small"
-                controls-position="right"
-                style="width: 88px"
-              />
-              <el-text size="small" class="ah-text-muted shrink-0">px</el-text>
-            </div>
->>>>
-<<<<
-            <div v-if="slot.key === 'charImg' && s.charImg">
-              <SliderRow v-model="s.imgX" label="立绘左右偏移" :min="-400" :max="400" unit="px" />
-            </div>
->>>>
-### CHANGELOG.md
-<<<<
-### 2026-12-07 · 图片字典：识别码按分类重定（角色用中文名、怪物用代号）；编号可手填；副名称列；导出文件名统一
->>>>
-<<<<
-### 2026-12-08 · 图片处理两个子功能、字典背景槽、预览与控件统一
-
-- **起因**：① 「图片处理」只剩成就制作一个入口，老的「对位裁切」还留在工具页里；② 字典缺「背景」槽（地方传奇 / 周本连图鉴条目都不收，没有场景图可拼）；③ 几个子功能的预览框大小、滑杆行、缩略图形状、按钮文案各写各的。
-- **经过**：① 墨迹定位收进 `src/lib/ink.js`，两个封面的文字改用它；成就制作换成 SVG 画（预览即导出），字体区与封面同一行式；② 字典加 `bg` 槽（没有源规则，只认手填的仓库路径），详情栏缩略图统一 16:9；`reorg.yml` 加 `NEWS` 段，新文件也能走清单；③ 老的「对位裁切」搬成「立绘裁切」，和成就制作一起收进「图片处理」；④ 预览框一律 16:9，滑杆行抽成 `SliderRow`（数值框按位数自适应，不再写死 88px），导出按钮统一叫「导出图片」。
-- **结果**：首页四张卡（角色一图流 / 图片字典 / 封面制作 / 图片处理）；周本 Boss 的头像不再掉图（`findMonster` 同时查「怪物」和「周刷 Boss」两个页签）；所有子功能一套预览、一套滑杆、一套文案。
-
-### 2026-12-07 · 图片字典：识别码按分类重定（角色用中文名、怪物用代号）；编号可手填；副名称列；导出文件名统一
->>>>
-### CHANGELOG.md
-<<<<
-⑫ **两个封面的文字也改成按墨迹定位**：合集封面的标题块逐行用「字身框中心 + 墨迹半差」算基线（原来是 canvas 的 `textBaseline='middle'`，那是 x-height 的一半），视频封面的胶囊文字用 `inkDy()` 取代 `capFontSize * 0.35` 这个经验系数；换字体的墨迹缓存清理收进 `fonts.js` 的 `installFont` / `dropFont`。主标题 / 副标题 / 签名栏仍是显式基线（按眼睛调的位置，一行字本来就该用基线摆），不动。⑬ 字典四件事：① **武器加立绘槽**（主源 lunaris `weapongacha/UI_Gacha_EquipIcon_*.webp`、备用源 yatta 同名 `.png`；yatta 缺最新几把）—— 顺带把 `slotCfg()` 里「立绘没有自动源」那条特例收掉，改成读 `config[type].art`；② **新增「周刷 Boss」栏**（`weekly`）：头像走怪物图源、立绘自己裁好放 `public/images/gi/weekly/` 粘路径、同步跳过、新增只认代号 / 链接，副名称字段同样有；③ **序号统一成「位置」语义**（角色 / 怪物 / 周刷 Boss）：新增排末尾、改数字即插队、上移下移走同一套插入，怪物与周刷整列重编 1…N、角色只挪中间那段（保住两个旅行者共用的序号 1）；武器 / 圣遗物仍按编号；④ **Boss 封面的副标题跟着第一行走**：`autoSub2` 记住上一次自动写入的副名称，空着或还是那句就跟着换，手改过的不动、清空后恢复跟随。另外把成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧下拉）。⑭ 字典加**背景**槽（`bg`）：怪物 = 地方传奇的场景图、周刷 Boss = 副本图；两家园鉴站都没有这类图（lunaris 的资源树只有 23 类图标，yatta 没有 dungeon/domain 接口，`UI_DungeonPic_*` 各种命名全 404），所以**没有源规则**，只认手填的仓库路径（`public/images/gi/backgrounds/<中文名>.webp`）。详情栏槽位按分类给：角色 头像/名片/立绘、武器 头像/立绘、周刷 Boss 头像/立绘/背景、怪物 头像/背景；缩略图统一 16:9（短边铺满、长边裁、居中）。顺带给 `reorg.yml` 加了 `NEWS` 段（可新建文本文件，已存在则中止），以后新文件也能走清单了。⑮ **图片处理回来了，两个子功能**：①「立绘裁切」= 老工具页的「对位裁切」原样搬进 SPA（`src/views/ArtCrop.vue`，底图默认 121.沃雅妮莎、可换；覆盖图拖动 / 双指缩放 / 透明度 / 四分之一网格 / 完全居中；导出按「底图 ÷ 缩放」裁出透明 PNG）；②「成就制作」从首页一级工具降成它的第二个子功能（地址变 `#/image-tools/achievement`）。首页回到四张卡：角色一图流 / 图片字典 / 封面制作 / 图片处理。
->>>>
-<<<<
-
->>>>
-### AGENTS.md
-<<<<
-- **三个 md 的更新约定**：每批 reorg 合并后按需更新 `AGENTS.md`（最后合并 / 约定）、`README.md`（用户可见的功能说明）、`CHANGELOG.md`；`CHANGELOG` 一天只保留一条，同一天多次改动合并进同一条，与冒险之证一致。
->>>>
-<<<<
-- **三个 md 的更新约定**：每批 reorg 合并后按需更新 `AGENTS.md`（最后合并 / 约定）、`README.md`（用户可见的功能说明）、`CHANGELOG.md`；`CHANGELOG` 一天只保留一条，同一天多次改动合并进同一条，与冒险之证一致。
-  - **当天的改动当天记**：新的一天就新开一条 `### YYYY-MM-DD · 一句话标题`，**绝不**往昨天那条后面续编号（日期就对不上了，12-07 那条就吃过这个亏）。
-  - **一条只写三行**：`起因` / `经过` / `结果`，每行一两句话 —— 出了什么问题、怎么改的、现在什么样。别写 ①–⑮ 那种流水账，没人看得完。
->>>>
-
-== NEWS ==
 ### src/components/SliderRow.vue
 <<<<
-<script setup>
-import { computed } from 'vue'
-
-/* 滑杆行：标题一行，下面「滑杆 + 数值框 + 单位」。
-   一图流 / 两个封面 / 立绘裁切都用它 —— 以前每个页面各写一遍，
-   数值框还都写死 88px（比数字占的地方宽一大截）。
-
-   · v-model 直接绑一个数字；缩放这类「界面 100、数据 1」的在外面自己换算
-   · 数值框宽度按**这一行可能出现的最长数字**算（含负号），
-     所以 -200 ~ 200 是四字宽、-2000 ~ 2000 是五字宽，不再一律 88px
-   · 滑杆自己不带气泡：值就在旁边的框里，再浮一个反而挡手 */
-const props = defineProps({
-  label: { type: String, default: '' },
-  min: { type: Number, default: 0 },
-  max: { type: Number, default: 100 },
-  step: { type: Number, default: 1 },
-  unit: { type: String, default: '' },
-  modelValue: { type: Number, default: 0 },
-})
-defineEmits(['update:modelValue'])
-
 /* 8px 一个字 + 34px 给右侧步进按钮与内边距 */
 const numWidth = computed(() => {
   const digits = Math.max(String(Math.floor(props.min)).length, String(Math.floor(props.max)).length)
   return `${digits * 8 + 34}px`
 })
-</script>
-
-<template>
-  <div class="grid gap-2">
-    <el-text size="small" class="ah-text-muted">{{ label }}</el-text>
-    <div class="flex items-center gap-2">
-      <el-slider
-        class="min-w-0 flex-1"
-        :model-value="modelValue"
-        :min="min"
-        :max="max"
-        :step="step"
-        :show-tooltip="false"
-        @update:model-value="$emit('update:modelValue', $event)"
-      />
-      <el-input-number
-        :model-value="modelValue"
-        :min="min"
-        :max="max"
-        :step="step"
-        size="small"
-        controls-position="right"
-        :style="{ width: numWidth }"
-        @update:model-value="$emit('update:modelValue', $event)"
-      />
+>>>>
+<<<<
+/* 宽度 = 位数 × 7px（12px 字号下一个数字约 7px）+ 36px。
+   36 = 左内边距 6 + 右内边距 26（给步进按钮）+ 边框 2 + 余量 2。
+   ⚠️ 上一版按「每个字 8px + 34」算，把 EP 那两条内边距（15 / 31）算漏了 ——
+   0~100 那种三位数的框只剩十来个像素，只能看见一个半数字。 */
+const numWidth = computed(() => {
+  const digits = Math.max(String(Math.floor(props.min)).length, String(Math.floor(props.max)).length)
+  return `${digits * 7 + 36}px`
+})
+>>>>
+### src/components/SliderRow.vue
+<<<<
       <el-text v-if="unit" size="small" class="ah-text-muted shrink-0">{{ unit }}</el-text>
     </div>
   </div>
 </template>
+
+>>>>
+<<<<
+      <el-text v-if="unit" size="small" class="ah-text-muted shrink-0">{{ unit }}</el-text>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+/* 只收紧两条内边距，控件本身还是 EP 的 el-input-number：
+   EP 默认给「步进按钮」留 31px、左内边距再留 15px，一个三四位的数字用不了这么宽，
+   框里就空一大块（左边那截空白就是它）。
+   注意这是组件内部类，EP 大版本升级时回来核一眼。 */
+.num :deep(.el-input__wrapper) {
+  padding-left: 6px;
+  padding-right: 26px;
+}
+</style>
+
+>>>>
+### src/components/SliderRow.vue
+<<<<
+        size="small"
+        controls-position="right"
+        :style="{ width: numWidth }"
+>>>>
+<<<<
+        size="small"
+        controls-position="right"
+        class="num"
+        :style="{ width: numWidth }"
+>>>>
+### src/views/ArtCrop.vue
+<<<<
+            <SliderRow v-model="zoom" label="缩放" :min="5" :max="300" unit="%" />
+>>>>
+<<<<
+            <SliderRow v-model="zoom" label="缩放" :min="5" :max="500" unit="%" />
+>>>>
+### src/views/ArtCrop.vue
+<<<<
+    zoom.value = Math.min(300, Math.max(5, Math.round(pinchZoom * k)))
+>>>>
+<<<<
+    zoom.value = Math.min(500, Math.max(5, Math.round(pinchZoom * k)))
+>>>>
+### CHANGELOG.md
+<<<<
+- **起因**：① 怪物在字典里按 ID 存，而同一张图标常对应好几个编号（lunaris 842 条里 69% 的图标被多条共用），编号只能靠记忆手敲；② 真做出来才发现**编号这条路走不通**：地方传奇（斑劫 / 拉斯科尔尼科夫这类）在 lunaris、yatta、genshin-db 三家园鉴站里全都没有条目，B 站 WIKI 收它们但页面里根本不写编号 —— 源里查不到，反查就是个半残功能；③ 角色拿头像代号当键（`Ambor` / `Noel` / `Feiyan`），这些内部写法本身就不准；④ Boss 封面的第二行（副名称）没地方存。
+- **经过**：① 先做过一版「查编号」（按代号查 lunaris 的 2 区条目、只改编号不改名），按上面的结论**整个撤掉** —— 详情栏的按钮、候选弹窗、`subType` 字段、`lookupOrders` / `pickOrder` 全删。② 识别码按分类重定：**角色 = 中文名**（名字空着才退英文名 `en`、最后才退代号）、**武器 / 圣遗物 = 编号**、**怪物 = 代号**。③ 怪物：`order` 退化成 **1…N 的顺序号**，详情栏不给数字框，改成「上移 / 下移」，移动后统一重排；新增排到末尾；同代号再加会选中已有那行而不是建第二行；删除后也重排；老字典（键是 8 位编号）读入时按原编号升序重排成 1…N，旧编号直接丢掉。④ 角色：字典键从代号换成中文名，导出成 `"安柏": { name: "安柏", key: "Ambor", en: "Amber", … }`；改名就是换身份，靠 `commitName` 里的 `reselect` 兜住；同步仍按名字合并，代号对不上只记一条「代号冲突」让你挑。⑤ 字典行加可选字段 `sub`（副名称，手填）：怪物页签多一行输入框，导出写进条目、导入读回来；Boss 模式第一行匹配成功后，**第二行空着才**用它补。⑥ 怪物编号改成和其余三类一样的手填数字框（同一个 `el-input-number`），填的是**第几位**：改成 20，原来的 20 变 21、21 变 22，后面的依次让位，整列永远 1…N 连续（上移 / 下移等于把编号 ±1，走同一套插入逻辑）；编号框宽度按当前分类的最大位数自适应（角色 3 位、武器 / 圣遗物 5 位、怪物 1–2 位，不再是写死的 112px）。⑦ 怪物列表行显示副名称，没填的挂一个「缺副名称」标签。⑧ 导出文件名统一（日期戳一律 `YYYYMMDD`）：**角色一图流** = `001.兹白_20261207.png`（三位编号**.**角色名，编号取字典 order、查不到就只用名字，和导出的配置 JSON 同一套）；**视频封面** = 两条副标题用 `_` 拼 + 日期（`No.001_兹白_20261207.png` / `虹彩史莱姆_创造之光的余晖_20261207.png` / 自定义的两行同理），**合集封面** = 主标题 + 副标题 + 日期；封面系的配置 JSON 与 PNG 同名、只换扩展名。点号只用在「编号.角色名」这一种。顺带把 Boss 头像的 `scale` 定稿成 **0.56**，临时的 `?dbg=avatar` 调试入口连同滑杆一起删掉。⑨ `tidySrc()` 化简链接时把代号写回 `key`（原来只清 url 不记代号，一条「有链接、没代号」的老行会变成两头空 —— 缩略图整块空白，切备用源也没用）；「日志」弹窗顶部加一块**图源自检**：三个源（主源 / 备用源 / 立绘官网直链）的样张、地址为空的格子、当前页签抽 4 条真地址，失败再补一次 `no-cors` 的 fetch，把「设备到不了」和「代号错了」分开。⑩ **成就制作**从「图片处理」的子功能搬成独立工具：`src/views/Achievement.vue` + `src/lib/achievement.js` + 新增共享的 `src/lib/ink.js`（墨迹度量）；画法从 canvas 换成 SVG（预览即导出，字体走仓库下拉 + 导出内嵌 `@font-face`），底图与位置全按比例、底图换分辨率不跑，第二行支持手动回车换行（所有行同一个 x，往下排不顶上一行），导出 3 倍图、文件名 `成就名_YYYYMMDD.png`；另带一个 `?dbg=ach` 调试面板（上传演示图叠着对字号 / 颜色 / 位置，带实时读数与参数导出）。同时把首页与路由里的**图片处理 / 图表 / 角色梯队**摘掉（三份 `public/tools/*.html` 源码故意保留未删），全站不再有 iframe 工具。⑪ 成就制作**定稿**：两行写死在 `2137×477` 的底图上（第一行 95px @ (630, 70)、第二行 120px @ (630, 180)，行距 1.0，仍按比例存以便换分辨率），`?dbg=ach` 调试面板整块删掉。**预览框**改成按画面比例自适应（`ratio` 可选，默认仍是 16:9，只有成就制作传自己的 `W / H`），底纹由深色换成**白灰棋盘格**，透明区一眼看得出 —— 合集封面「没有底图时铺的那层深色垫底」也一起撤了（现在没内容就是透明，导出即透明 PNG；视频封面那层深色是海报设计的一部分，保留）；顺带删掉误传的 `public/images/gi/achievement/1.txt`。
+- **结果**：怪物不靠编号也排得清清楚楚（编号就是第几位，插一行进去后面的自动让位）；角色一眼认得出谁是谁；副名称有地方存、Boss 封面第二行能自动带出来；Boss 头像大小定型；四类导出（一图流图 / 一图流配置 / 封面图 / 封面配置）的文件名一眼能看出是谁的、哪天的；「无图」也分得清是取不到图、代号写错、还是那一格的代号丢了（以前这三种在页面上长得几乎一样）；成就卡片能在页面上对着演示图把字号、颜色、位置调到位，首页只剩四个已经搬好的工具。
+>>>>
+<<<<
+- **起因**：怪物在字典里按 ID 存，可同一张图标常对应好几个编号，编号只能靠记忆手敲；地方传奇这类连图鉴条目都不收，按编号走根本行不通。
+- **经过**：撤掉「查编号」那一版；识别码按分类重定（角色 = 中文名、武器 / 圣遗物 = 编号、怪物 = 代号），序号统一成「位置」语义；字典行加 `sub`（副名称），怪物编号改手填、改谁谁插队、整列始终 1…N；导出文件名统一成 `编号.名字_YYYYMMDD`；Boss 头像 `scale` 定稿 0.56、`?dbg=avatar` 删掉；`tidySrc()` 化简链接时把代号写回 `key`（原来只清 url 不记代号，会两头空），日志里加一块「图源自检」。
+- **结果**：怪物不靠编号也排得清楚；角色一眼认得出；四类导出文件名统一；「无图」的三种病能在日志里分开看。
+>>>>
+### CHANGELOG.md
+<<<<
+- **起因**：① 一图流「时之沙 / 空之杯 / 理之冠」三个图标外面有一圈白边，看着发糊；② 这三个图标在 `ui-icons.js` 里只存了 `<path>` 的 `d` 串、键名还是 `flower` / `cup` / `crown`，元素键名是 `fire` / `water` / `wind` 这一套，对着代码认不出谁是谁；③「先选一个元素、导入字典，改成『无』再导入一次」，旧的元素底图不消失；④ 白边删掉、图标放大之后仍然不对：三个图标跟旁边的标题字对不齐，换字体（原神补全、汉仪文黑 85W）后整张卡的文字还会整体偏高。
+- **经过**：① 三个主词条图标改成**存完整的一句 `<svg viewBox="0 0 1024 1024">…</svg>`**（保留 `p-id`，去掉 `t` / `class` / `width` / `height`），`pathIcon()` 改名 `inlineIcon()` 并原样内嵌成子 `<svg>`，位置大小交给 `x/y/width/height`、缩放交给 viewBox、`fill` 写外层由 `<path>` 继承；键名统一成官方写法（`artifact` → `sands` / `goblet` / `circle`，元素 → `pyro` / `hydro` / `anemo` / `electro` / `dendro` / `cryo` / `geo` / `none`），`elementColors` 第三列同步。② 白描边删掉：`stroke-width="12"` 是 1024 视框里的值，落在 12 个卡片单位的图标上只有 0.14px，只会被抗锯齿成灰白；而这些图标是线条型，`stroke` 会沿每根线（连同镂空边缘）各描一圈，SVG 滤镜 `feMorphology` 在 Safari 导出时又不可靠。③ 金边最后做成**实心垫片**：离线把三条路径光栅化 → 从画布四边灌水把线条之间的空隙全部灌平，得到实心剪影 → 按圆形结构元外扩 1 个视觉像素 → 取外轮廓、道格拉斯-普克简化，写成 `sandsPad` / `gobletPad` / `circlePad` 画在图标底下（颜色取标题字色 `LAYOUT.labelColor` = `#FFE898`），内部镂空也填金；`iconSize` 12 → 18 → **16**（与标题字同一档，垫片四周各 1px，整体占位 18）。④ 视觉居中：`dominant-baseline="middle"` 取的是 x-height 的一半，换字体就偏，改成量墨迹框（`actualBoundingBoxAscent/Descent`）反推字母基线 —— 单行按串算（`inkDy`）、多行整块共用一个偏移（`inkDyLines`），全部显式写 `baseline="alphabetic"`；三个图标另存墨迹包围盒 `*Box`，按墨迹中心反推绘制原点（它们本来就不在视框中心：沙漏偏下 19、杯偏下 34、冠偏左 7 偏上 22），命座数字那半个像素的补丁也一起删了。⑤ bug 在 `rematchMissing()`：元素图任务只在 `element` 非空时排队，改成「无」时旧 URL 一直留在 `nameBgImg` 上；改成 if / else，没有元素就推一个「清空」任务。
+- **结果**：三个图标存的就是用户给的原 SVG（可直接对照），外面一圈 1px 金边、镂空填金，导出所见即所得；键名与官方一致；任何字体下文字与图标都是视觉居中，不再靠「偏了多少个像素」的经验值；元素改成「无」再补素材，旧底图会正确消失。
+>>>>
+<<<<
+- **起因**：一图流「时之沙 / 空之杯 / 理之冠」三个图标外面有白边、看着发糊；`ui-icons.js` 里只存了 `<path>` 的 `d` 串，键名还是 `flower` / `cup` / `crown`，跟元素那套 `fire` / `water` / `wind` 对不上。
+- **经过**：改成存完整的一句 `<svg viewBox="0 0 1024 1024">…</svg>`（保留 `p-id`），`pathIcon()` 改名 `inlineIcon()` 原样内嵌；位置大小交给 `x/y/width/height`；元素底图重画；键名与官方对齐。
+- **结果**：存的就是原 SVG，外面一圈 1px 金边、镂空填金，导出所见即所得；任何字体下文字与图标都视觉居中。
+>>>>
+### CHANGELOG.md
+<<<<
+- **起因**：老架构是「原生 JS + HTML + iframe」，设计系统散在 `shared/css/` 里，改一次样式要到处排查；四张 txt 各管一段数据，字典当不了唯一真源；角色一图流、视频封面、合集封面还是独立页面，与 SPA 是两套东西。
+- **经过**：
+  - **骨架**：整站重建成 Vite + Vue 3 + vue-router(hash) + Tailwind 4，设计系统换成 `tokens.css`（与冒险之证逐字节相同）；日志类资源改走构建期虚拟模块；未搬的工具由 `FrameLayer` 常驻托管。
+  - **搬家**：图标字典编辑器 → 封面制作（视频 / 合集）→ 角色一图流，三批都按「纯绘制引擎进 `src/lib/`、页面进 `src/views/`、预览与导出共用同一份 SVG」搬完；四张 txt 退休，字典扩成「原神图片通用字典」（角色行三个槽位、key 改代号、地址按 `prefix + 代号 + ext` 拼、四个分类各配主源 / 备用源）；素材目录按游戏归拢，logo 与字体改成构建期扫目录，站点图标收进 `public/icons/`。
+  - **回归 EP**：抽屉 / 顶栏 / 首页 / 图片字典 / 一图流全部换成 EP 组件，删掉七个自造件；首页按冒险之证一比一（`el-row` + `el-col`、手机严格 3:2）；装中文语言包 `locale: zhCn`，日期换 `el-date-picker type="month"`。
+  - **配色与控件**：令牌全量对齐 Claude 官方七色，选中态定成一套（`accent-soft` 垫色 + `accent-strong` 文字）；凹槽类表面统一复用 `--color-sunken`（暗色值 `#1f1e1b` → `#2f2b24`）；控件跟所在的面同色、只靠一条描边区分，所有 `color-mix` 换成写死混色（iOS < 16.2 会算成无效值，暗色下输入框没边框）；7 个滑块换成「拖动条 + 数字框 + 单位」。
+  - **细碎修正**：相邻按钮 12px 边距归零、页头五个按钮改 6 格栅格、抽屉间距 60px → EP 的 20px 一层、怪物退出源匹配且链接只存代号、一图流补回「从字典补素材」并修「改完序号详情栏被关掉」、视频封面「草稿存不进 / 字体不重取 / Logo 旧路径 / 参考线进导出」四修、首页 `el-row` 的 gutter 负边距与 12px 内边距叠在同一个盒子上导致横向滚动条（拆两层 + 关掉滚动条）。
+- **结果**：站点从「多页 + iframe」变成单一 Vue 应用，老 hash 书签免费兼容；字典成为图片唯一真源；三个工具共用同一套控件与预览框，预览与导出不再两套逻辑；全站只剩官方七色，夜间模式看得清、控件与所在的对齐。
+>>>>
+<<<<
+- **起因**：老架构是「原生 JS + HTML + iframe」，样式散在 `shared/css/`，改一次要到处排查。
+- **经过**：整站重建成 Vite + Vue 3 + vue-router(hash) + Tailwind 4；三个工具按「纯绘制引擎进 `src/lib/`、页面进 `src/views/`」搬家；抽屉 / 顶栏 / 首页 / 字典 / 一图流全量回归 EP，删掉七个自造件；令牌对齐 Claude 七色，选中态定成一套；间距、栅格、图标那一堆细碎修正一并做完。
+- **结果**：站点从「多页 + iframe」变成单一 Vue 应用，老 hash 书签免费兼容；字典成为图片唯一真源；三个工具共用同一套设计系统。
+>>>>
+### CHANGELOG.md
+<<<<
+- **起因**：四个工具各自维护样式；共享 CSS 只有变量、没有控件层；主题切换会闪白；下拉面板会被祖先的 `overflow` 裁掉；图标来源与档位不统一。
+- **经过**：`shared/` 拆成 1 个令牌入口 + 7 个组件层，确立刻度令牌（`--h-ctl` / `--gap-*` / `--fs-*` / `--icon-*` / `--z-*`）、状态类 `.is-*`、全站禁 `margin` 改走 `gap`；新增 `dropdown.js`（实测闭环定位）与 `theme-init.js`（首帧防闪白）；角色卡拆成 `consts.js` / `svg.js` / `app.js` 三层；所有工具页加资源加载器，外链走时间戳 URL；封面背景模糊改 Canvas 预生成；文字按钮收图标统一走 `.btn-collapse`；`tools/map-editor/` 改名 `icon-editor` 并升到 v5。
+- **结果**：四个工具共用同一套设计系统，视觉一致；主题切换不闪白；下拉不再被裁；`icon-dict.js` 的导出格式与两个仓库对齐。这批约定后来整个换成了 Vue 侧的 `tokens.css` + 控件层（见 11 月）。
+>>>>
+<<<<
+- **起因**：四个工具各自维护样式；共享 CSS 只有变量、没有控件层；主题切换会闪白；下拉面板被祖先的 `overflow` 裁掉。
+- **经过**：`shared/` 拆成 1 个令牌入口 + 7 个组件层，确立刻度令牌；统一控件高度、焦点样式、主题切换时机。
+- **结果**：四个工具共用同一套设计系统，视觉一致；主题切换不闪白；下拉不再被裁；`icon-dict.js` 的导出格式与两个仓库对齐。
+>>>>
+### AGENTS.md
+<<<<
+- **最后合并**：`ux-fix` —— ①间距只留一层（优先 EP 默认）：抽屉的 32+20+8 三层压成 EP 的 20px 一层（header `margin-bottom: 0`、nav `padding: 0`）；②首页卡片手机端**严格 3:2**（`aspect-ratio: 3/2` + 320px 级兜底 `min-height:108px`），电脑端高度固定成手机那档 118px、宽度自适应 —— 行高/字号/图标/内边距都没动，靠把标题压到 5 字以内（「图片字典编辑器」→「图片字典」）、描述压到 6 字来装下；③清掉没必要的说明文字：图片字典三个槽位的长 hint、新增弹窗开头那段、命座标题的「（点击圆圈点亮）」。
+- **上一批**：`zh-locale` —— `main.js` 给 Element Plus 装中文语言包：`import zhCn from 'element-plus/es/locale/lang/zh-cn'` + `app.use(ElementPlus, { locale: zhCn })`。日期面板的月份名 / 星期名、`el-empty` 默认空态、`el-select` 的「No data / Loading」、EP 自带按钮文案全部变中文。**新写页面不用再管**：只要走 EP 组件就自动是中文。
+- **上一批**：`guide-ep-2` —— 角色卡一图流手机端收尾：①分区页签外面那层壳改成和卡片一致（`mx-3` + 圆角 + 边框，不再左右顶到屏幕边）；②制作日期换 `el-date-picker type="month"`（只选到月，老数据 `YYYY-MM-DD` 在归一化时截成 `YYYY-MM`）；③外观文字 / 天赋 / 词条在手机上也并排（2 / 3 / 3 列），面板主属性与数值框同一排、副属性两列；④散搭与「x 号位主角色」不再用强调色；⑤各面板末尾的说明文字去掉；⑥命座圆 28 → 24px。
+- **上一批**：`guide-ep` —— 角色卡一图流（`CharacterGuide.vue`）全量回归 EP：页签改一行 `el-segmented`（窄屏横滑）、预览框工具栏 4 个 `el-button circle`（补素材 / 导入配置 / 导出配置 / 清空）、表单区 `el-form` + `el-form-item` + `el-input`、元素配色 `el-radio-group`（选项里仍是元素 SVG）、字体 `el-select`、立绘偏移 `el-slider` + `el-input-number`、面板主属性 `el-radio-button`、两个确认框 `ElMessageBox`；命座圆 36px → 28px（数字仍是正文 12px）。出图只动一处：命座点亮底框 `fill-opacity` 0.25 → 0.5（预览与导出同一份 SVG）。补素材整段重写：三个入口（首屏草稿 / 在线存档 / 导入配置）都补，判定改成「`*Manual` / `*Deleted` 才保留，其余按当前字典重算」，过程改 **6 路并发 + 一次性写回**（原来是串行，一张一张蹦）。删掉 `Btn` / `Field` / `Dropdown` / `Modal` / `Slider` / `Icon` / `Seg` 七个自造件。
+- **上一批**：`dict-ep-2` —— 图片字典三处收尾：①页头 5 个按钮改成 `grid-cols-6`（「从源匹配 / 新增」各占 3 格，「日志 / 载入 / 导出」各占 2 格），手机上一律两行对齐；②去掉「整条冻结」（界面与调用都删，`lock` 字段只在读到旧数据时保留）；③序号（编号）的 `:max="9999"` 去掉 —— 圣遗物 / 武器 / 怪物的编号是 5–8 位，卡在 9999 就没法用；输入框加宽到 112px，星级挪到第二行，名字那栏才有空间。顺带在 `app.css` 里把 EP 相邻按钮的 12px 左边距归零（和 `gap` 叠加会一大一小）。
+- **上一批**：`dict-ep` —— 图片字典编辑器全量回归 EP：搜索 / 页签 / 筛选（`el-input` + 两个 `el-segmented`）、5 个 `el-button`、列表 `el-image`（带预览）+ `el-tag` + `el-empty` + `v-loading`、详情 `el-input-number`（序号、星级）、`el-input`、`el-checkbox`；确认改 `ElMessageBox`，两个自造 `Modal` 改 `el-dialog`；`SyncReport` 内部改 `el-dialog` + `el-collapse`；`useToast` 内部换 `ElMessage` 并删掉 `ToastHost`（30+ 个调用点一行没改）。同时修「地址框看不出当前值 / 内容一更新就弹回列表」：框里显示已保存的值（只有代号时按源拼出完整链接），新增 `reselect(row)` 在代号变化后把选中带过去。旅行者头像改名 `旅行者.webp`，字典键 `Traveler` → `旅行者`（`FORCED_LOCAL` 同步，否则会多出一条）。
+- **上一批**：`bg-fix` —— 「控件跟所在的面同色」：`el-segmented` 的垫色改回卡片色 `--color-surface`（= 所在 `el-card` 大框的底：白天亮米白、夜里浅黑灰）并补一条和卡片一样的 1px 描边；选中项回到 EP 默认（`primary` 实心 + 白字），与「小字号 / 大字号」那组单选框一致。`el-slider` 轨道改用 `--el-border-color`（= 文本框边框那条）。顺手清掉 `app.css` 里所有 `color-mix`（老浏览器无效值 —— 暗色下 `--el-border-color` 因此坏掉，整套输入框没有边框）与过期的 `--el-color-primary-rgb`（还是旧强调色 `204, 120, 92`）。
+- **上一批**：`palette-fix` —— 令牌对齐 Claude 官方七色：`accent` 由手调的 `#cc785c` 换成 Orange `#d97757`（`accent-soft` 12% → 16%）、`success` 换 Green `#788c5d`、新增 `info` Blue `#6a9bcc`；中性色改成「两个纯色之间对半混」（`canvas` = Light+Light Gray、`surface-2`/`sunken`/`line` = Light Gray、`line-2` = Light Gray+Mid Gray），暗色 `canvas` → Dark `#141413`、`sunken` → `#302d27`；删掉调色板外的 `accent-teal` / `accent-amber`。**选中态统一成 accent-soft 垫色 + accent-strong 文字**（抽屉菜单加左侧 2px 竖条），修「选中项看着发灰」；`el-segmented` 轨道用 sunken、选中项用 accent-soft。
+- **上一批**：`fill-fix4` —— 凹槽类表面统一复用 `--color-sunken`（暗色值 `#1f1e1b`→`#2f2b24`；原来与卡片同值，滑块轨道 / segmented 选中项 / hover / collapse 底在夜里全看不见），删掉上一批新造的 `--color-well(-strong)`；`el-slider` / `el-segmented` 的变量直接盖在组件上。视频封面 7 个滑块弃用 `show-input`，改「拖动条 + `el-input-number` 88px + 单位文字」。
+- **上一批**：`home-unify` —— 首页与两个封面工具回归 EP。首页：卡片固定 132px（标题/描述各最多两行，描述统一压到 12 个汉字以内、一句话说清用途）、顶栏 `el-button circle`、抽屉回默认头部、暗色三件套（`dark/css-vars.css` + `useTheme` 与 `index.html` 首帧同时切 `html.dark`）、全站 `line-3` 改 `line-2`（令牌不存在，类不生成）。合集封面 + 视频封面的自造控件全部换 EP；修合集封面「模糊背景画布比目标大 2×pad，模糊核边界外透明 → 整张画进去就透边」与「缓存存裸 canvas → 导出 drawImage 报参数类型错」。
+>>>>
+<<<<
+- **最后合并**：`ui-consistency` —— 滑杆行抽成 `SliderRow`、预览框一律 16:9、导出按钮一律「导出图片」、周本 Boss 头像改查「怪物 + 周刷 Boss」两个页签。
+- **上一批**：`dict-bg` / `crop-tool` —— 字典加「背景」槽（无源，只认手填的仓库路径）；「图片处理」回到首页，两个子功能都是 SPA 组件（见下面那张表）。
+- **再往前**：`home-unify` → `fill-fix4` → `palette-fix` → `bg-fix` → `dict-ep` → `dict-ep-2` → `guide-ep` → `guide-ep-2` → `zh-locale` → `ux-fix`，一串「回归 EP」的收尾批，细节都在 `CHANGELOG.md` 里，这里不再重复。结论只有一句：**界面控件全用 EP，故意自造的只剩下面点名的四个。**
+>>>>
+### AGENTS.md
+<<<<
+- **滑块**：不用 `el-slider` 的 `show-input`（它的数字框宽度被 EP 写死在 130px 里，也塞不进单位）。一律「`el-slider class="min-w-0 flex-1"` + `el-input-number style="width: 88px" size="small" controls-position="right"` + 单位 `<el-text class="shrink-0">`」三项一行，两个控件绑同一个值；标签里不写单位，单位单独显示。
+>>>>
+<<<<
+- **滑块**：一律用 `src/components/SliderRow.vue`（标题一行 + `el-slider` + `el-input-number` + 单位），别在页面里手写这一行。数值框宽度按「这一行最长的数字」算：`位数 × 7px + 36px`（36 = 左内边距 6 + 右内边距 26 + 边框 2 + 余量 2），并把 EP 默认的 15 / 31 两条内边距收紧 —— EP 一个三位数也要占掉 46px 空白，框看着就空。别用 `el-slider` 的 `show-input`（数字框被写死 130px，也塞不进单位）。
+>>>>
+### AGENTS.md
+<<<<
+## 九、待办：图片处理功能拆分
+
+状态：**只记录，不动代码**。等图标匹配这批稳定后单独开一批，细节走「我问 → 你答」再出清单。
+
+- **背景修改** `background` 保留，但只服务角色头像 / 武器 / 圣遗物：加文本输入框从字典匹配图片，星级颜色与渐变也走字典；保留点预览框手动上传、手动改星级。
+- **双图羽化** `blend` 删除。
+- **对位裁切** `overlay` 全功能保留：缩放 100 = 短边占满画布对应边，另加旋转角度拖动条。
+- **图层拼接** `collage` 保留。
+- **武器展示卡 / 武器图标 / 成就制作** 独立出去（属于「创造图片」而不是「修改图片」）。
+- 全站通用：有 alpha 通道的地方，**预览**画灰白棋盘格，导出仍是真透明。
+- 顺带要修的旧账：旧页 `TOOL_LIST` 只有 6 条而 SPA `router.js` 写了 7 条（`weapon-icon` / `weapon-card` 的拆分）；旧页没有任何 `postMessage`，抽屉里点子工具切不动页、高亮也不跟随；「图层拼接」与「高清图层拼接」名称不统一。缺的旧 HTML 由用户补交。
+>>>>
+<<<<
+状态：**只记录，不动代码**。等定下来再单独开一批。
+
+- 还没搬的只剩两个：**背景修改**（`background`，只服务角色头像 / 武器 / 圣遗物）和**图层拼接**（`collage`）；**双图羽化**（`blend`）决定删掉。
+- 「对位裁切」已经搬成 `#/image-tools/crop`、「成就制作」也是 SPA 组件 —— 这两条不再是待办。
+- 全站通用：有 alpha 通道的地方，预览画灰白棋盘格，导出仍是真透明（`PreviewFrame` 已经这么做）。
+>>>>
+### src/styles/app.css
+<<<<
+/* EP 会给相邻的 .el-button 自动加 12px 左边距
+>>>>
+<<<<
+/* 紧凑数字框（el-input-number）：EP 默认给步进按钮留 31px 右内边距、再留 15px 左内边距
+   （--small + is-controls-right 的实际值），一个三四位的数字用不了这么宽 ——
+   框里空一大块，数字反倒被挤得看不见。这里只收紧两条内边距，
+   宽度由 src/lib/numBox.js 的 numWidth() 按位数算，页面里别再写死 px。 */
+.num-box .el-input__wrapper {
+  padding-left: 6px;
+  padding-right: 26px;
+}
+
+/* EP 会给相邻的 .el-button 自动加 12px 左边距
+>>>>
+### src/components/SliderRow.vue
+<<<<
+import { computed } from 'vue'
+>>>>
+<<<<
+import { numWidth } from '../lib/numBox.js'
+>>>>
+### src/components/SliderRow.vue
+<<<<
+/* 宽度 = 位数 × 7px（12px 字号下一个数字约 7px）+ 36px。
+   36 = 左内边距 6 + 右内边距 26（给步进按钮）+ 边框 2 + 余量 2。
+   ⚠️ 上一版按「每个字 8px + 34」算，把 EP 那两条内边距（15 / 31）算漏了 ——
+   0~100 那种三位数的框只剩十来个像素，只能看见一个半数字。 */
+const numWidth = computed(() => {
+  const digits = Math.max(String(Math.floor(props.min)).length, String(Math.floor(props.max)).length)
+  return `${digits * 7 + 36}px`
+})
+
+>>>>
+<<<<
+
+>>>>
+### src/components/SliderRow.vue
+<<<<
+        class="num"
+        :style="{ width: numWidth }"
+>>>>
+<<<<
+        class="num-box"
+        :style="{ width: numWidth(min, max) }"
+>>>>
+### src/components/SliderRow.vue
+<<<<
+
+<style scoped>
+/* 只收紧两条内边距，控件本身还是 EP 的 el-input-number：
+   EP 默认给「步进按钮」留 31px、左内边距再留 15px，一个三四位的数字用不了这么宽，
+   框里就空一大块（左边那截空白就是它）。
+   注意这是组件内部类，EP 大版本升级时回来核一眼。 */
+.num :deep(.el-input__wrapper) {
+  padding-left: 6px;
+  padding-right: 26px;
+}
+</style>
+
+>>>>
+<<<<
+
+>>>>
+### src/views/ImageDict.vue
+<<<<
+import { useImageDict } from '../composables/useImageDict.js'
+>>>>
+<<<<
+import { useImageDict } from '../composables/useImageDict.js'
+import { numWidth } from '../lib/numBox.js'
+>>>>
+### src/views/ImageDict.vue
+<<<<
+/* 编号框宽度 = 位数 × 9px + 两侧内边距与步进按钮（44px）；四类共用同一个控件 */
+const orderWidth = computed(() => `${orderDigits.value * 9 + 44}px`)
+
+
+>>>>
+<<<<
+
+>>>>
+### src/views/ImageDict.vue
+<<<<
+                size="small"
+                controls-position="right"
+                :style="{ width: orderWidth, minWidth: '56px' }"
+                aria-label="编号"
+>>>>
+<<<<
+                size="small"
+                controls-position="right"
+                class="num-box"
+                :style="{ width: numWidth(0, 10 ** orderDigits - 1) }"
+                aria-label="编号"
+>>>>
+### src/views/ImageDict.vue
+<<<<
+                size="small"
+                controls-position="right"
+                style="width: 88px"
+                aria-label="星级"
+>>>>
+<<<<
+                size="small"
+                controls-position="right"
+                class="num-box"
+                :style="{ width: numWidth(1, 5) }"
+                aria-label="星级"
+>>>>
+### src/views/VideoCover.vue
+<<<<
+            <div class="grid gap-2">
+              <el-text size="small" class="ah-text-muted">文字亮度</el-text>
+              <div class="flex items-center gap-2">
+                <el-slider class="min-w-0 flex-1" v-model="s.capTextBrightness" :min="0" :max="200" />
+                <el-input-number
+                  v-model="s.capTextBrightness"
+                  :min="0"
+                  :max="200"
+                  size="small"
+                  controls-position="right"
+                  style="width: 88px"
+                />
+                <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
+              </div>
+            </div>
+>>>>
+<<<<
+            <SliderRow v-model="s.capTextBrightness" label="文字亮度" :min="0" :max="200" unit="%" />
+>>>>
+### src/components/SliderRow.vue
+<<<<
+const props = defineProps({
+>>>>
+<<<<
+defineProps({
+>>>>
+### src/components/SliderRow.vue
+<<<<
+   · 数值框宽度按**这一行可能出现的最长数字**算（含负号），
+     所以 -200 ~ 200 是四字宽、-2000 ~ 2000 是五字宽，不再一律 88px
+>>>>
+<<<<
+   · 数值框宽度按**这一行可能出现的最长数字**算（含负号），公式在 `src/lib/numBox.js`：
+     -200 ~ 200 是四字宽、-2000 ~ 2000 是五字宽，不再一律 88px
+>>>>
+### src/components/SliderRow.vue
+<<<<
+defineEmits(['update:modelValue'])
+
+</script>
+>>>>
+<<<<
+defineEmits(['update:modelValue'])
+</script>
+>>>>
+### src/styles/app.css
+<<<<
+.num-box .el-input__wrapper {
+  padding-left: 6px;
+  padding-right: 26px;
+}
+>>>>
+<<<<
+/* 选择器故意写这么长：EP 自己那条是
+     .el-input-number--small.is-controls-right .el-input--small .el-input__wrapper
+   已经是 4 个类，短选择器根本盖不住（这就是上一版「改了没效果」的原因）。 */
+.el-input-number.num-box.is-controls-right .el-input .el-input__wrapper {
+  padding-left: 6px;
+  padding-right: 26px;
+}
+>>>>
+
+== NEWS ==
+### src/lib/numBox.js
+<<<<
+/* 紧凑数字框的宽度（el-input-number 专用，配合 app.css 里的 .num-box）。
+   为什么不在页面里写死 px：EP 的输入框内边距 + 步进按钮要固定占掉一截，
+   写死 88px 时「0~100」这种三位数只剩十来像素，数字被挤出去看不见。
+
+   算法：位数（min / max 里更长的那个，含负号）× 7px + 36px。
+   36 = 左内边距 6 + 右内边距 26（.num-box 收紧后的值）+ 边框 2 + 余量 2。
+   12px 字号下一个数字约 7px，所以三位数 57px、四位数 64px、五位数 71px。 */
+export function numWidth(min, max) {
+  const a = String(Math.floor(Number(min) || 0)).length
+  const b = String(Math.floor(Number(max) || 0)).length
+  return `${Math.max(a, b) * 7 + 36}px`
+}
 >>>>
 
 == DELETES ==
 
 == CHECKS ==
-grep -qF "const type of ['monsters', 'weekly']" src/lib/videoCover.js
-grep -q "bg: '背景'" src/views/ImageDict.vue
-grep -q "SLOT_HINT" src/views/ImageDict.vue
-test -f src/components/SliderRow.vue
-grep -q "numWidth" src/components/SliderRow.vue
-test $(grep -c "el-slider" src/views/ArtCrop.vue) -eq 0
-test $(grep -c "SliderRow" src/views/VideoCover.vue) -eq 7
-test $(grep -c "SliderRow" src/views/CharacterGuide.vue) -eq 2
-test $(grep -c "aspect-video w-14" src/views/ArtCrop.vue) -eq 0
-! grep -q "PreviewFrame :ratio" src/views/ArtCrop.vue
-grep -q "boxScale" src/views/ArtCrop.vue
-grep -q "object-contain" src/views/ArtCrop.vue
-grep -q "导出图片" src/views/ArtCrop.vue
-grep -q "导出图片" src/views/Achievement.vue
-! grep -q "导出裁切透明 PNG" src/views/ArtCrop.vue
-! grep -q "导出成就图片" src/views/Achievement.vue
-grep -q "2026-12-08" CHANGELOG.md
-! grep -q "⑮" CHANGELOG.md
-grep -q "当天的改动当天记" AGENTS.md
+test -f src/lib/numBox.js
+grep -q "num-box" src/styles/app.css
+grep -q "numBox" src/components/SliderRow.vue
+grep -q "el-input-number.num-box.is-controls-right" src/styles/app.css
+grep -q "padding-right: 26px" src/styles/app.css
+! grep -rq "width: 88px" src/views src/components
+! grep -q "orderWidth" src/views/ImageDict.vue
+test $(grep -c "<SliderRow" src/views/VideoCover.vue) -eq 7
+test $(grep -c "<SliderRow" src/views/CharacterGuide.vue) -eq 1
+grep -q ":max=\"500\"" src/views/ArtCrop.vue
+! grep -q ":max=\"300\"" src/views/ArtCrop.vue
+grep -q "Math.min(500" src/views/ArtCrop.vue
+test $(wc -c < CHANGELOG.md) -lt 6000
+test $(wc -c < AGENTS.md) -lt 52000
+grep -q "一串「回归 EP」的收尾批" AGENTS.md
+grep -q "SliderRow" AGENTS.md
+grep -q "12-07 那条就吃过这个亏" AGENTS.md
