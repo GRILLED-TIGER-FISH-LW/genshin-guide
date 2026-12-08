@@ -1076,21 +1076,7 @@ onMounted(async () => {
               <el-text size="small" class="ah-text-muted">标签文字</el-text>
               <el-input v-model="s.capText" placeholder="如：攻略 / 速刷" />
             </div>
-            <div class="grid gap-2">
-              <el-text size="small" class="ah-text-muted">文字亮度</el-text>
-              <div class="flex items-center gap-2">
-                <el-slider class="min-w-0 flex-1" v-model="s.capTextBrightness" :min="0" :max="200" />
-                <el-input-number
-                  v-model="s.capTextBrightness"
-                  :min="0"
-                  :max="200"
-                  size="small"
-                  controls-position="right"
-                  style="width: 88px"
-                />
-                <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
-              </div>
-            </div>
+            <SliderRow v-model="s.capTextBrightness" label="文字亮度" :min="0" :max="200" unit="%" />
           </div>
         </el-card>
       </section>

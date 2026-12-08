@@ -243,7 +243,7 @@ function onMove(e) {
   } else if (pointers.size === 2 && anchor && pinchDist > 0) {
     const pts = [...pointers.values()]
     const k = dist(pts[0], pts[1]) / pinchDist
-    zoom.value = Math.min(300, Math.max(5, Math.round(pinchZoom * k)))
+    zoom.value = Math.min(500, Math.max(5, Math.round(pinchZoom * k)))
     const m = mid(pts[0], pts[1])
     posX.value = Math.round(anchor.x + (m.clientX - anchor.px) * anchor.sX)
     posY.value = Math.round(anchor.y + (m.clientY - anchor.py) * anchor.sY)
@@ -397,7 +397,7 @@ onMounted(async () => {
         <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">覆盖图位置</el-text>
         <el-card shadow="never">
           <div class="grid grid-cols-1 gap-3">
-            <SliderRow v-model="zoom" label="缩放" :min="5" :max="300" unit="%" />
+            <SliderRow v-model="zoom" label="缩放" :min="5" :max="500" unit="%" />
             <SliderRow v-model="opacity" label="透明度" :min="0" :max="100" :step="5" unit="%" />
             <SliderRow v-model="posX" label="X 偏移" :min="-2000" :max="2000" unit="px" />
             <SliderRow v-model="posY" label="Y 偏移" :min="-2000" :max="2000" unit="px" />

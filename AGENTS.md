@@ -331,19 +331,12 @@
 
 ### 当前状态（每批合并后更新；下一轮开工先读这段，别去现场探索）
 
-- **最后合并**：`ux-fix` —— ①间距只留一层（优先 EP 默认）：抽屉的 32+20+8 三层压成 EP 的 20px 一层（header `margin-bottom: 0`、nav `padding: 0`）；②首页卡片手机端**严格 3:2**（`aspect-ratio: 3/2` + 320px 级兜底 `min-height:108px`），电脑端高度固定成手机那档 118px、宽度自适应 —— 行高/字号/图标/内边距都没动，靠把标题压到 5 字以内（「图片字典编辑器」→「图片字典」）、描述压到 6 字来装下；③清掉没必要的说明文字：图片字典三个槽位的长 hint、新增弹窗开头那段、命座标题的「（点击圆圈点亮）」。
-- **上一批**：`zh-locale` —— `main.js` 给 Element Plus 装中文语言包：`import zhCn from 'element-plus/es/locale/lang/zh-cn'` + `app.use(ElementPlus, { locale: zhCn })`。日期面板的月份名 / 星期名、`el-empty` 默认空态、`el-select` 的「No data / Loading」、EP 自带按钮文案全部变中文。**新写页面不用再管**：只要走 EP 组件就自动是中文。
-- **上一批**：`guide-ep-2` —— 角色卡一图流手机端收尾：①分区页签外面那层壳改成和卡片一致（`mx-3` + 圆角 + 边框，不再左右顶到屏幕边）；②制作日期换 `el-date-picker type="month"`（只选到月，老数据 `YYYY-MM-DD` 在归一化时截成 `YYYY-MM`）；③外观文字 / 天赋 / 词条在手机上也并排（2 / 3 / 3 列），面板主属性与数值框同一排、副属性两列；④散搭与「x 号位主角色」不再用强调色；⑤各面板末尾的说明文字去掉；⑥命座圆 28 → 24px。
-- **上一批**：`guide-ep` —— 角色卡一图流（`CharacterGuide.vue`）全量回归 EP：页签改一行 `el-segmented`（窄屏横滑）、预览框工具栏 4 个 `el-button circle`（补素材 / 导入配置 / 导出配置 / 清空）、表单区 `el-form` + `el-form-item` + `el-input`、元素配色 `el-radio-group`（选项里仍是元素 SVG）、字体 `el-select`、立绘偏移 `el-slider` + `el-input-number`、面板主属性 `el-radio-button`、两个确认框 `ElMessageBox`；命座圆 36px → 28px（数字仍是正文 12px）。出图只动一处：命座点亮底框 `fill-opacity` 0.25 → 0.5（预览与导出同一份 SVG）。补素材整段重写：三个入口（首屏草稿 / 在线存档 / 导入配置）都补，判定改成「`*Manual` / `*Deleted` 才保留，其余按当前字典重算」，过程改 **6 路并发 + 一次性写回**（原来是串行，一张一张蹦）。删掉 `Btn` / `Field` / `Dropdown` / `Modal` / `Slider` / `Icon` / `Seg` 七个自造件。
-- **上一批**：`dict-ep-2` —— 图片字典三处收尾：①页头 5 个按钮改成 `grid-cols-6`（「从源匹配 / 新增」各占 3 格，「日志 / 载入 / 导出」各占 2 格），手机上一律两行对齐；②去掉「整条冻结」（界面与调用都删，`lock` 字段只在读到旧数据时保留）；③序号（编号）的 `:max="9999"` 去掉 —— 圣遗物 / 武器 / 怪物的编号是 5–8 位，卡在 9999 就没法用；输入框加宽到 112px，星级挪到第二行，名字那栏才有空间。顺带在 `app.css` 里把 EP 相邻按钮的 12px 左边距归零（和 `gap` 叠加会一大一小）。
-- **上一批**：`dict-ep` —— 图片字典编辑器全量回归 EP：搜索 / 页签 / 筛选（`el-input` + 两个 `el-segmented`）、5 个 `el-button`、列表 `el-image`（带预览）+ `el-tag` + `el-empty` + `v-loading`、详情 `el-input-number`（序号、星级）、`el-input`、`el-checkbox`；确认改 `ElMessageBox`，两个自造 `Modal` 改 `el-dialog`；`SyncReport` 内部改 `el-dialog` + `el-collapse`；`useToast` 内部换 `ElMessage` 并删掉 `ToastHost`（30+ 个调用点一行没改）。同时修「地址框看不出当前值 / 内容一更新就弹回列表」：框里显示已保存的值（只有代号时按源拼出完整链接），新增 `reselect(row)` 在代号变化后把选中带过去。旅行者头像改名 `旅行者.webp`，字典键 `Traveler` → `旅行者`（`FORCED_LOCAL` 同步，否则会多出一条）。
-- **上一批**：`bg-fix` —— 「控件跟所在的面同色」：`el-segmented` 的垫色改回卡片色 `--color-surface`（= 所在 `el-card` 大框的底：白天亮米白、夜里浅黑灰）并补一条和卡片一样的 1px 描边；选中项回到 EP 默认（`primary` 实心 + 白字），与「小字号 / 大字号」那组单选框一致。`el-slider` 轨道改用 `--el-border-color`（= 文本框边框那条）。顺手清掉 `app.css` 里所有 `color-mix`（老浏览器无效值 —— 暗色下 `--el-border-color` 因此坏掉，整套输入框没有边框）与过期的 `--el-color-primary-rgb`（还是旧强调色 `204, 120, 92`）。
-- **上一批**：`palette-fix` —— 令牌对齐 Claude 官方七色：`accent` 由手调的 `#cc785c` 换成 Orange `#d97757`（`accent-soft` 12% → 16%）、`success` 换 Green `#788c5d`、新增 `info` Blue `#6a9bcc`；中性色改成「两个纯色之间对半混」（`canvas` = Light+Light Gray、`surface-2`/`sunken`/`line` = Light Gray、`line-2` = Light Gray+Mid Gray），暗色 `canvas` → Dark `#141413`、`sunken` → `#302d27`；删掉调色板外的 `accent-teal` / `accent-amber`。**选中态统一成 accent-soft 垫色 + accent-strong 文字**（抽屉菜单加左侧 2px 竖条），修「选中项看着发灰」；`el-segmented` 轨道用 sunken、选中项用 accent-soft。
-- **上一批**：`fill-fix4` —— 凹槽类表面统一复用 `--color-sunken`（暗色值 `#1f1e1b`→`#2f2b24`；原来与卡片同值，滑块轨道 / segmented 选中项 / hover / collapse 底在夜里全看不见），删掉上一批新造的 `--color-well(-strong)`；`el-slider` / `el-segmented` 的变量直接盖在组件上。视频封面 7 个滑块弃用 `show-input`，改「拖动条 + `el-input-number` 88px + 单位文字」。
-- **上一批**：`home-unify` —— 首页与两个封面工具回归 EP。首页：卡片固定 132px（标题/描述各最多两行，描述统一压到 12 个汉字以内、一句话说清用途）、顶栏 `el-button circle`、抽屉回默认头部、暗色三件套（`dark/css-vars.css` + `useTheme` 与 `index.html` 首帧同时切 `html.dark`）、全站 `line-3` 改 `line-2`（令牌不存在，类不生成）。合集封面 + 视频封面的自造控件全部换 EP；修合集封面「模糊背景画布比目标大 2×pad，模糊核边界外透明 → 整张画进去就透边」与「缓存存裸 canvas → 导出 drawImage 报参数类型错」。
+- **最后合并**：`ui-consistency` —— 滑杆行抽成 `SliderRow`、预览框一律 16:9、导出按钮一律「导出图片」、周本 Boss 头像改查「怪物 + 周刷 Boss」两个页签。
+- **上一批**：`dict-bg` / `crop-tool` —— 字典加「背景」槽（无源，只认手填的仓库路径）；「图片处理」回到首页，两个子功能都是 SPA 组件（见下面那张表）。
+- **再往前**：`home-unify` → `fill-fix4` → `palette-fix` → `bg-fix` → `dict-ep` → `dict-ep-2` → `guide-ep` → `guide-ep-2` → `zh-locale` → `ux-fix`，一串「回归 EP」的收尾批，细节都在 `CHANGELOG.md` 里，这里不再重复。结论只有一句：**界面控件全用 EP，故意自造的只剩下面点名的四个。**
 - **EP 无对应物、故意自造（别再硬套）**：①背景图缩略图 `<button>`（显示用户上传的图，`el-button` 没有图片内容形态）；②`PreviewFrame`（16:9 深底容器 + 工具栏点空白淡出）；③底部悬浮定位层（`el-affix` 是滚动固钉，不解决居中 + 安全区）；④隐藏 `<input type="file">`（`el-upload` 功能过剩）。
 - **首页卡片规则（两个仓库一致）**：半栏由 `el-col :span="12"` 定；水平间距用 `:gutter="12"`（只吃 number，写数组会变 NaN），垂直间距补 `row-gap`；卡片固定 132px，标题与描述各 `line-clamp: 2`；描述不超过 12 个汉字。
-- **滑块**：不用 `el-slider` 的 `show-input`（它的数字框宽度被 EP 写死在 130px 里，也塞不进单位）。一律「`el-slider class="min-w-0 flex-1"` + `el-input-number style="width: 88px" size="small" controls-position="right"` + 单位 `<el-text class="shrink-0">`」三项一行，两个控件绑同一个值；标签里不写单位，单位单独显示。
+- **滑块**：一律用 `src/components/SliderRow.vue`（标题一行 + `el-slider` + `el-input-number` + 单位），别在页面里手写这一行。数值框宽度按「这一行最长的数字」算：`位数 × 7px + 36px`（36 = 左内边距 6 + 右内边距 26 + 边框 2 + 余量 2），并把 EP 默认的 15 / 31 两条内边距收紧 —— EP 一个三位数也要占掉 46px 空白，框看着就空。别用 `el-slider` 的 `show-input`（数字框被写死 130px，也塞不进单位）。
 - **样式底座**：`tokens.css` / `base.css` / `app.css` 已与冒险之证线上逐字节对齐（`tokens.css` 含全套字号 `--text-body-sm` 等、控件尺寸 `--spacing-icon-btn`；`app.css` 含 EP 主题映射与 `html.dark` 暗色）。改样式先对齐这两个仓库，别只改一边。
 - **字典编辑器的约定**：地址框里显示的**就是这一格已保存的值**（手填地址原样；只有代号就按源拼出完整地址），所以刷新后框里照样有内容；缩略图永远按**已保存的值**算（`slotSrc`），不跟正在输入的草稿走 —— 打字时图不会乱跳。代号 / 序号一变必须 `reselect(row)` 把选中挪过去，否则详情栏的 `v-if` 会把正在编辑的界面关掉（表现就是「改着改着弹回列表」）。列表行仍是原生 `<button>`（EP 没有「可选中行」这种组件），其余全部 EP。
 - **字典约定**：`public/shared/image-dict.js` 里，武器 / 圣遗物的键是**编号**（只用于内部防重与排序），真实代号在条目的 `key` 字段；角色恰好键就是代号。拼图地址、匹配都按 `name` 与 `key` 走，绝不能拿键当代号。
@@ -454,14 +447,8 @@
 - **`ui-icons.js` 的键名**：`artifact` 用 `sands` / `goblet` / `circle`，`element` 用官方写法 `pyro` / `hydro` / `anemo` / `electro` / `dendro` / `cryo` / `geo` / `none`。**改 `element` 键名要同时改 `elementColors` 的第三列**（它是键的唯一来源），否则元素图标会全空。
 - **线条型图标要「外圈」只能靠离线算剪影**：`sandsPad` / `gobletPad` / `circlePad` 是离线算出来的**实心剪影外扩 1px**（把路径光栅化 → 边界灌水灌平线间空隙 → 按圆形结构元外扩 → 取外轮廓 → 道格拉斯-普克简化成 path），画在图标底下：外面露出一圈 1px 金边，图标内部的镂空也被金子填满。配套的 `sandsBox` / `gobletBox` / `circleBox` 是墨迹包围盒，`inlineIcon()` 按墨迹中心反推绘制原点（这三个图形在 1024 框里本来就不居中：沙漏偏下 19、杯偏下 34、冠偏左 7 偏上 22）。**别改用 `stroke` 或 SVG 滤镜**：`stroke` 会沿每一根线描（连同镂空边缘），`feMorphology` 那套在 Safari 上导出时不可靠。垫片按 `iconSize = 16` 折的 1px，改 `iconSize` 会按比例缩放。
 
-## 九、待办：图片处理功能拆分
+状态：**只记录，不动代码**。等定下来再单独开一批。
 
-状态：**只记录，不动代码**。等图标匹配这批稳定后单独开一批，细节走「我问 → 你答」再出清单。
-
-- **背景修改** `background` 保留，但只服务角色头像 / 武器 / 圣遗物：加文本输入框从字典匹配图片，星级颜色与渐变也走字典；保留点预览框手动上传、手动改星级。
-- **双图羽化** `blend` 删除。
-- **对位裁切** `overlay` 全功能保留：缩放 100 = 短边占满画布对应边，另加旋转角度拖动条。
-- **图层拼接** `collage` 保留。
-- **武器展示卡 / 武器图标 / 成就制作** 独立出去（属于「创造图片」而不是「修改图片」）。
-- 全站通用：有 alpha 通道的地方，**预览**画灰白棋盘格，导出仍是真透明。
-- 顺带要修的旧账：旧页 `TOOL_LIST` 只有 6 条而 SPA `router.js` 写了 7 条（`weapon-icon` / `weapon-card` 的拆分）；旧页没有任何 `postMessage`，抽屉里点子工具切不动页、高亮也不跟随；「图层拼接」与「高清图层拼接」名称不统一。缺的旧 HTML 由用户补交。
+- 还没搬的只剩两个：**背景修改**（`background`，只服务角色头像 / 武器 / 圣遗物）和**图层拼接**（`collage`）；**双图羽化**（`blend`）决定删掉。
+- 「对位裁切」已经搬成 `#/image-tools/crop`、「成就制作」也是 SPA 组件 —— 这两条不再是待办。
+- 全站通用：有 alpha 通道的地方，预览画灰白棋盘格，导出仍是真透明（`PreviewFrame` 已经这么做）。
