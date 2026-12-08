@@ -8,7 +8,7 @@ const DESC = {
   character: '培养材料总览',
   'image-dict': '维护与查漏',
   'video-cover': '视频与合集封面',
-  achievement: '成就达成卡片',
+  'image-tools': '立绘裁切与成就卡片',
 }
 </script>
 
