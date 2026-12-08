@@ -1,110 +1,505 @@
 # 清单文件：给 .github/workflows/reorg.yml 读的。四段，每段开头一行 == 段名 ==。
-#   MOVES / EDITS / DELETES / CHECKS（不建新文件，没有 NEWS）
+#   MOVES / EDITS / DELETES / CHECKS（不建新文件）
 #
-# 清单名（workflow 里的 batch）：title-newline   → 分支 reorg-title-newline
-# 基准：main @ 4f2348d（weekly-cover 已合并）
+# 清单名（workflow 里的 batch）：repo-file   → 分支 reorg-repo-file
+# 基准：main @ 96e276f
 #
-# 问题：周刷 Boss 的主标题在字典里明明有换行，到封面编辑里变成空格。
-# 原因：字典导出器 escJs() 最后一行是 `.replace(/\r?\n/g, ' ')` —— 它是给
-#   name / sub 这种单行字段写的（真换行会把「一条一行」的源码写坏），
-#   主标题是多行字段，跟着一起被拍平了。
-# 修法：
-#   ① 新增 escJsLines()：反斜杠与引号照旧转义，换行转成 \n 两个字面量
-#      （文件里仍是一条一行，读回来 String 里是真换行），litRow 的 title 改用它；
-#   ② 字典里已经被拍平的 14 条主标题，把那个空格换回 \n
-#      （空格就是原来换行那一处，换回去等于还原，不用你重打）；
-#   ③ AGENTS 里把「title 是多行字段、导出走 escJsLines」写死，下次别再踩。
+# 需求：字典里仓库内图片的引用太长（`/genshin-guide/images/gi/weekly/裂空的魔龙.webp`），
+#   既然文件夹是定死的，每条只该存「文件名.后缀」。
 #
-# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 title-newline → compare → Merge。
+# 做法：
+#   ① `config[type]` 新增 `folder`：按「分类 + 槽位」定死文件夹，前缀是站点绝对路径
+#        characters.folder = { "": …/images/gi/avatar/, art: …/images/gi/art/ }
+#        monsters.folder   = { bg: …/images/gi/backgrounds/ }
+#        weekly.folder     = { art: …/images/gi/weekly/, bg: …/images/gi/backgrounds/ }
+#      导出时 `folder` 一起写进字典（另一个仓库读同一份也能拼）。
+#   ② 条目改成 `art: { file: "裂空的魔龙.webp" }` / `bg: { file: "深入风龙废墟.webp" }`；
+#      头像那种条目级仓库图也走 `file`（旅行者两条）。
+#   ③ 编辑器：粘完整路径 → 自动折成 `file`（`applyUrl` 里认文件夹）；载入老字典
+#      （`migrateRow`）也自动折；`url` / `key` 那两条老路原样保留，互不干扰。
+#   ④ 读字典的两处也跟着认：`videoCover.loadData`（角色立绘 / 周刷立绘背景）、
+#      `guideStore`（一图流补素材的立绘）。
+#   ⑤ 字典本体已按新格式改好：3 条 weekly 的立绘 / 背景 + 旅行者两条的头像与立绘。
+#
+# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 repo-file → compare → Merge。
 
 == MOVES ==
 
 == EDITS ==
 ### src/composables/useImageDict.js
 <<<<
-const kvSrc = (o) => `prefix: "${escJs(o.prefix)}", ext: "${escJs(o.ext || '')}"`
+  characters: {
+    prefix: `${LU}avataricon/UI_AvatarIcon_`,
+    ext: '.webp',
+    alt: { prefix: `${AMBER}UI_AvatarIcon_`, ext: '.png' },
+    card: {
+      prefix: `${LU}namecardpic/UI_NameCardPic_`,
+      ext: '_P.png',
+      alt: { prefix: `${AMBER}namecard/UI_NameCardPic_`, ext: '_P.png' },
+    },
+  },
 >>>>
 <<<<
-/* 多行字段专用（目前只有主标题 title）：换行要留下来。
-   escJs 是给单行字段写的 —— 它把换行拍平成空格，字典是「一条一行」的源码，
-   真换行会把文件写坏，所以这里转义成 \n 两个字面量，读回来仍是真换行。 */
-function escJsLines(s) {
-  return String(s ?? '')
-    .replace(/\\/g, '\\\\')
-    .replace(/"/g, '\\"')
-    .replace(/\r/g, '')
-    .replace(/\n/g, '\\n')
-}
-
-const kvSrc = (o) => `prefix: "${escJs(o.prefix)}", ext: "${escJs(o.ext || '')}"`
+  characters: {
+    prefix: `${LU}avataricon/UI_AvatarIcon_`,
+    ext: '.webp',
+    alt: { prefix: `${AMBER}UI_AvatarIcon_`, ext: '.png' },
+    card: {
+      prefix: `${LU}namecardpic/UI_NameCardPic_`,
+      ext: '_P.png',
+      alt: { prefix: `${AMBER}namecard/UI_NameCardPic_`, ext: '_P.png' },
+    },
+    /* 仓库里的图（自己传 / 自己裁的）：文件夹按「分类 + 槽位」定死，
+       条目里只写文件名（`art: { file: "001.旅行者.webp" }`），不用再抄一长串路径。
+       前缀是站点绝对路径，另一个仓库读同一份字典也能直接用。 */
+    folder: {
+      '': `${BASE}images/gi/avatar/`,
+      art: `${BASE}images/gi/art/`,
+    },
+  },
 >>>>
 ### src/composables/useImageDict.js
 <<<<
-  if (row.title) p.push(`title: "${escJs(row.title)}"`)
+  monsters: {
+    prefix: `${LU}monstericon/UI_MonsterIcon_`,
+    ext: '.png',
+    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
+  },
 >>>>
 <<<<
-  if (row.title) p.push(`title: "${escJsLines(row.title)}"`)
+  monsters: {
+    prefix: `${LU}monstericon/UI_MonsterIcon_`,
+    ext: '.png',
+    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
+    folder: { bg: `${BASE}images/gi/backgrounds/` },
+  },
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  /* 周刷 Boss：头像同样走怪物图源（这两家都收着周本的图标）。
+     **立绘没有自动源** —— 图自己裁好放进 public/images/gi/weekly/，
+     再把路径（如 images/gi/weekly/雷电将军.webp）粘进那一格，走仓库路径那条路 */
+  weekly: {
+    prefix: `${LU}monstericon/UI_MonsterIcon_`,
+    ext: '.png',
+    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
+  },
+>>>>
+<<<<
+  /* 周刷 Boss：头像同样走怪物图源（这两家都收着周本的图标）。
+     **立绘 / 背景没有自动源** —— 图自己裁好放进 public/images/gi/weekly/ 与
+     public/images/gi/backgrounds/，字典里只写文件名（`art: { file: "裂空的魔龙.webp" }`） */
+  weekly: {
+    prefix: `${LU}monstericon/UI_MonsterIcon_`,
+    ext: '.png',
+    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
+    folder: {
+      art: `${BASE}images/gi/weekly/`,
+      bg: `${BASE}images/gi/backgrounds/`,
+    },
+  },
+>>>>
+### src/composables/useImageDict.js
+<<<<
+function readSlot(o) {
+>>>>
+<<<<
+/* 仓库图落在哪个文件夹：分类 + 槽位说了算（条目只存文件名） */
+function slotFolder(type, slot = '') {
+  const cfg = DEFAULT_CONFIG[type]
+  return (cfg && cfg.folder && cfg.folder[slot]) || ''
+}
+/* 文件名 → 完整地址；没配文件夹（比如武器立绘）就拼不出来 */
+const joinFile = (type, slot, file) => (file ? slotFolder(type, slot) + file : '')
+
+function readSlot(o) {
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  const s = { key: o.key || '', url: o.url || '' }
+  if (o.alt) s.alt = true
+  return s.key || s.url ? s : null
+>>>>
+<<<<
+  const s = { key: o.key || '', url: o.url || '' }
+  if (o.file) s.file = String(o.file)
+  if (o.alt) s.alt = true
+  return s.key || s.url || s.file ? s : null
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  if (o.url) p.push(`url: "${escJs(o.url)}"`)
+  if (o.alt) p.push('alt: true')
+>>>>
+<<<<
+  if (o.file) p.push(`file: "${escJs(o.file)}"`)
+  if (o.url) p.push(`url: "${escJs(o.url)}"`)
+  if (o.alt) p.push('alt: true')
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  if (cfg.art) parts.push(`art: { ${kvSrc(cfg.art)}, alt: ${litSrc(cfg.art.alt)} }`)
+  return `{ ${parts.join(', ')} }`
+>>>>
+<<<<
+  if (cfg.art) parts.push(`art: { ${kvSrc(cfg.art)}, alt: ${litSrc(cfg.art.alt)} }`)
+  /* 文件夹要一起导出：另一个仓库读这份字典时也靠它拼仓库图 */
+  if (cfg.folder) {
+    const f = Object.entries(cfg.folder)
+      .map(([k, v]) => `${/^[a-z]*$/.test(k) ? k : `"${k}"`}: "${escJs(v)}"`)
+      .join(', ')
+    parts.push(`folder: { ${f} }`)
+  }
+  return `{ ${parts.join(', ')} }`
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  row.key = codeFrom(row.key, type)
+
+  SLOTS.forEach((s) => {
+    if (!s || !row[s]) return
+    const o = row[s]
+    if (o.local) {
+      if (o.url && !/^https?:\/\//i.test(o.url)) o.url = repoUrl(o.url) || o.url
+      delete o.local
+    }
+    o.key = codeFrom(o.key, type, s)
+    if (!o.key && !o.url) delete row[s]
+  })
+>>>>
+<<<<
+  row.key = codeFrom(row.key, type)
+
+  /* 仓库里的图：地址正好落在本分类这一格的文件夹里 → 只留文件名 */
+  const dir0 = slotFolder(type, '')
+  if (dir0 && row.url && row.url.startsWith(dir0)) {
+    row.file = row.url.slice(dir0.length)
+    row.url = ''
+  }
+
+  SLOTS.forEach((s) => {
+    if (!s || !row[s]) return
+    const o = row[s]
+    if (o.local) {
+      if (o.url && !/^https?:\/\//i.test(o.url)) o.url = repoUrl(o.url) || o.url
+      delete o.local
+    }
+    const dir = slotFolder(type, s)
+    if (dir && o.url && o.url.startsWith(dir)) {
+      o.file = o.url.slice(dir.length)
+      o.url = ''
+    }
+    o.key = codeFrom(o.key, type, s)
+    if (!o.key && !o.url && !o.file) delete row[s]
+  })
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  function slotSrc(type, row, slot = '') {
+    if (!row) return { src: '', alt: '' }
+    if (!slot) {
+      if (row.url) return { src: row.url, alt: '' }
+>>>>
+<<<<
+  function slotSrc(type, row, slot = '') {
+    if (!row) return { src: '', alt: '' }
+    if (!slot) {
+      if (row.file) return { src: joinFile(type, '', row.file), alt: '' }
+      if (row.url) return { src: row.url, alt: '' }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    const o = row[slot]
+    if (!o) return { src: '', alt: '' }
+    if (o.url) return { src: o.url, alt: '' } /* 兜底链接 / 仓库绝对路径 */
+>>>>
+<<<<
+    const o = row[slot]
+    if (!o) return { src: '', alt: '' }
+    if (o.file) return { src: joinFile(type, slot, o.file), alt: '' }
+    if (o.url) return { src: o.url, alt: '' } /* 兜底链接 */
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    const repo = repoUrl(url)
+    if (repo) {
+      if (slot) {
+        const o = ensureSlot(row, slot)
+        o.key = ''
+        o.url = repo
+        delete o.alt
+      } else {
+        row.url = repo
+        delete row.alt
+      }
+      markDirty()
+      return ''
+    }
+>>>>
+<<<<
+    const repo = repoUrl(url)
+    if (repo) {
+      /* 落在这个分类这一格的文件夹里 → 只存文件名，路径不抄进字典 */
+      const dir = slotFolder(type, slot)
+      const file = dir && repo.startsWith(dir) ? repo.slice(dir.length) : ''
+      if (slot) {
+        const o = ensureSlot(row, slot)
+        o.key = ''
+        o.url = file ? '' : repo
+        if (file) o.file = file
+        else delete o.file
+        delete o.alt
+      } else {
+        row.url = file ? '' : repo
+        if (file) row.file = file
+        else delete row.file
+        delete row.alt
+      }
+      markDirty()
+      return ''
+    }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    const put = (o) => {
+      if (code) {
+        o.key = code
+        o.url = ''
+      } else {
+        o.key = ''
+        o.url = url
+      }
+    }
+>>>>
+<<<<
+    const put = (o) => {
+      delete o.file
+      if (code) {
+        o.key = code
+        o.url = ''
+      } else {
+        o.key = ''
+        o.url = url
+      }
+    }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+      row.url = ''
+      delete row.alt
+    }
+    markDirty()
+>>>>
+<<<<
+      row.url = ''
+      delete row.file
+      delete row.alt
+    }
+    markDirty()
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    if (item.sub) row.sub = item.sub
+>>>>
+<<<<
+    if (item.file) row.file = item.file
+    if (item.sub) row.sub = item.sub
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  if (row.sub) out.sub = row.sub
+>>>>
+<<<<
+  if (row.file) out.file = row.file
+  if (row.sub) out.sub = row.sub
+>>>>
+### src/views/ImageDict.vue
+<<<<
+                      meta.slot
+                        ? activeRow[meta.slot]?.key || activeRow[meta.slot]?.url || '未设置'
+                        : activeRow.key || '未设置'
+>>>>
+<<<<
+                      meta.slot
+                        ? activeRow[meta.slot]?.key ||
+                          activeRow[meta.slot]?.file ||
+                          activeRow[meta.slot]?.url ||
+                          '未设置'
+                        : activeRow.key || activeRow.file || '未设置'
+>>>>
+### src/lib/videoCover.js
+<<<<
+  const orders = {}
+  const art = {}
+  const namecards = {}
+>>>>
+<<<<
+  /* 仓库图只存文件名，文件夹在 config[type].folder 里 */
+  const folders = dict.config || {}
+  const fileSrc = (type, slot, o) => {
+    if (!o) return ''
+    if (o.file) return ((folders[type]?.folder || {})[slot] || '') + o.file
+    return o.url || ''
+  }
+
+  const orders = {}
+  const art = {}
+  const namecards = {}
+>>>>
+### src/lib/videoCover.js
+<<<<
+    const name = item.name || key
+    if (item.order) orders[name] = item.order
+    if (item.art?.url) art[name] = item.art.url
+>>>>
+<<<<
+    const name = item.name || key
+    if (item.order) orders[name] = item.order
+    const artSrc = fileSrc('characters', 'art', item.art)
+    if (artSrc) art[name] = artSrc
+>>>>
+### src/lib/videoCover.js
+<<<<
+    if (item.art?.url) weeklyArt[name] = item.art.url
+    if (item.bg?.url) weeklyBg[name] = item.bg.url
+>>>>
+<<<<
+    const a = fileSrc('weekly', 'art', item.art)
+    const b = fileSrc('weekly', 'bg', item.bg)
+    if (a) weeklyArt[name] = a
+    if (b) weeklyBg[name] = b
+>>>>
+### src/lib/guideStore.js
+<<<<
+  const cardCfg = (await dictConfig('characters'))?.card
+>>>>
+<<<<
+  const charCfg = await dictConfig('characters')
+  const cardCfg = charCfg?.card
+  /* 立绘：字典里可能只存文件名，文件夹在 config.characters.folder.art */
+  const artSrc = entry?.art?.file ? (charCfg?.folder?.art || '') + entry.art.file : entry?.art?.url || ''
+>>>>
+### src/lib/guideStore.js
+<<<<
+  if (!d.charImgManual && !d.charImgDeleted && entry?.art?.url) {
+    const url = entry.art.url
+>>>>
+<<<<
+  if (!d.charImgManual && !d.charImgDeleted && artSrc) {
+    const url = artSrc
 >>>>
 ### public/shared/image-dict.js
 <<<<
-  weekly: {
-    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", title: "暴风般 狂啸之龙", art: { url: "/genshin-guide/images/gi/weekly/裂空的魔龙.webp" }, bg: { url: "/genshin-guide/images/gi/backgrounds/深入风龙废墟.webp" } },
-    "LupiBoreas": { name: "玻瑞亚斯", order: 2, sub: "奔狼的领主", title: "北风的王狼， 奔狼的领主" },
-    "Tartaglia": { name: "「公子」", order: 3, sub: "愚人众执行官末席", title: "黄金 与孤影" },
-    "Dahaka": { name: "若陀龙王", order: 4, sub: "被封印的岩龙之王", title: "摇撼山岳 之龙" },
-    "LaSignora": { name: "「女士」", order: 5, sub: "愚人众执行官第八席", title: "红莲的 真剑试合" },
-    "Shougun_Mitakenarukami": { name: "祸津御建鸣神命", order: 6, sub: "雷电之稻妻殿", title: "永恒的 守护者" },
-    "Nada": { name: "「正机之神」", order: 7, sub: "七叶寂照秘密主", title: "七叶中尊 琉璃坛" },
-    "Apep": { name: "阿佩普的绿洲守望者", order: 8, sub: "历经千年之「末日」的进化生命", title: "「它们」也曾 完美无瑕" },
-    "Ptahur_Devourer": { name: "吞星之鲸", order: 9, sub: "无光星海彼端的访客", title: "星间 的巨兽" },
-    "Nihil": { name: "「仆人」", order: 10, sub: "愚人众执行官第四席", title: "光与影 的诀别" },
-    "TheAbyssXiuhcoatl": { name: "蚀灭的源焰之主", order: 11, sub: "受塑的已死之龙", title: "深邃 浮灭空洞" },
-    "GiantChess": { name: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者", title: "与魔女们 的赌局" },
-    "Dotorre_Moon": { name: "「赝月的异端者」", order: 13, sub: "多托雷", title: "异端者 的黄昏" },
-    "DrData": { name: "「左道的胜义尊」", order: 14, sub: "多托雷", title: "阴妄 一念" },
-    "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { url: "/genshin-guide/images/gi/weekly/永恒超验统辖矩阵.webp" } }
-  }
+    characters: { prefix: "https://api.lunaris.moe/data/assets/avataricon/UI_AvatarIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_AvatarIcon_", ext: ".png" }, card: { prefix: "https://api.lunaris.moe/data/assets/namecardpic/UI_NameCardPic_", ext: "_P.png", alt: { prefix: "https://gi.yatta.moe/assets/UI/namecard/UI_NameCardPic_", ext: "_P.png" } } },
 >>>>
 <<<<
-  weekly: {
+    characters: { prefix: "https://api.lunaris.moe/data/assets/avataricon/UI_AvatarIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_AvatarIcon_", ext: ".png" }, card: { prefix: "https://api.lunaris.moe/data/assets/namecardpic/UI_NameCardPic_", ext: "_P.png", alt: { prefix: "https://gi.yatta.moe/assets/UI/namecard/UI_NameCardPic_", ext: "_P.png" } } , folder: { "": "/genshin-guide/images/gi/avatar/", art: "/genshin-guide/images/gi/art/" } },
+>>>>
+### public/shared/image-dict.js
+<<<<
+    monsters: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } },
+>>>>
+<<<<
+    monsters: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } , folder: { bg: "/genshin-guide/images/gi/backgrounds/" } },
+>>>>
+### public/shared/image-dict.js
+<<<<
+    weekly: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } }
+>>>>
+<<<<
+    weekly: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } , folder: { art: "/genshin-guide/images/gi/weekly/", bg: "/genshin-guide/images/gi/backgrounds/" } }
+>>>>
+### public/shared/image-dict.js
+<<<<
+    "旅行者": { name: "旅行者", star: 5, order: 1, url: "/genshin-guide/images/gi/avatar/旅行者.webp", card: { key: "Ysxf6" }, art: { url: "/genshin-guide/images/gi/art/001.旅行者.webp" } },
+>>>>
+<<<<
+    "旅行者": { name: "旅行者", star: 5, order: 1, file: "旅行者.webp", card: { key: "Ysxf6" }, art: { file: "001.旅行者.webp" } },
+>>>>
+### public/shared/image-dict.js
+<<<<
+    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, url: "/genshin-guide/images/gi/avatar/旅行者.webp", card: { key: "Ysxf6" }, art: { url: "/genshin-guide/images/gi/art/001.旅行者·冰.webp" } },
+>>>>
+<<<<
+    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, file: "旅行者.webp", card: { key: "Ysxf6" }, art: { file: "001.旅行者·冰.webp" } },
+>>>>
+### public/shared/image-dict.js
+<<<<
+    "沃雅妮莎": { name: "沃雅妮莎", key: "Vodyanitsa", star: 5, order: 121, card: { key: "Vodyanitsa" }, art: { url: "/genshin-guide/images/gi/art/121.沃雅妮莎.webp" } },
+>>>>
+<<<<
+    "沃雅妮莎": { name: "沃雅妮莎", key: "Vodyanitsa", star: 5, order: 121, card: { key: "Vodyanitsa" }, art: { file: "121.沃雅妮莎.webp" } },
+>>>>
+### public/shared/image-dict.js
+<<<<
+    "Volkodlak_Whale": { name: "浪涛锚定者", order: 24, sub: "于风浪中贪婪索求", bg: { url: "/genshin-guide/images/gi/backgrounds/浪涛锚定者.webp" } },
+>>>>
+<<<<
+    "Volkodlak_Whale": { name: "浪涛锚定者", order: 24, sub: "于风浪中贪婪索求", bg: { file: "浪涛锚定者.webp" } },
+>>>>
+### public/shared/image-dict.js
+<<<<
+    "Leshy_Mature_Disaster": { name: "厄生古树种", order: 25, sub: "为厄难所吞噬的远古意志", bg: { url: "/genshin-guide/images/gi/backgrounds/厄生古树种.webp" } },
+>>>>
+<<<<
+    "Leshy_Mature_Disaster": { name: "厄生古树种", order: 25, sub: "为厄难所吞噬的远古意志", bg: { file: "厄生古树种.webp" } },
+>>>>
+### public/shared/image-dict.js
+<<<<
     "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", title: "暴风般\n狂啸之龙", art: { url: "/genshin-guide/images/gi/weekly/裂空的魔龙.webp" }, bg: { url: "/genshin-guide/images/gi/backgrounds/深入风龙废墟.webp" } },
-    "LupiBoreas": { name: "玻瑞亚斯", order: 2, sub: "奔狼的领主", title: "北风的王狼，\n奔狼的领主" },
-    "Tartaglia": { name: "「公子」", order: 3, sub: "愚人众执行官末席", title: "黄金\n与孤影" },
-    "Dahaka": { name: "若陀龙王", order: 4, sub: "被封印的岩龙之王", title: "摇撼山岳\n之龙" },
-    "LaSignora": { name: "「女士」", order: 5, sub: "愚人众执行官第八席", title: "红莲的\n真剑试合" },
-    "Shougun_Mitakenarukami": { name: "祸津御建鸣神命", order: 6, sub: "雷电之稻妻殿", title: "永恒的\n守护者" },
-    "Nada": { name: "「正机之神」", order: 7, sub: "七叶寂照秘密主", title: "七叶中尊\n琉璃坛" },
-    "Apep": { name: "阿佩普的绿洲守望者", order: 8, sub: "历经千年之「末日」的进化生命", title: "「它们」也曾\n完美无瑕" },
-    "Ptahur_Devourer": { name: "吞星之鲸", order: 9, sub: "无光星海彼端的访客", title: "星间\n的巨兽" },
-    "Nihil": { name: "「仆人」", order: 10, sub: "愚人众执行官第四席", title: "光与影\n的诀别" },
-    "TheAbyssXiuhcoatl": { name: "蚀灭的源焰之主", order: 11, sub: "受塑的已死之龙", title: "深邃\n浮灭空洞" },
-    "GiantChess": { name: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者", title: "与魔女们\n的赌局" },
-    "Dotorre_Moon": { name: "「赝月的异端者」", order: 13, sub: "多托雷", title: "异端者\n的黄昏" },
-    "DrData": { name: "「左道的胜义尊」", order: 14, sub: "多托雷", title: "阴妄\n一念" },
+>>>>
+<<<<
+    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", title: "暴风般\n狂啸之龙", art: { file: "裂空的魔龙.webp" }, bg: { file: "深入风龙废墟.webp" } },
+>>>>
+### public/shared/image-dict.js
+<<<<
     "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { url: "/genshin-guide/images/gi/weekly/永恒超验统辖矩阵.webp" } }
-  }
->>>>
-### CHANGELOG.md
-<<<<
-④ 滑杆圆点 20 → 16px、与数字框间距 8 → 12px。
 >>>>
 <<<<
-④ 滑杆圆点 20 → 16px、与数字框间距 8 → 12px；⑤ 修「主标题的换行导出后变成空格」—— `escJs` 是给单行字段写的（`\n` 拍平成空格），多行字段改用新的 `escJsLines`（存成 `\n` 转义，读回来仍是真换行），已拍平的 14 条也换回去了。
+    "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { file: "永恒超验统辖矩阵.webp" } }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  const missingCard = (row) => !row.card?.key && !row.card?.url
+  const missingArt = (row) => !row.art?.key && !row.art?.url
+>>>>
+<<<<
+  /* 只存文件名（file）也算「有图」，别让筛选标成「缺立绘」 */
+  const missingCard = (row) => !row.card?.key && !row.card?.url && !row.card?.file
+  const missingArt = (row) => !row.art?.key && !row.art?.url && !row.art?.file
 >>>>
 ### AGENTS.md
 <<<<
-`title` 主标题（周刷 Boss 专用，视频封面「周刷 Boss」模式的大标题，可换行）
+- **字典里那几个「文案 / 图」字段**
 >>>>
 <<<<
-`title` 主标题（周刷 Boss 专用，视频封面「周刷 Boss」模式的大标题；**多行字段**，导出走 `escJsLines` 存成 `\n` 转义，别用 `escJs` —— 那个会把换行拍平成空格）
+- **仓库图只存文件名**：`config[type].folder` 里定死每个槽位用哪个文件夹（前缀是站点绝对路径，另一个仓库读同一份字典也能拼），条目里写 `art: { file: "裂空的魔龙.webp" }` 就行。编辑器粘完整 `/genshin-guide/images/gi/…` 路径会自动折成文件名；老字典读进来也自动折。别再把整串路径抄进条目。
+- **字典里那几个「文案 / 图」字段**
+>>>>
+### CHANGELOG.md
+<<<<
+### 2026-12-09 · 视频封面加「周刷 Boss」模式；副标题自动缩进安全区
+>>>>
+<<<<
+### 2026-12-09 · 视频封面「周刷 Boss」模式；字典仓库图只存文件名
+
+- **起因**：① 周本 Boss 只能用 Boss 模式那块圆形底座；② 副标题字多了会顶出安全区（16:9 被平台裁成 4:3 显示）；③ 字典里每张仓库图都抄一长串 `/genshin-guide/images/gi/…`，又长又要手打。
+- **经过**：① 视频封面加第四模式「周刷 Boss」（立绘 + 背景 + 自动副名称 + 胶囊「周本」，不铺底座），主标题存字典新字段 `title`；② 副标题越过安全区右边缘自动缩整数字号（`fitSubSize` + `ink.js` 量宽）；③ **仓库图改成「文件夹 + 文件名」**：`config[type].folder` 定死每个槽位的文件夹，条目只写 `file: "xxx.webp"`，编辑器和字典载入时都自动折算；④ `title` 的换行改用 `escJsLines` 导出（原来被 `escJs` 拍平成空格）。
+- **结果**：周本 Boss 一张图搞定；副标题再长也不会被 4:3 裁掉；字典条目短了一大截（一条从 60+ 字符降到 20 出头），换行也保得住。
+
+### 2026-12-09 · 视频封面加「周刷 Boss」模式；副标题自动缩进安全区
 >>>>
 
 == DELETES ==
 
 == CHECKS ==
-grep -q "function escJsLines" src/composables/useImageDict.js
-grep -q "escJsLines(row.title)" src/composables/useImageDict.js
-test $(grep -c 'title: "[^"]*\\n' public/shared/image-dict.js) -eq 14
-test $(grep -c 'title: "[^"]* [^"]*"' public/shared/image-dict.js) -eq 0
+grep -q "function slotFolder" src/composables/useImageDict.js
+grep -q "joinFile(type, slot, o.file)" src/composables/useImageDict.js
+grep -q "folder: {" src/composables/useImageDict.js
+grep -q "fileSrc" src/lib/videoCover.js
+grep -q "charCfg?.folder?.art" src/lib/guideStore.js
+grep -q "!row.art?.file" src/composables/useImageDict.js
+test $(grep -c "folder: { " public/shared/image-dict.js) -eq 3
 node --check public/shared/image-dict.js
-grep -q "2026-12-09" CHANGELOG.md
+test $(grep -c 'url: "/genshin-guide/' public/shared/image-dict.js) -eq 0
+test $(grep -o 'file: "' public/shared/image-dict.js | wc -l) -eq 10
