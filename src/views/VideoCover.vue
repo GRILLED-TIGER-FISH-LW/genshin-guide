@@ -73,9 +73,21 @@ const mainPlaced = computed(() =>
   cover.mainLines(s).map((text, i) => ({ text, y: s.mainY + i * s.mainLineGap })),
 )
 
+/* 安全区右边缘到 subX 还有多宽（副标题是左对齐，只有右边界会越线）。
+   末尾那 12px 是留给阴影的 —— 阴影是同一串字往右偏 12px 画的，别让它先出线。 */
+const subSafeMax = computed(() =>
+  Math.max(200, W - (Number(s.safeBoundX) || 0) - (Number(s.subX) || 0) - 12),
+)
+
+/* 副标题超线就缩字号（整数字号），一行各算各的 */
 const subPlaced = computed(() => {
+  fonts.fontRev.value /* 字体装好 / 换掉之后要重量一次 */
   const arr = cover.subLines(s)
-  return arr.map((line, i) => ({ ...line, y: cover.subY(s, arr.length, i) }))
+  return arr.map((line, i) => ({
+    ...line,
+    size: cover.fitSubSize(line.text, line.size, subSafeMax.value, font.value),
+    y: cover.subY(s, arr.length, i),
+  }))
 })
 
 /* ------------------------------------------------------------------ 模式 */
@@ -216,6 +228,56 @@ async function matchBoss() {
     s.bossAvatar = null
     ElMessage.error(`图标加载失败：${err.message}`)
   }
+}
+
+/* 周刷 Boss 模式：第一行填 Boss 名 → 自动补立绘 + 背景 + 副名称（第二行）。
+   副标题跟 Boss 模式同一套 autoSub2：第二行空着、或者还是我们上次写的那句 → 跟着换；
+   你手动改过就一直留着。 */
+async function matchWeekly() {
+  const name = s.sub1.trim()
+  s.sub1 = name
+
+  if (!name) {
+    s.characterArt = null
+    s.bg = ''
+    s.mainText = cover.MODE_MAIN_TEXTS.weekly
+    await reloadBg()
+    if (!s.sub2.trim() || s.sub2.trim() === autoSub2) {
+      s.sub2 = ''
+      autoSub2 = ''
+    }
+    return
+  }
+
+  const art = cover.weeklyArtOf(dicts, name)
+  if (art) {
+    const img = await cover.loadImage(art)
+    s.characterArt = img ? { url: art, w: img.width, h: img.height } : null
+    if (!img) ElMessage.error(`立绘加载失败：${art}`)
+  } else {
+    s.characterArt = null
+    ElMessage.warning(`「${name}」还没有立绘（图片字典 → 周刷 Boss → 立绘）`)
+  }
+
+  s.bg = cover.weeklyBgOf(dicts, name)
+  await reloadBg()
+
+  /* 主标题也是字典里的一条（周刷 Boss 那双行文案），没填就用模式默认 */
+  s.mainText = cover.weeklyTitleOf(dicts, name) || cover.MODE_MAIN_TEXTS.weekly
+
+  const sub = await cover.weeklySub(name)
+  const curSub = s.sub2.trim()
+  if (!curSub || curSub === autoSub2) {
+    s.sub2 = sub
+    autoSub2 = sub
+  }
+}
+
+/* 副标题第一行失焦：Boss 模式与周刷 Boss 模式都要去匹配 */
+function onSub1Blur() {
+  if (s.guideType === 'boss') return matchBoss()
+  if (s.guideType === 'weekly') return matchWeekly()
+  return undefined
 }
 
 /* ------------------------------------------------------------------ 浮动素材 */
@@ -518,8 +580,8 @@ onMounted(async () => {
   /* 字体：草稿只记得「选的是哪个」，字节一律按文件名重新取 */
   if (s.fontFileName) await ensureFont()
 
-  /* 角色 / Boss 模式的主标题与标签是模式自带的，与旧版一致 */
-  if (s.guideType === 'character' || s.guideType === 'boss') {
+  /* 角色 / Boss / 周刷 Boss 模式的主标题与标签是模式自带的，与旧版一致 */
+  if (s.guideType === 'character' || s.guideType === 'boss' || s.guideType === 'weekly') {
     s.mainText = cover.MODE_MAIN_TEXTS[s.guideType]
     s.capText = cover.MODE_CAP_TEXT[s.guideType]
   }
@@ -857,7 +919,7 @@ onMounted(async () => {
         <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">攻略模式</el-text>
         <el-segmented v-model="mode" :options="cover.MODE_OPTIONS" block />
 
-        <el-card v-if="s.guideType === 'character'" shadow="never">
+        <el-card v-if="s.guideType === 'character' || s.guideType === 'weekly'" shadow="never">
           <SliderRow v-model="s.characterX" label="立绘 X 位置" :min="0" :max="W" unit="px" />
         </el-card>
 
@@ -999,8 +1061,11 @@ onMounted(async () => {
         </el-card>
       </section>
 
-      <!-- ③ 主标题（自定义模式才有） -->
-      <section v-if="s.guideType === 'custom'" class="grid grid-cols-1 gap-2">
+      <!-- ③ 主标题（自定义 / 周刷 Boss 才有；周刷 Boss 的默认值来自字典） -->
+      <section
+        v-if="s.guideType === 'custom' || s.guideType === 'weekly'"
+        class="grid grid-cols-1 gap-2"
+      >
         <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">主标题</el-text>
         <el-card shadow="never">
           <el-input
@@ -1023,7 +1088,7 @@ onMounted(async () => {
                 v-model="s.sub1"
                 :placeholder="sub1Readonly ? '自动生成' : '第一行文字'"
                 :readonly="sub1Readonly"
-                @blur="s.guideType === 'boss' && matchBoss()"
+                @blur="onSub1Blur"
               />
             </div>
 

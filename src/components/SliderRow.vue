@@ -23,7 +23,7 @@ defineEmits(['update:modelValue'])
 <template>
   <div class="grid gap-2">
     <el-text size="small" class="ah-text-muted">{{ label }}</el-text>
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-3">
       <el-slider
         class="min-w-0 flex-1"
         :model-value="modelValue"

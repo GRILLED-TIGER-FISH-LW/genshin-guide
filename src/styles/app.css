@@ -149,6 +149,9 @@ html.dark {
    不要拿凹槽色 sunken 当轨道 —— 那是「凹进去的面」的色，不是描边色。 */
 .el-slider {
   --el-slider-runway-bg-color: var(--el-border-color);
+  /* 圆点小一号（默认 20px）：轨道两端它是半个悬在外面的，拖到头会压住右边的数字框。
+     只改按钮尺寸，外面那层 36px 的透明热区不动 —— 手感不受影响。 */
+  --el-slider-button-size: 16px;
 }
 
 /* 分段菜单：垫色跟它所在的面一致 —— 用卡片色 --color-surface
