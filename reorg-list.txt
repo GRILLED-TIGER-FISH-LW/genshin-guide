@@ -8,30 +8,30 @@
 #   CHECKS   一行一条命令，非 0 即中止
 #
 # 清单名（workflow 里的 batch）：dict-bg          → 分支 reorg-dict-bg
-# 这是 A 批。B 批（crop-tool）等这份合进 main 再用 —— B 会用这次新加的 NEWS 段建文件。
+# 这是 A 批。B 批（crop-tool）等这份合进 main 再跑。
 #
-# 基准：main @ fdb5d11（「Create 1.txt」，2026-12-08）
-#   ⚠️ 这次的基准跟以前不一样：dict-weekly（a03aa39，PR #67）**已经在 main 里了**，
-#      所以它那 39 块不再出现在本清单里 —— 本批只有下面 13 块。
-#      13 块全部按 fdb5d11 的现状逐字对的，已在干净副本上跑过一遍（含 npm run build）。
+# 基准：main @ fdb5d11（「Create 1.txt」，2026-12-08；dict-weekly 已经在里面了）
+#       + **你手改的 reorg.yml**（加了 NEWS 段，见「手改-reorg.yml」）。
 #
-# 本批干什么：
-#   ① 字典加「背景」槽（bg）：怪物 = 头像/背景，周刷 Boss = 头像/立绘/背景。
+# ⚠️ 上一版为什么炸：那份清单里有 3 块改 .github/workflows/reorg.yml，Actions 用 GITHUB_TOKEN
+#    推分支时被拦：refusing to allow a GitHub App to create or update workflow without
+#    `workflows` permission —— 工作流文件只能你自己在网页端改，bot 一律推不动。
+#    所以那 3 块改成你自己整份覆盖一次（就是「手改-reorg.yml」），本清单**一个 workflow 文件都不碰**。
+#
+# 本批干什么（10 块，全部按 fdb5d11 的现状逐字对的）：
+#   ① 字典加「背景」槽（`bg`）：怪物 = 头像/背景，周刷 Boss = 头像/立绘/背景。
 #      两家园鉴站都没有这类图（lunaris 的资源树只有 23 类图标；yatta 没有 dungeon / domain
-#      接口，UI_DungeonPic_* 各种命名全 404），所以**没有源规则**，只认手填的仓库路径
+#      接口，`UI_DungeonPic_*` 各种命名全 404），所以**没有源规则**，只认手填的仓库路径
 #      public/images/gi/backgrounds/<中文名>.webp。导出/导入都带上 bg，同步跳过它。
-#      顺带把槽位表收成一处：角色 头像/名片/立绘、武器 头像/立绘、周刷 头像/立绘/背景、
-#      怪物 头像/背景；详情栏缩略图统一 16:9（短边铺满、长边裁、居中）。
-#   ② .github/workflows/reorg.yml 加 NEWS 段（新建文本文件；已存在则中止、不覆盖）——
-#      B 批要用它建 src/views/ArtCrop.vue。图片这类二进制还是走网页端上传。
-#   ③ AGENTS.md / CHANGELOG.md（⑭）跟着写。
+#   ② 详情栏缩略图统一 16:9（`aspect-video w-28` + cover：短边铺满、长边裁、居中）。
+#   ③ AGENTS.md 补 `bg` 字段与 `slotsOf` 槽位表 + 清单「五段」表；CHANGELOG ⑭。
 #
 # 跑法（两种，挑一种）：
 #   ① 把这份文件整份覆盖到仓库根的 reorg-list.txt 再提交（跟以前一样，最省事）；
 #   ② 直接提交这份文件，然后 Actions → Reorg → Run workflow，把「清单文件路径」填成
 #      reorg-list-A-dict-bg.txt（它默认读 reorg-list.txt，不改就等于没跑这份）；
 #   「清单名」一律填 dict-bg → 分支 reorg-dict-bg → compare 页面开 PR → Merge。
-#   合完再跑 B 批（reorg-list-B-crop-tool.txt，清单名 crop-tool）。
+#   合完再跑 B 批（reorg-list-B-crop-tool.txt，清单名 crop-tool）—— B 会自己建 ArtCrop.vue。
 
 == MOVES ==
 
@@ -125,63 +125,6 @@ const slotsOf = (type) => {
                 :class="meta.slot ? 'aspect-video w-28' : 'size-12'"
                 :style="meta.slot ? {} : starStyle(activeRow)"
 >>>>
-### .github/workflows/reorg.yml
-<<<<
-#   清单在仓库根的 `reorg-list.txt`（四段：MOVES / EDITS / DELETES / CHECKS，格式见那个文件顶部）。
->>>>
-<<<<
-#   清单在仓库根的 `reorg-list.txt`（五段：MOVES / EDITS / NEWS / DELETES / CHECKS，格式见那个文件顶部）。
-#   NEWS = 新建文件（`### 路径` + 一段 <<<< … >>>> 全文）；只用来建文本文件 —— 图片这类二进制
-#   还是网页端上传。
->>>>
-### .github/workflows/reorg.yml
-<<<<
-          moves = pick(section('MOVES'))
-          records = split_records(section('EDITS'))
-          deletes = pick(section('DELETES'))
-          checks = pick(section('CHECKS'))
-
-          print('清单文件 %s：MOVES %d 条 / EDITS %d 块 / DELETES %d 条 / CHECKS %d 条'
-                % (list_path, len(moves), len(records), len(deletes), len(checks)))
-
-          if not (moves or records or deletes):
-              die('清单四段里没有要做的改动')
->>>>
-<<<<
-          moves = pick(section('MOVES'))
-          records = split_records(section('EDITS'))
-          news = split_records(section('NEWS'))
-          deletes = pick(section('DELETES'))
-          checks = pick(section('CHECKS'))
-
-          print('清单文件 %s：MOVES %d 条 / EDITS %d 块 / NEWS %d 个 / DELETES %d 条 / CHECKS %d 条'
-                % (list_path, len(moves), len(records), len(news), len(deletes), len(checks)))
-
-          if not (moves or records or news or deletes):
-              die('清单五段里没有要做的改动')
->>>>
-### .github/workflows/reorg.yml
-<<<<
-          # ③ 删
->>>>
-<<<<
-          # ②b 新建（NEWS）：### 路径 + 一段 <<<< … >>>> 的全文
-          #     已经存在就中止 —— 防手滑把现有文件覆盖掉
-          for rec in news:
-              lines = rec.split('\n')
-              path = lines[0].strip()
-              got = blocks('\n'.join(lines[1:]))
-              if len(got) != 1:
-                  die('%s：NEWS 只该有一段 <<<< … >>>>，实际 %d 段' % (path, len(got)))
-              p = Path(path)
-              if p.exists():
-                  die('NEWS 要新建的文件已经存在：' + path)
-              p.parent.mkdir(parents=True, exist_ok=True)
-              p.write_text(got[0] + '\n', encoding='utf-8')
-              print('新建 ' + path)
-
-          # ③ 删
->>>>
 ### AGENTS.md
 <<<<
 - 条目字段：`name` / `order` / `star` / `url` / `alt` / `lock` / `card` / `art`。
@@ -192,6 +135,13 @@ const slotsOf = (type) => {
     所以**没有源规则**，只认手填的仓库路径（`images/gi/backgrounds/<中文名>.webp`）。
     详情栏的槽位由 `slotsOf(type)` 决定：角色 `''/card/art`、武器 `''/art`、
     周刷 Boss `''/art/bg`、怪物 `''/bg`、圣遗物只有 `''`。
+>>>>
+### CHANGELOG.md
+<<<<
+另外把成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧下拉）。
+>>>>
+<<<<
+另外把成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧下拉）。⑭ 字典加**背景**槽（`bg`）：怪物 = 地方传奇的场景图、周刷 Boss = 副本图；两家园鉴站都没有这类图（lunaris 的资源树只有 23 类图标，yatta 没有 dungeon/domain 接口，`UI_DungeonPic_*` 各种命名全 404），所以**没有源规则**，只认手填的仓库路径（`public/images/gi/backgrounds/<中文名>.webp`）。详情栏槽位按分类给：角色 头像/名片/立绘、武器 头像/立绘、周刷 Boss 头像/立绘/背景、怪物 头像/背景；缩略图统一 16:9（短边铺满、长边裁、居中）。顺带给 `reorg.yml` 加了 `NEWS` 段（可新建文本文件，已存在则中止），以后新文件也能走清单了。
 >>>>
 ### AGENTS.md
 <<<<
@@ -218,13 +168,6 @@ const slotsOf = (type) => {
 > 顺序：`MOVES → EDITS → NEWS → DELETES → CHECKS → 构建 → 推送`。
 > **`NEWS` 是 2026-12-08 才加的**：那之后的清单才能建文件；`adventurer-handbook` 那份 `reorg.yml` 还没同步，等哪天动那个仓库时一起带过去。
 >>>>
-### CHANGELOG.md
-<<<<
-另外把成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧下拉）。
->>>>
-<<<<
-另外把成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧下拉）。⑭ 字典加**背景**槽（`bg`）：怪物 = 地方传奇的场景图、周刷 Boss = 副本图；两家园鉴站都没有这类图（lunaris 的资源树只有 23 类图标，yatta 没有 dungeon/domain 接口，`UI_DungeonPic_*` 各种命名全 404），所以**没有源规则**，只认手填的仓库路径（`public/images/gi/backgrounds/<中文名>.webp`）。详情栏槽位按分类给：角色 头像/名片/立绘、武器 头像/立绘、周刷 Boss 头像/立绘/背景、怪物 头像/背景；缩略图统一 16:9（短边铺满、长边裁、居中）。顺带给 `reorg.yml` 加了 `NEWS` 段（可新建文本文件，已存在则中止），以后新文件也能走清单了。
->>>>
 
 == NEWS ==
 
@@ -239,7 +182,7 @@ grep -q "if (slot === 'art') return { src: cfg.art || null" src/composables/useI
 grep -qF "if (type === 'monsters') return ['', 'bg']" src/composables/useImageDict.js
 grep -qF "if (type === 'weekly') return ['', 'art', 'bg']" src/composables/useImageDict.js
 grep -q "aspect-video w-28" src/views/ImageDict.vue
-grep -q "NEWS" .github/workflows/reorg.yml
+grep -q "五段：MOVES / EDITS / NEWS" .github/workflows/reorg.yml
 grep -q "NEWS 要新建的文件已经存在" .github/workflows/reorg.yml
 grep -q "地方传奇的场景图" AGENTS.md
 grep -q "五段" AGENTS.md
