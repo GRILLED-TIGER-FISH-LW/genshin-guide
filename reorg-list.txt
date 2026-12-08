@@ -3,341 +3,140 @@
 #   EDITS    一条一个块：### 文件路径，然后 <<<< 原文 >>>>，再 <<<< 新文 >>>>
 #            —— 这一段里不要写 # 注释行（会被当成文件路径）
 #            —— 一个 ### 只能跟一对块；同一文件要改多处，就重复写几遍 ### 路径
-#   NEWS     新建文件：### 路径 + 一段 <<<< 全文 >>>>（只建文本文件；已存在就中止）
+#   NEWS     新建文件：### 路径 + 一段 <<<< 全文 >>>>（已存在就中止）
 #   DELETES  一行一个路径（文件或目录都行）
 #   CHECKS   一行一条命令，非 0 即中止
 #
-# 清单名（workflow 里的 batch）：crop-tool       → 分支 reorg-crop-tool
-# 这是 B 批（后跑的那批）。A 批 = dict-bg（reorg-list-A-dict-bg.txt）。
+# 清单名（workflow 里的 batch）：ui-consistency   → 分支 reorg-ui-consistency
 #
-# 基准：main + A 批（dict-bg）合并之后 —— **顺序不能反**，第一条自检就是查 A 在不在
-#       （它查的是 A 批之前你手改的 reorg.yml 里的 NEWS 段；没有 NEWS 段这份清单的
-#        「新建文件」整段会被安静地忽略，所以必须先有它）。
+# 基准：main @ c83078e（A 批 dict-bg + B 批 crop-tool 都已在里面）
 #
-# 本批干什么：把「图片处理」请回来，做成两个子功能
-#   ① NEWS 建 src/views/ArtCrop.vue（422 行）—— 「立绘裁切」= 老工具页 public/tools/image-tools.html
-#      里的「对位裁切」原样搬进 SPA：底图当画框（默认 images/gi/art/121.沃雅妮莎.webp，可换），
-#      覆盖图拖动 / 双指缩放 / 透明度 / 四分网格 / 完全居中，导出按「底图 ÷ 缩放」裁透明 PNG
-#   ② 路由：image-tools 变父级，两个 component 子项 crop（立绘裁切，排第一）/ achievement
-#      （成就制作，第二个）；成就制作的地址变成 #/image-tools/achievement
-#   ③ 首页卡片文案、图标集加 solar:gallery、AGENTS.md 的 iframe 表补一行、CHANGELOG ⑮
+# 这一批把提的 8 条一次改完：
+#   ① 周本 Boss 头像全掉图 —— 周本搬进「周刷 Boss」页签后，Boss 封面还只查「怪物」那本字典。
+#      findMonster 改成先查 monsters 再查 weekly（IMAGE_LIB.fromName 本来就是通用实现）。
+#   ② 字典「背景」槽没有标题 —— ImageDict.vue 里自己抄了一份 SLOT_LABEL，漏了 bg；
+#      顺手把每个槽位的地址框提示也分开写（背景只认仓库路径，没有代号可填）。
+#   ③ 导出按钮一律叫「导出图片」（立绘裁切原来是「导出裁切透明 PNG」、成就制作是「导出成就图片」）。
+#   ④ 立绘裁切的预览框跟封面不一样大 —— 它按底图自己的比例（2154×1320）撑，不是 16:9。
+#      改成 PreviewFrame 默认的 16:9，画布 object-contain 缩进去，两侧露棋盘格；
+#      手指位移改按「画出来那一块」换算（boxScale），不然拖动会飘。
+#   ⑤ 滑杆行统一：新建 src/components/SliderRow.vue（标题一行 + 滑杆 + 数值框 + 单位），
+#      一图流 / 两个封面 / 立绘裁切全用它；数值框宽度按「这一行最长的数字」算，
+#      不再写死 88px（-200 这种四字符刚好放下）。
+#   ⑥ 立绘裁切的素材小图从 16:9 的 w-14 改成正方的 size-9（跟字典列表一致）。
+#   ⑦ 其他一致性：网格开关从卡片里挪到右上工具栏（和封面的「参考线」同一位置、同一套样式）；
+#      槽位下面的长路径一律折行，不再 truncate。
+#   ⑧ CHANGELOG 改写：今天的事今天开一条（2026-12-08），12-07 那条不再续编号；
+#      条目只写「起因 / 经过 / 结果」三行。AGENTS.md 里把这条规则写死。
 #
 # 跑法（两种，挑一种）：
 #   ① 把这份文件整份覆盖到仓库根的 reorg-list.txt 再提交（跟以前一样，最省事）；
-#   ② 直接提交这份文件，然后 Actions → Reorg → Run workflow，把「清单文件路径」填成
-#      reorg-list-B-crop-tool.txt（它默认读 reorg-list.txt，不改就等于跑错清单）；
-#   「清单名」一律填 crop-tool → 分支 reorg-crop-tool → compare 页面开 PR → Merge。
+#   ② 直接提交这份文件，Run workflow 时把「清单文件路径」填成 reorg-list-ui-consistency.txt；
+#   「清单名」填 ui-consistency → 分支 reorg-ui-consistency → compare 开 PR → Merge。
+#   这次有 1 个新建文件（SliderRow.vue），走 NEWS 段 —— 不用手动贴。
 
 == MOVES ==
 
 == EDITS ==
-### src/router.js
+### src/lib/videoCover.js
 <<<<
-  {
-    key: 'achievement',
-    label: '成就制作',
-    icon: 'solar:cup-star',
-    /* 已搬进 SPA：用真组件。原来是「图片处理」的第 7 个子功能 */
-    component: () => import('./views/Achievement.vue'),
-  },
-]
->>>>
-<<<<
-  {
-    key: 'image-tools',
-    label: '图片处理',
-    icon: 'solar:gallery',
-    /* 没有自己的页面：两个子功能都是 SPA 组件，
-       路由会自动 redirect 到第一个（立绘裁切）。
-       「立绘裁切」= 老工具页里的「对位裁切」，2026-12-08 搬进 SPA */
-    subtools: [
-      {
-        key: 'crop',
-        label: '立绘裁切',
-        component: () => import('./views/ArtCrop.vue'),
-      },
-      {
-        key: 'achievement',
-        label: '成就制作',
-        component: () => import('./views/Achievement.vue'),
-      },
-    ],
-  },
-]
->>>>
-### src/views/Home.vue
-<<<<
-  'video-cover': '视频与合集封面',
-  achievement: '成就达成卡片',
+export async function findMonster(name) {
+  const lib = await imageLib()
+  if (!lib?.fromName) throw new Error('图标库缺少 fromName')
+  const found = await lib.fromName('monsters', name)
+  return { url: found?.dataURL || '', sub: found?.sub || '' }
 }
 >>>>
 <<<<
-  'video-cover': '视频与合集封面',
-  'image-tools': '立绘裁切与成就卡片',
+export async function findMonster(name) {
+  const lib = await imageLib()
+  if (!lib?.fromName) throw new Error('图标库缺少 fromName')
+  /* 先查「怪物」再查「周刷 Boss」：周本 Boss 现在住在自己的页签（weekly）里，
+     只查 monsters 会让 Boss 封面的头像整块空掉。两处都查，谁先命中用谁。
+     fromName 是通用实现（dict[type] + config[type] 的规则），两步都走得通。 */
+  let found = null
+  for (const type of ['monsters', 'weekly']) {
+    try {
+      found = await lib.fromName(type, name)
+    } catch {
+      found = null
+    }
+    if (found?.dataURL) break
+  }
+  return { url: found?.dataURL || '', sub: found?.sub || '' }
 }
 >>>>
-### src/icons/solar.js
+### src/views/ImageDict.vue
 <<<<
-  ClapperboardPlayIcon,
-  CupStarIcon,
-  HamburgerMenuIcon,
+const SLOT_LABEL = { '': '头像', card: '名片', art: '立绘' }
 >>>>
 <<<<
-  ClapperboardPlayIcon,
-  CupStarIcon,
-  GalleryIcon,
-  HamburgerMenuIcon,
+const SLOT_LABEL = { '': '头像', card: '名片', art: '立绘', bg: '背景' }
+/* 地址框的提示按槽位给：立绘 / 背景都没有源可拼，只能粘仓库里的路径（背景连代号都没有） */
+const SLOT_HINT = {
+  '': '粘链接，或直接填代号',
+  card: '粘链接，或直接填代号',
+  art: '粘立绘链接，或仓库里的路径',
+  bg: '粘仓库里的路径，如 images/gi/backgrounds/xxx.webp',
+}
 >>>>
-### src/icons/solar.js
+### src/views/ImageDict.vue
 <<<<
-  ClapperboardPlayIcon as ClapperboardPlayBold,
-  CupStarIcon as CupStarBold,
-  HamburgerMenuIcon as HamburgerMenuBold,
->>>>
-<<<<
-  ClapperboardPlayIcon as ClapperboardPlayBold,
-  CupStarIcon as CupStarBold,
-  GalleryIcon as GalleryBold,
-  HamburgerMenuIcon as HamburgerMenuBold,
->>>>
-### src/icons/solar.js
-<<<<
-  'cup-star': { linear: CupStarIcon, bold: CupStarBold },
+/* 详情栏的槽位列由「这个分类有哪几格」推出来：
+   角色三个（头像 / 名片 / 立绘），武器与周刷两个（头像 + 立绘），其余只有头像 */
 >>>>
 <<<<
-  'cup-star': { linear: CupStarIcon, bold: CupStarBold },
-  gallery: { linear: GalleryIcon, bold: GalleryBold },
+/* 详情栏的槽位列由「这个分类有哪几格」推出来（`slotsOf` 说了算）：
+   角色 头像 / 名片 / 立绘，武器 头像 / 立绘，周刷 Boss 头像 / 立绘 / 背景，
+   怪物 头像 / 背景，圣遗物只有头像 */
 >>>>
-### AGENTS.md
+### src/views/ImageDict.vue
 <<<<
-`TOOLS` 里每一条都带 `component`：图片处理 / 图表 / 角色梯队从首页与路由摘掉（三份 `public/tools/*.html` **故意留着没删**，那 6 个子功能的源码只有这一份），最后一个 iframe 工具「成就制作」搬成了 `src/views/Achievement.vue` + `src/lib/achievement.js`。`FrameLayer` 与 `vite.config.js` 的 `gg-shared-path-fix` 插件因此没有 frame 可托管了，留着是为了「以后真要搬那 6 个」时还能用；确定不要了就一起删。
->>>>
-<<<<
-`TOOLS` 里每一条都带 `component`：图片处理 / 图表 / 角色梯队从首页与路由摘掉（三份 `public/tools/*.html` **故意留着没删**，那 6 个子功能的源码只有这一份），最后一个 iframe 工具「成就制作」搬成了 `src/views/Achievement.vue` + `src/lib/achievement.js`。`FrameLayer` 与 `vite.config.js` 的 `gg-shared-path-fix` 插件因此没有 frame 可托管了，留着是为了「以后真要搬那 6 个」时还能用；确定不要了就一起删。
-
-**2026-12-08 补**：图片处理回到首页，但**没有 iframe**了 —— 它自己没页面，两个子功能都是 SPA 组件：
-
-| 子功能 | 组件 | 地址 |
-|---|---|---|
-| 立绘裁切 | `src/views/ArtCrop.vue` | `#/image-tools/crop` |
-| 成就制作 | `src/views/Achievement.vue` | `#/image-tools/achievement` |
-
-「立绘裁切」= 老 image-tools 里的「对位裁切」原样搬过来的：底图当画框（默认 `images/gi/art/121.沃雅妮莎.webp`，可换），覆盖图浮在上面，拖动 / 双指缩放 / 透明度对齐；导出按「底图 ÷ 缩放」的画幅把覆盖图裁出来、其余透明。它是**唯一用 canvas 的视图**（预览画幅 ≠ 导出画幅，本来就不是同一份节点），不是违规。
->>>>
-### CHANGELOG.md
-<<<<
-顺带给 `reorg.yml` 加了 `NEWS` 段（可新建文本文件，已存在则中止），以后新文件也能走清单了。
+                  :placeholder="meta.slot === 'art' ? '粘立绘链接，或仓库里的路径' : '粘链接，或直接填代号'"
 >>>>
 <<<<
-顺带给 `reorg.yml` 加了 `NEWS` 段（可新建文本文件，已存在则中止），以后新文件也能走清单了。⑮ **图片处理回来了，两个子功能**：①「立绘裁切」= 老工具页的「对位裁切」原样搬进 SPA（`src/views/ArtCrop.vue`，底图默认 121.沃雅妮莎、可换；覆盖图拖动 / 双指缩放 / 透明度 / 四分之一网格 / 完全居中；导出按「底图 ÷ 缩放」裁出透明 PNG）；②「成就制作」从首页一级工具降成它的第二个子功能（地址变 `#/image-tools/achievement`）。首页回到四张卡：角色一图流 / 图片字典 / 封面制作 / 图片处理。
+                  :placeholder="SLOT_HINT[meta.slot] || '粘链接，或直接填代号'"
 >>>>
-
-== NEWS ==
+### src/views/ImageDict.vue
+<<<<
+                    :class="meta.slot === 'art' ? 'break-all' : 'truncated'"
+>>>>
+<<<<
+                    :class="meta.slot ? 'break-all' : 'truncated'"
+>>>>
 ### src/views/ArtCrop.vue
 <<<<
-<script setup>
-import { computed, onMounted, ref, watch } from 'vue'
-import { Delete, Grid, Aim } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
 import PreviewFrame from '../components/PreviewFrame.vue'
 import DockCta from '../components/DockCta.vue'
-import { loadImageMeta, download } from '../lib/assets.js'
-
-/* 立绘裁切（原「图片处理 → 对位裁切」搬进 SPA）
- * -------------------------------------------------------------------------
- * 两张图：**底图**当画框（默认用仓库里 121.沃雅妮莎 那张立绘，也可以自己传），
- *         **覆盖图**是要裁的东西（立绘）。覆盖图浮在底图上，可以拖动 / 双指缩放 /
- *         调透明度对齐；导出时按「底图 ÷ 缩放」的画幅把覆盖图裁出来，其余是透明的。
- *
- * 为什么用 canvas 而不是像封面那样用 SVG：导出的画幅和预览的画幅不一样
- * （预览 = 底图原尺寸，导出 = 底图 ÷ 缩放），预览和导出本来就不是同一份节点；
- * 而且要跟着手指实时重绘。老的工具页也是 canvas，逻辑一行没改。
- *
+>>>>
+<<<<
+import PreviewFrame from '../components/PreviewFrame.vue'
+import DockCta from '../components/DockCta.vue'
+import SliderRow from '../components/SliderRow.vue'
+>>>>
+### src/views/ArtCrop.vue
+<<<<
  * 坐标语义跟老版一致：X / Y 是**覆盖图中心相对底图中心**的偏移（底图原尺寸的 px），
  * 缩放是百分比，导出时统一乘 1/缩放。
- * ========================================================================= */
-
-const DEFAULT_REF = 'images/gi/art/121.沃雅妮莎.webp'
-
-const cv = ref(null)
-const refInput = ref(null)
-const ovInput = ref(null)
-
-const refSrc = ref('')
-const refSize = ref({ w: 1280, h: 720 })
-const ovSrc = ref('')
-const ovName = ref('')
-
-const zoom = ref(100)
-const opacity = ref(65)
-const posX = ref(0)
-const posY = ref(0)
-const showGrid = ref(true)
-
-let refImg = null
-let ovImg = null
-
+>>>>
+<<<<
+ * 坐标语义跟老版一致：X / Y 是**覆盖图中心相对底图中心**的偏移（底图原尺寸的 px），
+ * 缩放是百分比，导出时统一乘 1/缩放。
+ *
+ * 预览框和其它工具一样是 16:9（PreviewFrame 的默认比例）：底图不是 16:9 时
+ * 画布按 contain 缩进去、两边露棋盘格。手指位移要按「画出来那一块」换算（boxScale），
+ * 不能按外框 —— 不然图越扁，拖起来越飘。
+>>>>
+### src/views/ArtCrop.vue
+<<<<
 const ratio = computed(() => (refSize.value.w || 16) / (refSize.value.h || 9))
 const status = computed(() => {
-  if (!refSrc.value && !ovSrc.value) return '先放底图与覆盖图'
-  if (!refSrc.value) return '缺底图'
-  if (!ovSrc.value) return '缺覆盖图'
-  const z = Math.max(0.05, zoom.value / 100)
-  return `预计导出 ${Math.round(refSize.value.w / z)} × ${Math.round(refSize.value.h / z)} px`
-})
-
-/* ------------------------------------------------------------------ 素材 */
-
-function loadImg(src) {
-  return new Promise((resolve) => {
-    const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.onload = () => resolve(img)
-    img.onerror = () => resolve(null)
-    img.src = src
-  })
-}
-
-function readFile(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result)
-    reader.onerror = () => reject(new Error('读取失败'))
-    reader.readAsDataURL(file)
-  })
-}
-
-async function useRef(src) {
-  const img = await loadImg(src)
-  if (!img) return false
-  refImg = img
-  refSrc.value = src
-  refSize.value = { w: img.naturalWidth, h: img.naturalHeight }
-  render()
-  return true
-}
-
-async function onPickRef(e) {
-  const file = e.target.files?.[0]
-  e.target.value = ''
-  if (!file) return
-  try {
-    if (!(await useRef(await readFile(file)))) ElMessage.error('这张图读不出来')
-  } catch (err) {
-    ElMessage.error(err.message)
-  }
-}
-
-async function onPickOverlay(e) {
-  const file = e.target.files?.[0]
-  e.target.value = ''
-  if (!file) return
-  try {
-    const src = await readFile(file)
-    const img = await loadImg(src)
-    if (!img) {
-      ElMessage.error('这张图读不出来')
-      return
-    }
-    ovImg = img
-    ovSrc.value = src
-    ovName.value = file.name.replace(/\.[^.]+$/, '')
-    posX.value = 0
-    posY.value = 0
-    zoom.value = 100
-    render()
-  } catch (err) {
-    ElMessage.error(err.message)
-  }
-}
-
-function clearRef() {
-  refImg = null
-  refSrc.value = ''
-  refSize.value = { w: 1280, h: 720 }
-  render()
-}
-
-function clearOverlay() {
-  ovImg = null
-  ovSrc.value = ''
-  ovName.value = ''
-  render()
-}
-
-/* ------------------------------------------------------------------ 画 */
-
-let raf = 0
-function render() {
-  if (raf) return
-  raf = requestAnimationFrame(() => {
-    raf = 0
-    draw()
-  })
-}
-
-function draw() {
-  const el = cv.value
-  if (!el) return
-  const w = refImg ? refImg.naturalWidth : 1280
-  const h = refImg ? refImg.naturalHeight : 720
-  if (el.width !== w) el.width = w
-  if (el.height !== h) el.height = h
-
-  const ctx = el.getContext('2d')
-  ctx.clearRect(0, 0, w, h)
-  if (refImg) {
-    ctx.drawImage(refImg, 0, 0)
-  } else {
-    ctx.fillStyle = '#1c1c22'
-    ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = '#999'
-    ctx.font = '20px sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('还没有底图', w / 2, h / 2)
-  }
-
-  if (ovImg) {
-    const z = Math.max(0.05, zoom.value / 100)
-    const dw = ovImg.naturalWidth * z
-    const dh = ovImg.naturalHeight * z
-    ctx.save()
-    ctx.globalAlpha = opacity.value / 100
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(ovImg, w / 2 + posX.value - dw / 2, h / 2 + posY.value - dh / 2, dw, dh)
-    ctx.restore()
-  }
-
-  if (showGrid.value && refImg) {
-    ctx.save()
-    ctx.strokeStyle = 'rgba(10,132,255,.7)'
-    ctx.lineWidth = 1
-    for (let i = 1; i <= 3; i++) {
-      ctx.beginPath()
-      ctx.moveTo((w * i) / 4, 0)
-      ctx.lineTo((w * i) / 4, h)
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.moveTo(0, (h * i) / 4)
-      ctx.lineTo(w, (h * i) / 4)
-      ctx.stroke()
-    }
-    ctx.restore()
-  }
-}
-
-watch([zoom, opacity, posX, posY, showGrid], render)
-
-/* ------------------------------------------------------------------ 拖动 / 双指缩放 */
-
-const pointers = new Map()
-let pinchDist = 0
-let pinchZoom = 1
-let anchor = null
-
-const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
-const mid = (a, b) => ({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 })
-
+>>>>
+<<<<
+const status = computed(() => {
+>>>>
+### src/views/ArtCrop.vue
+<<<<
 function onDown(e) {
   if (!ovImg) return
   pointers.set(e.pointerId, e)
@@ -346,106 +145,27 @@ function onDown(e) {
   const r = cv.value.getBoundingClientRect()
   const sX = cv.value.width / r.width
   const sY = cv.value.height / r.height
-
-  if (pointers.size === 1) {
-    anchor = { x: posX.value, y: posY.value, px: e.clientX, py: e.clientY, sX, sY }
-  } else if (pointers.size === 2) {
-    const pts = [...pointers.values()]
-    pinchDist = dist(pts[0], pts[1])
-    pinchZoom = zoom.value
-    const m = mid(pts[0], pts[1])
-    anchor = { x: posX.value, y: posY.value, px: m.clientX, py: m.clientY, sX, sY }
-  }
+>>>>
+<<<<
+/* 画布 CSS 盒 = 16:9 的框，画本身是 contain 进去的 —— 位移按画出来那块换算 */
+function boxScale() {
+  const el = cv.value
+  const r = el.getBoundingClientRect()
+  const ar = el.width / el.height
+  const cw = Math.min(r.width, r.height * ar)
+  const ch = cw / ar
+  return { sX: el.width / cw, sY: el.height / ch }
 }
 
-function onMove(e) {
-  if (!pointers.has(e.pointerId)) return
+function onDown(e) {
+  if (!ovImg) return
   pointers.set(e.pointerId, e)
+  cv.value.setPointerCapture(e.pointerId)
 
-  if (pointers.size === 1 && anchor) {
-    posX.value = Math.round(anchor.x + (e.clientX - anchor.px) * anchor.sX)
-    posY.value = Math.round(anchor.y + (e.clientY - anchor.py) * anchor.sY)
-  } else if (pointers.size === 2 && anchor && pinchDist > 0) {
-    const pts = [...pointers.values()]
-    const k = dist(pts[0], pts[1]) / pinchDist
-    zoom.value = Math.min(300, Math.max(5, Math.round(pinchZoom * k)))
-    const m = mid(pts[0], pts[1])
-    posX.value = Math.round(anchor.x + (m.clientX - anchor.px) * anchor.sX)
-    posY.value = Math.round(anchor.y + (m.clientY - anchor.py) * anchor.sY)
-  }
-}
-
-function onUp(e) {
-  pointers.delete(e.pointerId)
-  if (pointers.size === 0) {
-    anchor = null
-    pinchDist = 0
-  }
-}
-
-/* ------------------------------------------------------------------ 导出 */
-
-async function exportPng() {
-  if (!refImg || !ovImg) {
-    ElMessage.error('底图和覆盖图都要有')
-    return
-  }
-  const z = Math.max(0.05, zoom.value / 100)
-  const outW = Math.round(refImg.naturalWidth / z)
-  const outH = Math.round(refImg.naturalHeight / z)
-
-  const off = document.createElement('canvas')
-  off.width = outW
-  off.height = outH
-  const ctx = off.getContext('2d')
-  ctx.imageSmoothingQuality = 'high'
-  const k = 1 / z
-  ctx.drawImage(
-    ovImg,
-    outW / 2 + posX.value * k - ovImg.naturalWidth / 2,
-    outH / 2 + posY.value * k - ovImg.naturalHeight / 2,
-    ovImg.naturalWidth,
-    ovImg.naturalHeight,
-  )
-
-  const blob = await new Promise((resolve) => off.toBlob(resolve, 'image/png'))
-  if (!blob) {
-    ElMessage.error('导出失败')
-    return
-  }
-  const p = (n) => String(n).padStart(2, '0')
-  const d = new Date()
-  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
-  const base = (ovName.value || '立绘裁切').replace(/[\\/:*?"<>|]/g, '_')
-  download(blob, `${base}_${stamp}.png`)
-  ElMessage.success(`导出成功（${outW} × ${outH}）`)
-}
-
-/* ------------------------------------------------------------------ 启动 */
-
-function reset() {
-  posX.value = 0
-  posY.value = 0
-  zoom.value = 100
-  opacity.value = 65
-  render()
-}
-
-onMounted(async () => {
-  const url = `${import.meta.env.BASE_URL}${DEFAULT_REF}`
-  const meta = await loadImageMeta(url)
-  if (!meta) {
-    ElMessage.info('默认底图没读到，先自己传一张')
-    return
-  }
-  await useRef(url)
-  render()
-})
-</script>
-
-<template>
-  <div class="relative grid h-full min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
-    <div class="grid grid-cols-1 border-b border-line bg-canvas p-3">
+  const { sX, sY } = boxScale()
+>>>>
+### src/views/ArtCrop.vue
+<<<<
       <PreviewFrame :ratio="ratio">
         <canvas
           ref="cv"
@@ -461,54 +181,60 @@ onMounted(async () => {
             <el-icon><Delete /></el-icon>
           </el-button>
         </template>
-      </PreviewFrame>
-    </div>
+>>>>
+<<<<
+      <PreviewFrame>
+        <canvas
+          ref="cv"
+          class="block size-full touch-none object-contain"
+          @pointerdown="onDown"
+          @pointermove="onMove"
+          @pointerup="onUp"
+          @pointercancel="onUp"
+        />
 
-    <main class="grid min-h-0 grid-cols-1 content-start gap-4 overflow-y-auto p-3 pb-24">
-      <section class="grid grid-cols-1 gap-2">
-        <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">素材</el-text>
-        <el-card shadow="never">
-          <div class="grid grid-cols-1 gap-3">
-            <div class="flex min-h-9 items-center gap-3">
-              <button
-                type="button"
+        <template #toolbar>
+          <el-button
+            :type="showGrid ? 'primary' : 'default'"
+            plain
+            circle
+            :aria-pressed="showGrid"
+            aria-label="辅助网格"
+            title="辅助网格"
+            @click.stop="showGrid = !showGrid"
+          >
+            <el-icon><Grid /></el-icon>
+          </el-button>
+
+          <el-button type="danger" plain circle aria-label="重置" title="重置" @click.stop="reset">
+            <el-icon><Delete /></el-icon>
+          </el-button>
+        </template>
+>>>>
+### src/views/ArtCrop.vue
+<<<<
                 class="grid aspect-video w-14 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                 :class="refSrc ? 'border-line' : 'border-dashed border-line-2'"
                 aria-label="上传底图"
-                @click="refInput?.click()"
-              >
-                <img v-if="refSrc" :src="refSrc" alt="" class="size-full object-cover" />
-              </button>
-              <el-text size="small" class="min-w-0 flex-1 truncate" :class="refSrc ? 'ah-text-ink' : 'ah-text-muted'">
-                {{ refSrc ? `底图 ${refSize.w} × ${refSize.h}（点左侧小图更换）` : '点左侧小图传底图' }}
-              </el-text>
-              <el-button v-if="refSrc" link type="danger" size="small" @click="clearRef">清掉</el-button>
-              <input ref="refInput" type="file" accept="image/*" class="sr-only" tabindex="-1" aria-hidden="true" @change="onPickRef" />
-            </div>
-
-            <div class="flex min-h-9 items-center gap-3">
-              <button
-                type="button"
+>>>>
+<<<<
+                class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                :class="refSrc ? 'border-line' : 'border-dashed border-line-2'"
+                aria-label="上传底图"
+>>>>
+### src/views/ArtCrop.vue
+<<<<
                 class="grid aspect-video w-14 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                 :class="ovSrc ? 'border-line' : 'border-dashed border-line-2'"
                 aria-label="上传覆盖图"
-                @click="ovInput?.click()"
-              >
-                <img v-if="ovSrc" :src="ovSrc" alt="" class="size-full object-cover" />
-              </button>
-              <el-text size="small" class="min-w-0 flex-1 truncate" :class="ovSrc ? 'ah-text-ink' : 'ah-text-muted'">
-                {{ ovSrc ? `覆盖图：${ovName || '已载入'}` : '点左侧小图传要裁的立绘' }}
-              </el-text>
-              <el-button v-if="ovSrc" link type="danger" size="small" @click="clearOverlay">清掉</el-button>
-              <input ref="ovInput" type="file" accept="image/*" class="sr-only" tabindex="-1" aria-hidden="true" @change="onPickOverlay" />
-            </div>
-          </div>
-        </el-card>
-      </section>
-
-      <section class="grid grid-cols-1 gap-2">
-        <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">覆盖图位置</el-text>
-        <el-card shadow="never">
+>>>>
+<<<<
+                class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                :class="ovSrc ? 'border-line' : 'border-dashed border-line-2'"
+                aria-label="上传覆盖图"
+>>>>
+### src/views/ArtCrop.vue
+<<<<
           <div class="grid grid-cols-1 gap-3">
             <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
               <el-text size="small" class="text-body">缩放</el-text>
@@ -550,11 +276,304 @@ onMounted(async () => {
               <el-text size="small" class="ah-text-muted">{{ status }}</el-text>
             </div>
           </div>
-        </el-card>
-      </section>
-    </main>
+>>>>
+<<<<
+          <div class="grid grid-cols-1 gap-3">
+            <SliderRow v-model="zoom" label="缩放" :min="5" :max="300" unit="%" />
+            <SliderRow v-model="opacity" label="透明度" :min="0" :max="100" :step="5" unit="%" />
+            <SliderRow v-model="posX" label="X 偏移" :min="-2000" :max="2000" unit="px" />
+            <SliderRow v-model="posY" label="Y 偏移" :min="-2000" :max="2000" unit="px" />
 
-    <DockCta :disabled="!refSrc || !ovSrc" @click="exportPng">导出裁切透明 PNG</DockCta>
+            <div class="flex flex-wrap items-center gap-2">
+              <el-button size="small" @click="reset">
+                <template #icon><el-icon><Aim /></el-icon></template>
+                完全居中
+              </el-button>
+              <el-text size="small" class="ah-text-muted">{{ status }}</el-text>
+            </div>
+          </div>
+>>>>
+### src/views/ArtCrop.vue
+<<<<
+<DockCta :disabled="!refSrc || !ovSrc" @click="exportPng">导出裁切透明 PNG</DockCta>
+>>>>
+<<<<
+<DockCta :disabled="!refSrc || !ovSrc" @click="exportPng">导出图片</DockCta>
+>>>>
+### src/views/Achievement.vue
+<<<<
+<DockCta :loading="exporting" :disabled="!bgSrc" @click="exportPng">导出成就图片</DockCta>
+>>>>
+<<<<
+<DockCta :loading="exporting" :disabled="!bgSrc" @click="exportPng">导出图片</DockCta>
+>>>>
+### src/views/VideoCover.vue
+<<<<
+import PreviewFrame from '../components/PreviewFrame.vue'
+>>>>
+<<<<
+import PreviewFrame from '../components/PreviewFrame.vue'
+import SliderRow from '../components/SliderRow.vue'
+>>>>
+### src/views/VideoCover.vue
+<<<<
+          <div class="grid gap-2">
+            <el-text size="small" class="ah-text-muted">立绘 X 位置</el-text>
+            <div class="flex items-center gap-2">
+              <el-slider class="min-w-0 flex-1" v-model="s.characterX" :min="0" :max="W" />
+              <el-input-number
+                v-model="s.characterX"
+                :min="0"
+                :max="W"
+                size="small"
+                controls-position="right"
+                style="width: 88px"
+              />
+              <el-text size="small" class="ah-text-muted shrink-0">px</el-text>
+            </div>
+          </div>
+>>>>
+<<<<
+          <SliderRow v-model="s.characterX" label="立绘 X 位置" :min="0" :max="W" unit="px" />
+>>>>
+### src/views/VideoCover.vue
+<<<<
+              <div class="grid gap-2">
+                <el-text size="small" class="ah-text-muted">X 位置</el-text>
+                <div class="flex items-center gap-2">
+                  <el-slider class="min-w-0 flex-1" v-model="f.x" :min="0" :max="W" />
+                  <el-input-number
+                    v-model="f.x"
+                    :min="0"
+                    :max="W"
+                    size="small"
+                    controls-position="right"
+                    style="width: 88px"
+                  />
+                  <el-text size="small" class="ah-text-muted shrink-0">px</el-text>
+                </div>
+              </div>
+>>>>
+<<<<
+              <SliderRow v-model="f.x" label="X 位置" :min="0" :max="W" unit="px" />
+>>>>
+### src/views/VideoCover.vue
+<<<<
+              <div class="grid gap-2">
+                <el-text size="small" class="ah-text-muted">缩放</el-text>
+                <div class="flex items-center gap-2">
+                  <el-slider
+                    class="min-w-0 flex-1"
+                    :model-value="Math.round(f.scale * 100)"
+                    :min="10"
+                    :max="200"
+                    @update:model-value="f.scale = $event / 100"
+                  />
+                  <el-input-number
+                    :model-value="Math.round(f.scale * 100)"
+                    :min="10"
+                    :max="200"
+                    size="small"
+                    controls-position="right"
+                    style="width: 88px"
+                    @update:model-value="f.scale = $event / 100"
+                  />
+                  <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
+                </div>
+              </div>
+>>>>
+<<<<
+              <SliderRow
+                label="缩放"
+                :model-value="Math.round(f.scale * 100)"
+                :min="10"
+                :max="200"
+                unit="%"
+                @update:model-value="f.scale = $event / 100"
+              />
+>>>>
+### src/views/VideoCover.vue
+<<<<
+              <div class="grid gap-2">
+                <el-text size="small" class="ah-text-muted">圆角</el-text>
+                <div class="flex items-center gap-2">
+                  <el-slider class="min-w-0 flex-1" v-model="f.rounded" :min="0" :max="100" />
+                  <el-input-number
+                    v-model="f.rounded"
+                    :min="0"
+                    :max="100"
+                    size="small"
+                    controls-position="right"
+                    style="width: 88px"
+                  />
+                  <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
+                </div>
+              </div>
+>>>>
+<<<<
+              <SliderRow v-model="f.rounded" label="圆角" :min="0" :max="100" unit="%" />
+>>>>
+### src/views/VideoCover.vue
+<<<<
+          <div class="mt-4 grid gap-2">
+            <el-text size="small" class="ah-text-muted">背景亮度</el-text>
+            <div class="flex items-center gap-2">
+              <el-slider class="min-w-0 flex-1" v-model="s.midBrightness" :min="-100" :max="100" />
+              <el-input-number
+                v-model="s.midBrightness"
+                :min="-100"
+                :max="100"
+                size="small"
+                controls-position="right"
+                style="width: 88px"
+              />
+              <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
+            </div>
+          </div>
+>>>>
+<<<<
+          <div class="mt-4">
+            <SliderRow v-model="s.midBrightness" label="背景亮度" :min="-100" :max="100" unit="%" />
+          </div>
+>>>>
+### src/views/VideoCover.vue
+<<<<
+          <div class="mt-4 grid gap-2">
+            <el-text size="small" class="ah-text-muted">背景模糊</el-text>
+            <div class="flex items-center gap-2">
+              <el-slider class="min-w-0 flex-1" v-model="s.midBlur" :min="0" :max="100" />
+              <el-input-number
+                v-model="s.midBlur"
+                :min="0"
+                :max="100"
+                size="small"
+                controls-position="right"
+                style="width: 88px"
+              />
+              <el-text size="small" class="ah-text-muted shrink-0">%</el-text>
+            </div>
+          </div>
+>>>>
+<<<<
+          <div class="mt-4">
+            <SliderRow v-model="s.midBlur" label="背景模糊" :min="0" :max="100" unit="%" />
+          </div>
+>>>>
+### src/views/CharacterGuide.vue
+<<<<
+import PreviewFrame from '../components/PreviewFrame.vue'
+>>>>
+<<<<
+import PreviewFrame from '../components/PreviewFrame.vue'
+import SliderRow from '../components/SliderRow.vue'
+>>>>
+### src/views/CharacterGuide.vue
+<<<<
+            <div v-if="slot.key === 'charImg' && s.charImg" class="flex items-center gap-2">
+              <el-text size="small" class="ah-text-muted shrink-0">立绘左右偏移</el-text>
+              <el-slider v-model="s.imgX" class="min-w-0 flex-1" :min="-400" :max="400" />
+              <el-input-number
+                v-model="s.imgX"
+                :min="-400"
+                :max="400"
+                size="small"
+                controls-position="right"
+                style="width: 88px"
+              />
+              <el-text size="small" class="ah-text-muted shrink-0">px</el-text>
+            </div>
+>>>>
+<<<<
+            <div v-if="slot.key === 'charImg' && s.charImg">
+              <SliderRow v-model="s.imgX" label="立绘左右偏移" :min="-400" :max="400" unit="px" />
+            </div>
+>>>>
+### CHANGELOG.md
+<<<<
+### 2026-12-07 · 图片字典：识别码按分类重定（角色用中文名、怪物用代号）；编号可手填；副名称列；导出文件名统一
+>>>>
+<<<<
+### 2026-12-08 · 图片处理两个子功能、字典背景槽、预览与控件统一
+
+- **起因**：① 「图片处理」只剩成就制作一个入口，老的「对位裁切」还留在工具页里；② 字典缺「背景」槽（地方传奇 / 周本连图鉴条目都不收，没有场景图可拼）；③ 几个子功能的预览框大小、滑杆行、缩略图形状、按钮文案各写各的。
+- **经过**：① 墨迹定位收进 `src/lib/ink.js`，两个封面的文字改用它；成就制作换成 SVG 画（预览即导出），字体区与封面同一行式；② 字典加 `bg` 槽（没有源规则，只认手填的仓库路径），详情栏缩略图统一 16:9；`reorg.yml` 加 `NEWS` 段，新文件也能走清单；③ 老的「对位裁切」搬成「立绘裁切」，和成就制作一起收进「图片处理」；④ 预览框一律 16:9，滑杆行抽成 `SliderRow`（数值框按位数自适应，不再写死 88px），导出按钮统一叫「导出图片」。
+- **结果**：首页四张卡（角色一图流 / 图片字典 / 封面制作 / 图片处理）；周本 Boss 的头像不再掉图（`findMonster` 同时查「怪物」和「周刷 Boss」两个页签）；所有子功能一套预览、一套滑杆、一套文案。
+
+### 2026-12-07 · 图片字典：识别码按分类重定（角色用中文名、怪物用代号）；编号可手填；副名称列；导出文件名统一
+>>>>
+### CHANGELOG.md
+<<<<
+⑫ **两个封面的文字也改成按墨迹定位**：合集封面的标题块逐行用「字身框中心 + 墨迹半差」算基线（原来是 canvas 的 `textBaseline='middle'`，那是 x-height 的一半），视频封面的胶囊文字用 `inkDy()` 取代 `capFontSize * 0.35` 这个经验系数；换字体的墨迹缓存清理收进 `fonts.js` 的 `installFont` / `dropFont`。主标题 / 副标题 / 签名栏仍是显式基线（按眼睛调的位置，一行字本来就该用基线摆），不动。⑬ 字典四件事：① **武器加立绘槽**（主源 lunaris `weapongacha/UI_Gacha_EquipIcon_*.webp`、备用源 yatta 同名 `.png`；yatta 缺最新几把）—— 顺带把 `slotCfg()` 里「立绘没有自动源」那条特例收掉，改成读 `config[type].art`；② **新增「周刷 Boss」栏**（`weekly`）：头像走怪物图源、立绘自己裁好放 `public/images/gi/weekly/` 粘路径、同步跳过、新增只认代号 / 链接，副名称字段同样有；③ **序号统一成「位置」语义**（角色 / 怪物 / 周刷 Boss）：新增排末尾、改数字即插队、上移下移走同一套插入，怪物与周刷整列重编 1…N、角色只挪中间那段（保住两个旅行者共用的序号 1）；武器 / 圣遗物仍按编号；④ **Boss 封面的副标题跟着第一行走**：`autoSub2` 记住上一次自动写入的副名称，空着或还是那句就跟着换，手改过的不动、清空后恢复跟随。另外把成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧下拉）。⑭ 字典加**背景**槽（`bg`）：怪物 = 地方传奇的场景图、周刷 Boss = 副本图；两家园鉴站都没有这类图（lunaris 的资源树只有 23 类图标，yatta 没有 dungeon/domain 接口，`UI_DungeonPic_*` 各种命名全 404），所以**没有源规则**，只认手填的仓库路径（`public/images/gi/backgrounds/<中文名>.webp`）。详情栏槽位按分类给：角色 头像/名片/立绘、武器 头像/立绘、周刷 Boss 头像/立绘/背景、怪物 头像/背景；缩略图统一 16:9（短边铺满、长边裁、居中）。顺带给 `reorg.yml` 加了 `NEWS` 段（可新建文本文件，已存在则中止），以后新文件也能走清单了。⑮ **图片处理回来了，两个子功能**：①「立绘裁切」= 老工具页的「对位裁切」原样搬进 SPA（`src/views/ArtCrop.vue`，底图默认 121.沃雅妮莎、可换；覆盖图拖动 / 双指缩放 / 透明度 / 四分之一网格 / 完全居中；导出按「底图 ÷ 缩放」裁出透明 PNG）；②「成就制作」从首页一级工具降成它的第二个子功能（地址变 `#/image-tools/achievement`）。首页回到四张卡：角色一图流 / 图片字典 / 封面制作 / 图片处理。
+>>>>
+<<<<
+
+>>>>
+### AGENTS.md
+<<<<
+- **三个 md 的更新约定**：每批 reorg 合并后按需更新 `AGENTS.md`（最后合并 / 约定）、`README.md`（用户可见的功能说明）、`CHANGELOG.md`；`CHANGELOG` 一天只保留一条，同一天多次改动合并进同一条，与冒险之证一致。
+>>>>
+<<<<
+- **三个 md 的更新约定**：每批 reorg 合并后按需更新 `AGENTS.md`（最后合并 / 约定）、`README.md`（用户可见的功能说明）、`CHANGELOG.md`；`CHANGELOG` 一天只保留一条，同一天多次改动合并进同一条，与冒险之证一致。
+  - **当天的改动当天记**：新的一天就新开一条 `### YYYY-MM-DD · 一句话标题`，**绝不**往昨天那条后面续编号（日期就对不上了，12-07 那条就吃过这个亏）。
+  - **一条只写三行**：`起因` / `经过` / `结果`，每行一两句话 —— 出了什么问题、怎么改的、现在什么样。别写 ①–⑮ 那种流水账，没人看得完。
+>>>>
+
+== NEWS ==
+### src/components/SliderRow.vue
+<<<<
+<script setup>
+import { computed } from 'vue'
+
+/* 滑杆行：标题一行，下面「滑杆 + 数值框 + 单位」。
+   一图流 / 两个封面 / 立绘裁切都用它 —— 以前每个页面各写一遍，
+   数值框还都写死 88px（比数字占的地方宽一大截）。
+
+   · v-model 直接绑一个数字；缩放这类「界面 100、数据 1」的在外面自己换算
+   · 数值框宽度按**这一行可能出现的最长数字**算（含负号），
+     所以 -200 ~ 200 是四字宽、-2000 ~ 2000 是五字宽，不再一律 88px
+   · 滑杆自己不带气泡：值就在旁边的框里，再浮一个反而挡手 */
+const props = defineProps({
+  label: { type: String, default: '' },
+  min: { type: Number, default: 0 },
+  max: { type: Number, default: 100 },
+  step: { type: Number, default: 1 },
+  unit: { type: String, default: '' },
+  modelValue: { type: Number, default: 0 },
+})
+defineEmits(['update:modelValue'])
+
+/* 8px 一个字 + 34px 给右侧步进按钮与内边距 */
+const numWidth = computed(() => {
+  const digits = Math.max(String(Math.floor(props.min)).length, String(Math.floor(props.max)).length)
+  return `${digits * 8 + 34}px`
+})
+</script>
+
+<template>
+  <div class="grid gap-2">
+    <el-text size="small" class="ah-text-muted">{{ label }}</el-text>
+    <div class="flex items-center gap-2">
+      <el-slider
+        class="min-w-0 flex-1"
+        :model-value="modelValue"
+        :min="min"
+        :max="max"
+        :step="step"
+        :show-tooltip="false"
+        @update:model-value="$emit('update:modelValue', $event)"
+      />
+      <el-input-number
+        :model-value="modelValue"
+        :min="min"
+        :max="max"
+        :step="step"
+        size="small"
+        controls-position="right"
+        :style="{ width: numWidth }"
+        @update:model-value="$emit('update:modelValue', $event)"
+      />
+      <el-text v-if="unit" size="small" class="ah-text-muted shrink-0">{{ unit }}</el-text>
+    </div>
   </div>
 </template>
 >>>>
@@ -562,19 +581,22 @@ onMounted(async () => {
 == DELETES ==
 
 == CHECKS ==
-grep -q "NEWS 要新建的文件已经存在" .github/workflows/reorg.yml
-grep -q "aspect-video w-28" src/views/ImageDict.vue
-test -f src/views/ArtCrop.vue
-test $(wc -l < src/views/ArtCrop.vue) -gt 300
-grep -q "DEFAULT_REF" src/views/ArtCrop.vue
-grep -q "exportPng" src/views/ArtCrop.vue
-grep -q "'crop'" src/router.js
-grep -q "import('./views/ArtCrop.vue')" src/router.js
-grep -q "立绘裁切" src/router.js
-test $(grep -c "key: 'achievement'" src/router.js) -eq 1
-! grep -q "cup-star" src/router.js
-grep -q "gallery: { linear: GalleryIcon, bold: GalleryBold }" src/icons/solar.js
-grep -q "GalleryIcon as GalleryBold" src/icons/solar.js
-grep -q "立绘裁切与成就卡片" src/views/Home.vue
-grep -qF "| 立绘裁切 |" AGENTS.md
-grep -q "⑮" CHANGELOG.md
+grep -qF "const type of ['monsters', 'weekly']" src/lib/videoCover.js
+grep -q "bg: '背景'" src/views/ImageDict.vue
+grep -q "SLOT_HINT" src/views/ImageDict.vue
+test -f src/components/SliderRow.vue
+grep -q "numWidth" src/components/SliderRow.vue
+test $(grep -c "el-slider" src/views/ArtCrop.vue) -eq 0
+test $(grep -c "SliderRow" src/views/VideoCover.vue) -eq 7
+test $(grep -c "SliderRow" src/views/CharacterGuide.vue) -eq 2
+test $(grep -c "aspect-video w-14" src/views/ArtCrop.vue) -eq 0
+! grep -q "PreviewFrame :ratio" src/views/ArtCrop.vue
+grep -q "boxScale" src/views/ArtCrop.vue
+grep -q "object-contain" src/views/ArtCrop.vue
+grep -q "导出图片" src/views/ArtCrop.vue
+grep -q "导出图片" src/views/Achievement.vue
+! grep -q "导出裁切透明 PNG" src/views/ArtCrop.vue
+! grep -q "导出成就图片" src/views/Achievement.vue
+grep -q "2026-12-08" CHANGELOG.md
+! grep -q "⑮" CHANGELOG.md
+grep -q "当天的改动当天记" AGENTS.md
