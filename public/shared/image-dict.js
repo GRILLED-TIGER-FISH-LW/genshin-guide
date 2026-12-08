@@ -520,6 +520,6 @@ window.IMAGE_DICT = {
     "GiantChess": { name: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者" },
     "Dotorre_Moon": { name: "「赝月的异端者」", order: 13, sub: "多托雷" },
     "DrData": { name: "「左道的胜义尊」", order: 14, sub: "多托雷" },
-    "Metatron": { name: "永恒超验统辖矩阵", order: 15 }
+    "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { url: "/genshin-guide/images/gi/weekly/永恒超验统辖矩阵.webp" } }
   }
 };
