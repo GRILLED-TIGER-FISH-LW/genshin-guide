@@ -1,676 +1,110 @@
 # 清单文件：给 .github/workflows/reorg.yml 读的。四段，每段开头一行 == 段名 ==。
-#   MOVES / EDITS / DELETES / CHECKS（这批不建新文件，没有 NEWS）
+#   MOVES / EDITS / DELETES / CHECKS（不建新文件，没有 NEWS）
 #
-# 清单名（workflow 里的 batch）：weekly-cover   → 分支 reorg-weekly-cover
-# 基准：main @ 8685cb1
+# 清单名（workflow 里的 batch）：title-newline   → 分支 reorg-title-newline
+# 基准：main @ 4f2348d（weekly-cover 已合并）
 #
-# 这一批 = 上一份 weekly-cover 的 21 块 + 本轮新加的 16 块（合并成一份跑一次就行）：
-#   ① 视频封面加第四模式「周刷 Boss」：立绘按「立绘 X 位置」摆、背景铺满整张画布，
-#      **不铺 Boss 模式那块圆形底座**；胶囊写「周本」
-#   ② 副标题第一行填周本 Boss 名 → 第二行自动带出字典里的副名称（和 Boss 模式同一套 autoSub2）
-#   ③ 主标题也进字典：字典 `weekly` 每个条目新增 `title` 字段（15 条已按 Boss 名预填，
-#      编辑器里「主标题」那个栏位改，两行回车分）；封面匹配到 Boss 时直接用，没填退回
-#      「周本Boss / 攻略图鉴」。导出的字典会带上这个字段，手写进文件也认。
-#   ④ 副标题自动缩字号：平台把 16:9 中心裁成 4:3 显示，越过 safeBoundX 右边那条参考线的
-#      字就白写了。任一行超线 → 整数字号一 px 一 px 往下缩，直到放得下（40px 兜底），
-#      宽度用 src/lib/ink.js 的 canvas 度量，跟画出来的字体一致
-#   ⑤ 滑杆：圆点 20 → 16px、与右侧数字框的间距 8 → 12px（拖到头不挡框）
-#   ⑥ 文档：README 模式表补「周刷 Boss」、快捷表补一行、操作里补安全区那条；
-#      CHANGELOG 新开 2026-12-09；AGENTS 的「最后合并」换成这批
+# 问题：周刷 Boss 的主标题在字典里明明有换行，到封面编辑里变成空格。
+# 原因：字典导出器 escJs() 最后一行是 `.replace(/\r?\n/g, ' ')` —— 它是给
+#   name / sub 这种单行字段写的（真换行会把「一条一行」的源码写坏），
+#   主标题是多行字段，跟着一起被拍平了。
+# 修法：
+#   ① 新增 escJsLines()：反斜杠与引号照旧转义，换行转成 \n 两个字面量
+#      （文件里仍是一条一行，读回来 String 里是真换行），litRow 的 title 改用它；
+#   ② 字典里已经被拍平的 14 条主标题，把那个空格换回 \n
+#      （空格就是原来换行那一处，换回去等于还原，不用你重打）；
+#   ③ AGENTS 里把「title 是多行字段、导出走 escJsLines」写死，下次别再踩。
 #
-# 关于「周本 Boss 背景图有没有源」：没有。这次把 lunaris 的前端包拉下来枚举了一遍，
-#   它一共只有 23 个资源目录（avataricon / avatarcard / avatarside / namecardpic|icon|alpha /
-#   weaponicon / weapongacha / artifacts / monstericon / items / icons / skills / trace /
-#   tower / leyline / chaptericon / achievementicon / gachaicon / coopimg / events /
-#   tutorial / gcg），**没有 dungeon / domain / scene 这类场景图**；
-#   又按 domain 关键词试了 lunaris 的 dungeonpic / domainpic / domain / dungeon / trounce /
-#   bgpic / scenepic × UI_DungeonPic_ / UI_DomainPic_ / UI_ScenePic_ 各种组合，全 404；
-#   yatta 那边同样 404。所以背景还是只能自己裁好放进 public/images/gi/backgrounds/ 手填路径。
-#
-# 跑法：内容覆盖到 reorg-list.txt，清单名填 weekly-cover → 分支 reorg-weekly-cover →
-#      compare 开 PR → Merge。
+# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 title-newline → compare → Merge。
 
 == MOVES ==
 
 == EDITS ==
-### src/lib/videoCover.js
+### src/composables/useImageDict.js
 <<<<
-export const MODE_MAIN_TEXTS = {
-  character: '角色培养\n攻略图鉴',
-  boss: '世界Boss\n&地方传奇',
-}
-export const MODE_CAP_TEXT = { character: '攻略', boss: '攻略' }
-export const MODE_SUB_LABELS = {
-  character: { sub1: '第一行（自动编号）', sub2: '第二行（角色名）' },
-  boss: { sub1: '第一行（BOSS 名）', sub2: '第二行' },
-  custom: { sub1: '第一行', sub2: '第二行' },
-}
-export const MODE_LABEL = { character: '角色攻略', boss: 'Boss攻略', custom: '自定义' }
-export const MODE_OPTIONS = ['character', 'boss', 'custom'].map((value) => ({
-  value,
-  label: MODE_LABEL[value],
-}))
+const kvSrc = (o) => `prefix: "${escJs(o.prefix)}", ext: "${escJs(o.ext || '')}"`
 >>>>
 <<<<
-/* 四个模式各画什么：
-     character 角色攻略 —— 立绘 + 名片图（第一行自动配编号）
-     boss      世界 Boss —— 怪物图标 + 那一块圆形底座（BOSS_BASE）
-     weekly    周刷 Boss —— 立绘 + 背景，**不铺圆形底座**；第一行填 Boss 名，
-               第二行自动带出字典里的副名称（和 boss 模式同一套 autoSub2）
-     custom    自定义 */
-export const MODE_MAIN_TEXTS = {
-  character: '角色培养\n攻略图鉴',
-  boss: '世界Boss\n&地方传奇',
-  weekly: '周本Boss\n攻略图鉴',
-}
-export const MODE_CAP_TEXT = { character: '攻略', boss: '攻略', weekly: '攻略' }
-export const MODE_SUB_LABELS = {
-  character: { sub1: '第一行（自动编号）', sub2: '第二行（角色名）' },
-  boss: { sub1: '第一行（BOSS 名）', sub2: '第二行' },
-  weekly: { sub1: '第一行（周本 Boss 名）', sub2: '第二行（副名称，自动带出）' },
-  custom: { sub1: '第一行', sub2: '第二行' },
-}
-export const MODE_LABEL = {
-  character: '角色攻略',
-  boss: 'Boss攻略',
-  weekly: '周刷 Boss',
-  custom: '自定义',
-}
-export const MODE_OPTIONS = ['character', 'boss', 'weekly', 'custom'].map((value) => ({
-  value,
-  label: MODE_LABEL[value],
-}))
->>>>
-### src/lib/videoCover.js
-<<<<
-  if (type === 'character' || type === 'boss') {
-    s.mainText = MODE_MAIN_TEXTS[type]
->>>>
-<<<<
-  if (type === 'character' || type === 'boss' || type === 'weekly') {
-    s.mainText = MODE_MAIN_TEXTS[type]
->>>>
-### src/lib/videoCover.js
-<<<<
-  } else if (type === 'boss') {
-    s.sub1Size = 250
-    s.sub2Size = 200
-  }
->>>>
-<<<<
-  } else if (type === 'boss' || type === 'weekly') {
-    s.sub1Size = 250
-    s.sub2Size = 200
-  }
->>>>
-### src/lib/videoCover.js
-<<<<
-  if (type !== 'character') s.characterArt = null
->>>>
-<<<<
-  if (type !== 'character' && type !== 'weekly') s.characterArt = null
->>>>
-### src/lib/videoCover.js
-<<<<
-  if (s.guideType === 'character') {
-    if (!s.characterArt?.url) return []
->>>>
-<<<<
-  if (s.guideType === 'character' || s.guideType === 'weekly') {
-    if (!s.characterArt?.url) return []
->>>>
-### src/lib/videoCover.js
-<<<<
-  /* logo 清单在构建期扫 public/images/logos/ 生成（见 vite.config.js 的 gg-asset-list），
->>>>
-<<<<
-  /* 周刷 Boss：立绘与背景都是自己裁好放进 public/images/gi/{weekly,backgrounds}/ 的，
-     字典里存的是站点绝对路径（art.url / bg.url），这里各收一张表 */
-  const weeklyArt = {}
-  const weeklyBg = {}
-  for (const [key, item] of Object.entries(dict.weekly || {})) {
-    const name = item.name || key
-    if (item.art?.url) weeklyArt[name] = item.art.url
-    if (item.bg?.url) weeklyBg[name] = item.bg.url
-  }
-
-  /* logo 清单在构建期扫 public/images/logos/ 生成（见 vite.config.js 的 gg-asset-list），
->>>>
-### src/lib/videoCover.js
-<<<<
-  return { orders, art, namecards, logos }
->>>>
-<<<<
-  return { orders, art, namecards, weeklyArt, weeklyBg, logos }
->>>>
-### src/lib/videoCover.js
-<<<<
-export const artOf = (dicts, name) => pick(dicts.art, name)
-export const namecardOf = (dicts, name) => pick(dicts.namecards, name)
->>>>
-<<<<
-export const artOf = (dicts, name) => pick(dicts.art, name)
-export const namecardOf = (dicts, name) => pick(dicts.namecards, name)
-/* 周刷 Boss 的两张图（立绘 / 背景）；名字对不上就回退到去元素后缀的本体 */
-export const weeklyArtOf = (dicts, name) => pick(dicts.weeklyArt || {}, name)
-export const weeklyBgOf = (dicts, name) => pick(dicts.weeklyBg || {}, name)
->>>>
-### src/lib/videoCover.js
-<<<<
-export async function findMonsterIcon(name) {
-  return (await findMonster(name)).url
-}
->>>>
-<<<<
-export async function findMonsterIcon(name) {
-  return (await findMonster(name)).url
+/* 多行字段专用（目前只有主标题 title）：换行要留下来。
+   escJs 是给单行字段写的 —— 它把换行拍平成空格，字典是「一条一行」的源码，
+   真换行会把文件写坏，所以这里转义成 \n 两个字面量，读回来仍是真换行。 */
+function escJsLines(s) {
+  return String(s ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '')
+    .replace(/\n/g, '\\n')
 }
 
-/* 只取副名称（周刷 Boss 模式不画头像，别为了这一句话去把图标也下载下来） */
-export async function weeklySub(name) {
-  await imageLib()
-  const dict = window.IMAGE_DICT || {}
-  const rows = Object.fromEntries(
-    Object.entries(dict.weekly || {}).map(([key, item]) => [item.name || key, item]),
-  )
-  return pick(rows, name)?.sub || ''
-}
->>>>
-### src/lib/videoCover.js
-<<<<
-    guideType: ['character', 'boss', 'custom'].includes(r.guideType) ? r.guideType : 'character',
->>>>
-<<<<
-    guideType: ['character', 'boss', 'weekly', 'custom'].includes(r.guideType)
-      ? r.guideType
-      : 'character',
->>>>
-### src/views/VideoCover.vue
-<<<<
-  /* 角色 / Boss 模式的主标题与标签是模式自带的，与旧版一致 */
-  if (s.guideType === 'character' || s.guideType === 'boss') {
->>>>
-<<<<
-  /* 角色 / Boss / 周刷 Boss 模式的主标题与标签是模式自带的，与旧版一致 */
-  if (s.guideType === 'character' || s.guideType === 'boss' || s.guideType === 'weekly') {
->>>>
-### src/views/VideoCover.vue
-<<<<
-/* ------------------------------------------------------------------ 浮动素材 */
->>>>
-<<<<
-/* 周刷 Boss 模式：第一行填 Boss 名 → 自动补立绘 + 背景 + 副名称（第二行）。
-   副标题跟 Boss 模式同一套 autoSub2：第二行空着、或者还是我们上次写的那句 → 跟着换；
-   你手动改过就一直留着。 */
-async function matchWeekly() {
-  const name = s.sub1.trim()
-  s.sub1 = name
-
-  if (!name) {
-    s.characterArt = null
-    s.bg = ''
-    await reloadBg()
-    if (!s.sub2.trim() || s.sub2.trim() === autoSub2) {
-      s.sub2 = ''
-      autoSub2 = ''
-    }
-    return
-  }
-
-  const art = cover.weeklyArtOf(dicts, name)
-  if (art) {
-    const img = await cover.loadImage(art)
-    s.characterArt = img ? { url: art, w: img.width, h: img.height } : null
-    if (!img) ElMessage.error(`立绘加载失败：${art}`)
-  } else {
-    s.characterArt = null
-    ElMessage.warning(`「${name}」还没有立绘（图片字典 → 周刷 Boss → 立绘）`)
-  }
-
-  s.bg = cover.weeklyBgOf(dicts, name)
-  await reloadBg()
-
-  const sub = await cover.weeklySub(name)
-  const curSub = s.sub2.trim()
-  if (!curSub || curSub === autoSub2) {
-    s.sub2 = sub
-    autoSub2 = sub
-  }
-}
-
-/* 副标题第一行失焦：Boss 模式与周刷 Boss 模式都要去匹配 */
-function onSub1Blur() {
-  if (s.guideType === 'boss') return matchBoss()
-  if (s.guideType === 'weekly') return matchWeekly()
-  return undefined
-}
-
-/* ------------------------------------------------------------------ 浮动素材 */
->>>>
-### src/views/VideoCover.vue
-<<<<
-                @blur="s.guideType === 'boss' && matchBoss()"
->>>>
-<<<<
-                @blur="onSub1Blur"
->>>>
-### src/views/VideoCover.vue
-<<<<
-        <el-card v-if="s.guideType === 'character'" shadow="never">
-          <SliderRow v-model="s.characterX" label="立绘 X 位置" :min="0" :max="W" unit="px" />
-        </el-card>
->>>>
-<<<<
-        <el-card v-if="s.guideType === 'character' || s.guideType === 'weekly'" shadow="never">
-          <SliderRow v-model="s.characterX" label="立绘 X 位置" :min="0" :max="W" unit="px" />
-        </el-card>
->>>>
-### src/styles/app.css
-<<<<
-  --el-slider-runway-bg-color: var(--el-border-color);
-}
->>>>
-<<<<
-  --el-slider-runway-bg-color: var(--el-border-color);
-  /* 圆点小一号（默认 20px）：轨道两端它是半个悬在外面的，拖到头会压住右边的数字框。
-     只改按钮尺寸，外面那层 36px 的透明热区不动 —— 手感不受影响。 */
-  --el-slider-button-size: 16px;
-}
->>>>
-### src/components/SliderRow.vue
-<<<<
-    <div class="flex items-center gap-2">
->>>>
-<<<<
-    <div class="flex items-center gap-3">
->>>>
-### CHANGELOG.md
-<<<<
-### 2026-12-08 · 图片处理两个子功能、字典背景槽、预览与控件统一
->>>>
-<<<<
-### 2026-12-09 · 视频封面加「周刷 Boss」模式；滑杆圆点收小
-
-- **起因**：周本 Boss 只能用 Boss 模式那块圆形底座，想做「立绘 + 背景」的整张封面没地方下手；滑杆的圆点拖到最右会压住右边的数字框。
-- **经过**：视频封面加第四个模式「周刷 Boss」—— 立绘按「立绘 X 位置」摆、背景取字典那一栏的 `bg`，**不铺圆形底座**；第一行填 Boss 名，第二行按同一套 `autoSub2` 自动带出字典里的副名称（手改过就不动）。滑杆圆点 20 → 16px，滑杆与数字框的间距 8 → 12px。
-- **结果**：周本 Boss 一张图搞定（立绘 + 背景 + 自动副名称）；滑杆拖到头不再挡数字框。
-
-### 2026-12-08 · 图片处理两个子功能、字典背景槽、预览与控件统一
->>>>
-### AGENTS.md
-<<<<
-- **最后合并**：`ui-consistency` ——
->>>>
-<<<<
-- **最后合并**：`weekly-cover` —— 视频封面加第四模式「周刷 Boss」（立绘 + 背景 + 自动副名称，不铺 Boss 底座）；数字框宽度统一走 `src/lib/numBox.js` 的 `numWidth()`（EP 的内边距吃 46px，写死 88px 会挡字）；滑杆圆点 20 → 16px、与数字框的间距 8 → 12px。
-- **上一批**：`ui-consistency` ——
->>>>
-### README.md
-<<<<
-### 三种模式
->>>>
-<<<<
-### 四种模式
->>>>
-### README.md
-<<<<
-| **Boss攻略** | 自动配怪物图标 | 第一行填 **Boss 名** |
->>>>
-<<<<
-| **Boss攻略** | 自动配怪物图标 + 圆形底座 | 第一行填 **Boss 名** |
-| **周刷 Boss** | 自动配立绘 + 背景，**不铺圆形底座** | 第一行填**周本 Boss 名**（立绘 / 背景先在图��字典 → 周刷 Boss 里填好） |
->>>>
-### README.md
-<<<<
-| 做一张世界 Boss 封面 | 同上，切到「Boss攻略」模式，第一行填 Boss 名 |
->>>>
-<<<<
-| 做一张世界 Boss 封面 | 同上，切到「Boss攻略」模式，第一行填 Boss 名 |
-| 做一张周本 Boss 封面 | 同上，切到「周刷 Boss」模式，第一行填周本 Boss 名 |
->>>>
-### src/lib/videoCover.js
-<<<<
-export const MODE_CAP_TEXT = { character: '攻略', boss: '攻略', weekly: '攻略' }
->>>>
-<<<<
-export const MODE_CAP_TEXT = { character: '攻略', boss: '攻略', weekly: '周本' }
->>>>
-### src/lib/videoCover.js
-<<<<
-  const weeklyArt = {}
-  const weeklyBg = {}
-  for (const [key, item] of Object.entries(dict.weekly || {})) {
-    const name = item.name || key
-    if (item.art?.url) weeklyArt[name] = item.art.url
-    if (item.bg?.url) weeklyBg[name] = item.bg.url
-  }
->>>>
-<<<<
-  const weeklyArt = {}
-  const weeklyBg = {}
-  const weeklyTitle = {}
-  for (const [key, item] of Object.entries(dict.weekly || {})) {
-    const name = item.name || key
-    if (item.art?.url) weeklyArt[name] = item.art.url
-    if (item.bg?.url) weeklyBg[name] = item.bg.url
-    if (item.title) weeklyTitle[name] = item.title
-  }
->>>>
-### src/lib/videoCover.js
-<<<<
-  return { orders, art, namecards, weeklyArt, weeklyBg, logos }
->>>>
-<<<<
-  return { orders, art, namecards, weeklyArt, weeklyBg, weeklyTitle, logos }
->>>>
-### src/lib/videoCover.js
-<<<<
-export const weeklyArtOf = (dicts, name) => pick(dicts.weeklyArt || {}, name)
-export const weeklyBgOf = (dicts, name) => pick(dicts.weeklyBg || {}, name)
->>>>
-<<<<
-export const weeklyArtOf = (dicts, name) => pick(dicts.weeklyArt || {}, name)
-export const weeklyBgOf = (dicts, name) => pick(dicts.weeklyBg || {}, name)
-/* 主标题（两行文案，字典里存、封面直接用）；没填就退回模式默认那句 */
-export const weeklyTitleOf = (dicts, name) => pick(dicts.weeklyTitle || {}, name)
->>>>
-### src/lib/videoCover.js
-<<<<
-export function subLines(s) {
->>>>
-<<<<
-/* 副标题一行能用的最大**整数**字号：从设定值往下 1px 地试，量到放得下为止。
-   maxWidth = 「从 subX 到安全区右边缘」还剩多少宽（安全区 = 16:9 被平台裁成 4:3 后
-   还看得见的那块，就是 safeBoundX 那两条参考线以内）。40px 兜底，不会缩到看不见。
-   量的宽度走 ink.js 的 canvas measureText，跟画出来的是什么字体就是什么字体。 */
-export function fitSubSize(text, size, maxWidth, family) {
-  let px = Math.round(Number(size) || 0)
-  if (px <= 0 || !(maxWidth > 0)) return px
-  const s = String(text || '')
-  while (px > 40 && inkBox(s, px, family).width > maxWidth) px -= 1
-  return px
-}
-
-export function subLines(s) {
->>>>
-### src/lib/videoCover.js
-<<<<
-import { inkDy } from './ink.js'
->>>>
-<<<<
-import { inkBox, inkDy } from './ink.js'
->>>>
-### src/views/VideoCover.vue
-<<<<
-const subPlaced = computed(() => {
-  const arr = cover.subLines(s)
-  return arr.map((line, i) => ({ ...line, y: cover.subY(s, arr.length, i) }))
-})
->>>>
-<<<<
-/* 安全区右边缘到 subX 还有多宽（副标题是左对齐，只有右边界会越线） */
-const subSafeMax = computed(() =>
-  Math.max(200, W - (Number(s.safeBoundX) || 0) - (Number(s.subX) || 0)),
-)
-
-/* 副标题超线就缩字号（整数字号），一行各算各的 */
-const subPlaced = computed(() => {
-  fonts.fontRev.value /* 字体装好 / 换掉之后要重量一次 */
-  const arr = cover.subLines(s)
-  return arr.map((line, i) => ({
-    ...line,
-    size: cover.fitSubSize(line.text, line.size, subSafeMax.value, font.value),
-    y: cover.subY(s, arr.length, i),
-  }))
-})
->>>>
-### src/views/VideoCover.vue
-<<<<
-  s.bg = cover.weeklyBgOf(dicts, name)
-  await reloadBg()
-
-  const sub = await cover.weeklySub(name)
->>>>
-<<<<
-  s.bg = cover.weeklyBgOf(dicts, name)
-  await reloadBg()
-
-  /* 主标题也是字典里的一条（周刷 Boss 那双行文案），没填就用模式默认 */
-  s.mainText = cover.weeklyTitleOf(dicts, name) || cover.MODE_MAIN_TEXTS.weekly
-
-  const sub = await cover.weeklySub(name)
->>>>
-### src/views/VideoCover.vue
-<<<<
-  if (!name) {
-    s.characterArt = null
-    s.bg = ''
-    await reloadBg()
->>>>
-<<<<
-  if (!name) {
-    s.characterArt = null
-    s.bg = ''
-    s.mainText = cover.MODE_MAIN_TEXTS.weekly
-    await reloadBg()
->>>>
-### src/views/VideoCover.vue
-<<<<
-      <!-- ③ 主标题（自定义模式才有） -->
-      <section v-if="s.guideType === 'custom'" class="grid grid-cols-1 gap-2">
->>>>
-<<<<
-      <!-- ③ 主标题（自定义 / 周刷 Boss 才有；周刷 Boss 的默认值来自字典） -->
-      <section
-        v-if="s.guideType === 'custom' || s.guideType === 'weekly'"
-        class="grid grid-cols-1 gap-2"
-      >
+const kvSrc = (o) => `prefix: "${escJs(o.prefix)}", ext: "${escJs(o.ext || '')}"`
 >>>>
 ### src/composables/useImageDict.js
 <<<<
-  if (row.sub) p.push(`sub: "${escJs(row.sub)}"`)
->>>>
-<<<<
-  if (row.sub) p.push(`sub: "${escJs(row.sub)}"`)
   if (row.title) p.push(`title: "${escJs(row.title)}"`)
 >>>>
-### src/composables/useImageDict.js
 <<<<
-  if (row.sub) out.sub = row.sub
->>>>
-<<<<
-  if (row.sub) out.sub = row.sub
-  if (row.title) out.title = row.title
->>>>
-### src/composables/useImageDict.js
-<<<<
-    if (item.sub) row.sub = item.sub
->>>>
-<<<<
-    if (item.sub) row.sub = item.sub
-    if (item.title) row.title = item.title
->>>>
-### src/composables/useImageDict.js
-<<<<
-  function setSub(row, value) {
-    const v = String(value ?? '').trim()
-    if (v) row.sub = v
-    else delete row.sub
-    markDirty()
-  }
->>>>
-<<<<
-  function setSub(row, value) {
-    const v = String(value ?? '').trim()
-    if (v) row.sub = v
-    else delete row.sub
-    markDirty()
-  }
-
-  /* 主标题：周刷 Boss 封面的大标题（两行，用回车分）。源里没有、只认手填；
-     清空就从条目里删掉，导出时也就不写，封面会退回模式默认的那句。 */
-  function setTitle(row, value) {
-    const v = String(value ?? '').replace(/\r/g, '').trim()
-    if (v) row.title = v
-    else delete row.title
-    markDirty()
-  }
->>>>
-### src/composables/useImageDict.js
-<<<<
-    setSub,
->>>>
-<<<<
-    setSub,
-    setTitle,
->>>>
-### src/views/ImageDict.vue
-<<<<
-  setSub,
->>>>
-<<<<
-  setSub,
-  setTitle,
->>>>
-### src/views/ImageDict.vue
-<<<<
-            <!-- 副名称：Boss 封面的第二行。源里没有这一列，只认手填 -->
->>>>
-<<<<
-            <!-- 主标题：周刷 Boss 封面的大标题（两行文案），源里没有，只认手填 -->
-            <div v-if="tab === 'weekly'" class="grid gap-1">
-              <el-text size="small" class="ah-text-muted">主标题（周刷 Boss 封面）</el-text>
-              <el-input
-                :model-value="activeRow.title || ''"
-                type="textarea"
-                :rows="2"
-                placeholder="两行用回车分开，如：风魔龙 / 特瓦林"
-                aria-label="主标题"
-                @input="setTitle(activeRow, $event)"
-              />
-            </div>
-
-            <!-- 副名称：Boss 封面的第二行。源里没有这一列，只认手填 -->
->>>>
-### CHANGELOG.md
-<<<<
-### 2026-12-09 · 视频封面加「周刷 Boss」模式；滑杆圆点收小
-
-- **起因**：周本 Boss 只能用 Boss 模式那块圆形底座，想做「立绘 + 背景」的整张封面没地方下手；滑杆的圆点拖到最右会压住右边的数字框。
-- **经过**：视频封面加第四个模式「周刷 Boss」—— 立绘按「立绘 X 位置」摆、背景取字典那一栏的 `bg`，**不铺圆形底座**；第一行填 Boss 名，第二行按同一套 `autoSub2` 自动带出字典里的副名称（手改过就不动）。滑杆圆点 20 → 16px，滑杆与数字框的间距 8 → 12px。
-- **结果**：周本 Boss 一张图搞定（立绘 + 背景 + 自动副名称）；滑杆拖到头不再挡数字框。
->>>>
-<<<<
-### 2026-12-09 · 视频封面加「周刷 Boss」模式；副标题自动缩进安全区
-
-- **起因**：周本 Boss 只能用 Boss 模式那块圆形底座，想做「立绘 + 背景」的整张封面没地方下手；副标题字多了会顶出安全区（平台把 16:9 中心裁成 4:3 显示，多出去的白写）；滑杆圆点拖到最右会压住右边的数字框。
-- **经过**：① 视频封面加第四个模式「周刷 Boss」—— 立绘按「立绘 X 位置」摆、背景取字典那一栏的 `bg`、**不铺圆形底座**，胶囊写「周本」；② 第一行填 Boss 名 → 第二行按同一套 `autoSub2` 自动带出副名称，主标题也一并从字典取（编辑器新增「主标题」字段，两行回车分，没填退回默认）；③ 副标题任一行越过 `safeBoundX` 右边缘就按**整数字号**一 px 一 px 往下缩，量宽走 `ink.js` 的 canvas 度量；④ 滑杆圆点 20 → 16px、与数字框间距 8 → 12px。
-- **结果**：周本 Boss 一张图搞定（立绘 + 背景 + 自动副名称 + 自己的主标题）；副标题再长也不会被 4:3 裁掉；滑杆拖到头不挡数字框。
->>>>
-### AGENTS.md
-<<<<
-- **最后合并**：`weekly-cover` —— 视频封面加第四模式「周刷 Boss」（立绘 + 背景 + 自动副名称，不铺 Boss 底座）；数字框宽度统一走 `src/lib/numBox.js` 的 `numWidth()`（EP 的内边距吃 46px，写死 88px 会挡字）；滑杆圆点 20 → 16px、与数字框的间距 8 → 12px。
->>>>
-<<<<
-- **最后合并**：`weekly-cover` —— 视频封面加第四模式「周刷 Boss」（立绘 + 背景 + 自动副名称 + 胶囊「周本」，不铺 Boss 底座；主标题存字典新字段 `title`）；副标题越过安全区右边缘自动缩**整数字号**（`cover.fitSubSize` + `ink.js` 量宽）；数字框宽度统一走 `src/lib/numBox.js` 的 `numWidth()`；滑杆圆点 20 → 16px、与数字框间距 8 → 12px。
->>>>
-### README.md
-<<<<
-| **周刷 Boss** | 自动配立绘 + 背景，**不铺圆形底座** | 第一行填**周本 Boss 名**（立绘 / 背景先在图��字典 → 周刷 Boss 里填好） |
->>>>
-<<<<
-| **周刷 Boss** | 自动配立绘 + 背景 + 主标题，**不铺圆形底座** | 第一行填**周本 Boss 名**（立绘 / 背景 / 主标题先在图片字典 → 周刷 Boss 里填好） |
->>>>
-### README.md
-<<<<
-- **名字要在输入框失焦（点别处）后才会去匹配**，匹配不到会弹提示。
->>>>
-<<<<
-- **名字要在输入框失焦（点别处）后才会去匹配**，匹配不到会弹提示。
-- **副标题超安全区会自动缩字号**：平台会把 16:9 中心裁成 4:3 显示，越过右边那条参考线的字就白写了，所以字多了字号会自己往下掉（整数字号）。
->>>>
-### src/views/VideoCover.vue
-<<<<
-/* 安全区右边缘到 subX 还有多宽（副标题是左对齐，只有右边界会越线） */
-const subSafeMax = computed(() =>
-  Math.max(200, W - (Number(s.safeBoundX) || 0) - (Number(s.subX) || 0)),
-)
->>>>
-<<<<
-/* 安全区右边缘到 subX 还有多宽（副标题是左对齐，只有右边界会越线）。
-   末尾那 12px 是留给阴影的 —— 阴影是同一串字往右偏 12px 画的，别让它先出线。 */
-const subSafeMax = computed(() =>
-  Math.max(200, W - (Number(s.safeBoundX) || 0) - (Number(s.subX) || 0) - 12),
-)
+  if (row.title) p.push(`title: "${escJsLines(row.title)}"`)
 >>>>
 ### public/shared/image-dict.js
 <<<<
   weekly: {
-    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", art: { url: "/genshin-guide/images/gi/weekly/裂空的魔龙.webp" }, bg: { url: "/genshin-guide/images/gi/backgrounds/深入风龙废墟.webp" } },
-    "LupiBoreas": { name: "北风的王狼，奔狼的领主", order: 2, sub: "奔狼的领主" },
-    "Tartaglia": { name: "「公子」", order: 3, sub: "愚人众执行官末席" },
-    "Dahaka": { name: "若陀龙王", order: 4, sub: "被封印的岩龙之王" },
-    "LaSignora": { name: "「女士」", order: 5, sub: "愚人众执行官第八席" },
-    "Shougun_Mitakenarukami": { name: "祸津御建鸣神命", order: 6, sub: "雷电之稻妻殿" },
-    "Nada": { name: "「正机之神」", order: 7, sub: "七叶寂照秘密主" },
-    "Apep": { name: "终末绿洲的守望者", order: 8, sub: "历经千年之「末日」的进化生命" },
-    "Ptahur_Devourer": { name: "吞星之鲸", order: 9, sub: "无光星海彼端的访客" },
-    "Nihil": { name: "「仆人」", order: 10, sub: "愚人众执行官第四席" },
-    "TheAbyssXiuhcoatl": { name: "蚀灭的源焰之主", order: 11, sub: "受塑的已死之龙" },
-    "GiantChess": { name: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者" },
-    "Dotorre_Moon": { name: "「赝月的异端者」", order: 13, sub: "多托雷" },
-    "DrData": { name: "「左道的胜义尊」", order: 14, sub: "多托雷" },
+    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", title: "暴风般 狂啸之龙", art: { url: "/genshin-guide/images/gi/weekly/裂空的魔龙.webp" }, bg: { url: "/genshin-guide/images/gi/backgrounds/深入风龙废墟.webp" } },
+    "LupiBoreas": { name: "玻瑞亚斯", order: 2, sub: "奔狼的领主", title: "北风的王狼， 奔狼的领主" },
+    "Tartaglia": { name: "「公子」", order: 3, sub: "愚人众执行官末席", title: "黄金 与孤影" },
+    "Dahaka": { name: "若陀龙王", order: 4, sub: "被封印的岩龙之王", title: "摇撼山岳 之龙" },
+    "LaSignora": { name: "「女士」", order: 5, sub: "愚人众执行官第八席", title: "红莲的 真剑试合" },
+    "Shougun_Mitakenarukami": { name: "祸津御建鸣神命", order: 6, sub: "雷电之稻妻殿", title: "永恒的 守护者" },
+    "Nada": { name: "「正机之神」", order: 7, sub: "七叶寂照秘密主", title: "七叶中尊 琉璃坛" },
+    "Apep": { name: "阿佩普的绿洲守望者", order: 8, sub: "历经千年之「末日」的进化生命", title: "「它们」也曾 完美无瑕" },
+    "Ptahur_Devourer": { name: "吞星之鲸", order: 9, sub: "无光星海彼端的访客", title: "星间 的巨兽" },
+    "Nihil": { name: "「仆人」", order: 10, sub: "愚人众执行官第四席", title: "光与影 的诀别" },
+    "TheAbyssXiuhcoatl": { name: "蚀灭的源焰之主", order: 11, sub: "受塑的已死之龙", title: "深邃 浮灭空洞" },
+    "GiantChess": { name: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者", title: "与魔女们 的赌局" },
+    "Dotorre_Moon": { name: "「赝月的异端者」", order: 13, sub: "多托雷", title: "异端者 的黄昏" },
+    "DrData": { name: "「左道的胜义尊」", order: 14, sub: "多托雷", title: "阴妄 一念" },
     "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { url: "/genshin-guide/images/gi/weekly/永恒超验统辖矩阵.webp" } }
   }
 >>>>
 <<<<
   weekly: {
-    "Dvalin": { name: "裂空的魔龙", title: "裂空的魔龙", order: 1, sub: "往日的天空之王", art: { url: "/genshin-guide/images/gi/weekly/裂空的魔龙.webp" }, bg: { url: "/genshin-guide/images/gi/backgrounds/深入风龙废墟.webp" } },
-    "LupiBoreas": { name: "北风的王狼，奔狼的领主", title: "北风的王狼，奔狼的领主", order: 2, sub: "奔狼的领主" },
-    "Tartaglia": { name: "「公子」", title: "「公子」", order: 3, sub: "愚人众执行官末席" },
-    "Dahaka": { name: "若陀龙王", title: "若陀龙王", order: 4, sub: "被封印的岩龙之王" },
-    "LaSignora": { name: "「女士」", title: "「女士」", order: 5, sub: "愚人众执行官第八席" },
-    "Shougun_Mitakenarukami": { name: "祸津御建鸣神命", title: "祸津御建鸣神命", order: 6, sub: "雷电之稻妻殿" },
-    "Nada": { name: "「正机之神」", title: "「正机之神」", order: 7, sub: "七叶寂照秘密主" },
-    "Apep": { name: "终末绿洲的守望者", title: "终末绿洲的守望者", order: 8, sub: "历经千年之「末日」的进化生命" },
-    "Ptahur_Devourer": { name: "吞星之鲸", title: "吞星之鲸", order: 9, sub: "无光星海彼端的访客" },
-    "Nihil": { name: "「仆人」", title: "「仆人」", order: 10, sub: "愚人众执行官第四席" },
-    "TheAbyssXiuhcoatl": { name: "蚀灭的源焰之主", title: "蚀灭的源焰之主", order: 11, sub: "受塑的已死之龙" },
-    "GiantChess": { name: "门扉前的弈局", title: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者" },
-    "Dotorre_Moon": { name: "「赝月的异端者」", title: "「赝月的异端者」", order: 13, sub: "多托雷" },
-    "DrData": { name: "「左道的胜义尊」", title: "「左道的胜义尊」", order: 14, sub: "多托雷" },
-    "Metatron": { name: "永恒超验统辖矩阵", title: "永恒超验统辖矩阵", order: 15, art: { url: "/genshin-guide/images/gi/weekly/永恒超验统辖矩阵.webp" } }
+    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", title: "暴风般\n狂啸之龙", art: { url: "/genshin-guide/images/gi/weekly/裂空的魔龙.webp" }, bg: { url: "/genshin-guide/images/gi/backgrounds/深入风龙废墟.webp" } },
+    "LupiBoreas": { name: "玻瑞亚斯", order: 2, sub: "奔狼的领主", title: "北风的王狼，\n奔狼的领主" },
+    "Tartaglia": { name: "「公子」", order: 3, sub: "愚人众执行官末席", title: "黄金\n与孤影" },
+    "Dahaka": { name: "若陀龙王", order: 4, sub: "被封印的岩龙之王", title: "摇撼山岳\n之龙" },
+    "LaSignora": { name: "「女士」", order: 5, sub: "愚人众执行官第八席", title: "红莲的\n真剑试合" },
+    "Shougun_Mitakenarukami": { name: "祸津御建鸣神命", order: 6, sub: "雷电之稻妻殿", title: "永恒的\n守护者" },
+    "Nada": { name: "「正机之神」", order: 7, sub: "七叶寂照秘密主", title: "七叶中尊\n琉璃坛" },
+    "Apep": { name: "阿佩普的绿洲守望者", order: 8, sub: "历经千年之「末日」的进化生命", title: "「它们」也曾\n完美无瑕" },
+    "Ptahur_Devourer": { name: "吞星之鲸", order: 9, sub: "无光星海彼端的访客", title: "星间\n的巨兽" },
+    "Nihil": { name: "「仆人」", order: 10, sub: "愚人众执行官第四席", title: "光与影\n的诀别" },
+    "TheAbyssXiuhcoatl": { name: "蚀灭的源焰之主", order: 11, sub: "受塑的已死之龙", title: "深邃\n浮灭空洞" },
+    "GiantChess": { name: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者", title: "与魔女们\n的赌局" },
+    "Dotorre_Moon": { name: "「赝月的异端者」", order: 13, sub: "多托雷", title: "异端者\n的黄昏" },
+    "DrData": { name: "「左道的胜义尊」", order: 14, sub: "多托雷", title: "阴妄\n一念" },
+    "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { url: "/genshin-guide/images/gi/weekly/永恒超验统辖矩阵.webp" } }
   }
->>>>
-### AGENTS.md
-<<<<
-- **字典约定**：`public/shared/image-dict.js` 里，武器 / 圣遗物的键是**编号**（只用于内部防重与排序），真实代号在条目的 `key` 字段；角色恰好键就是代号。拼图地址、匹配都按 `name` 与 `key` 走，绝不能拿键当代号。
->>>>
-<<<<
-- **字典约定**：`public/shared/image-dict.js` 里，武器 / 圣遗物的键是**编号**（只用于内部防重与排序），真实代号在条目的 `key` 字段；角色恰好键就是代号。拼图地址、匹配都按 `name` 与 `key` 走，绝不能拿键当代号。
-- **字典里那几个「文案 / 图」字段**（源里都没有，只认手填，编辑器里逐条填、导出就写回字典）：`sub` 副名称（怪物 / 周刷，Boss 封面第二行）、`title` 主标题（周刷 Boss 专用，视频封面「周刷 Boss」模式的大标题，可换行）、`art` 立绘、`bg` 背景。
 >>>>
 ### CHANGELOG.md
 <<<<
-② 第一行填 Boss 名 → 第二行按同一套 `autoSub2` 自动带出副名称，主标题也一并从字典取（编辑器新增「主标题」字段，两行回车分，没填退回默认）；
+④ 滑杆圆点 20 → 16px、与数字框间距 8 → 12px。
 >>>>
 <<<<
-② 第一行填 Boss 名 → 第二行按同一套 `autoSub2` 自动带出副名称，主标题也一并从字典取 —— 字典 `weekly` 每个条目新增 `title` 字段（15 条已按 Boss 名预填，编辑器里改），没填退回「周本Boss / 攻略图鉴」；
+④ 滑杆圆点 20 → 16px、与数字框间距 8 → 12px；⑤ 修「主标题的换行导出后变成空格」—— `escJs` 是给单行字段写的（`\n` 拍平成空格），多行字段改用新的 `escJsLines`（存成 `\n` 转义，读回来仍是真换行），已拍平的 14 条也换回去了。
+>>>>
+### AGENTS.md
+<<<<
+`title` 主标题（周刷 Boss 专用，视频封面「周刷 Boss」模式的大标题，可换行）
+>>>>
+<<<<
+`title` 主标题（周刷 Boss 专用，视频封面「周刷 Boss」模式的大标题；**多行字段**，导出走 `escJsLines` 存成 `\n` 转义，别用 `escJs` —— 那个会把换行拍平成空格）
 >>>>
 
 == DELETES ==
 
 == CHECKS ==
-grep -q "weekly: '周本'" src/lib/videoCover.js
-grep -q "weeklyTitleOf" src/lib/videoCover.js
-grep -q "fitSubSize" src/lib/videoCover.js src/views/VideoCover.vue
-grep -q "subSafeMax" src/views/VideoCover.vue
-grep -q "setTitle" src/composables/useImageDict.js src/views/ImageDict.vue
-grep -q "title:" src/composables/useImageDict.js
-grep -q "主标题（周刷 Boss 封面）" src/views/ImageDict.vue
+grep -q "function escJsLines" src/composables/useImageDict.js
+grep -q "escJsLines(row.title)" src/composables/useImageDict.js
+test $(grep -c 'title: "[^"]*\\n' public/shared/image-dict.js) -eq 14
+test $(grep -c 'title: "[^"]* [^"]*"' public/shared/image-dict.js) -eq 0
+node --check public/shared/image-dict.js
 grep -q "2026-12-09" CHANGELOG.md
-grep -q "四种模式" README.md
-grep -q "副标题超安全区会自动缩字号" README.md
-grep -q "weekly-cover" AGENTS.md
-test $(grep -c "title: \"" public/shared/image-dict.js) -eq 15
-grep -q "title: \"裂空的魔龙\"" public/shared/image-dict.js
