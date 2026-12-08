@@ -3,187 +3,578 @@
 #   EDITS    一条一个块：### 文件路径，然后 <<<< 原文 >>>>，再 <<<< 新文 >>>>
 #            —— 这一段里不要写 # 注释行（会被当成文件路径）
 #            —— 一个 ### 只能跟一对块；同一文件要改多处，就重复写几遍 ### 路径
-#   NEWS     新建文件：### 路径 + 一段 <<<< 全文 >>>>（本批不用，B 批才用）
+#   NEWS     新建文件：### 路径 + 一段 <<<< 全文 >>>>（只建文本文件；已存在就中止）
 #   DELETES  一行一个路径（文件或目录都行）
 #   CHECKS   一行一条命令，非 0 即中止
 #
-# 清单名（workflow 里的 batch）：dict-bg          → 分支 reorg-dict-bg
-# 这是 A 批。B 批（crop-tool）等这份合进 main 再跑。
+# 清单名（workflow 里的 batch）：crop-tool       → 分支 reorg-crop-tool
+# 这是 B 批（后跑的那批）。A 批 = dict-bg（reorg-list-A-dict-bg.txt）。
 #
-# 基准：main @ fdb5d11（「Create 1.txt」，2026-12-08；dict-weekly 已经在里面了）
-#       + **你手改的 reorg.yml**（加了 NEWS 段，见「手改-reorg.yml」）。
+# 基准：main + A 批（dict-bg）合并之后 —— **顺序不能反**，第一条自检就是查 A 在不在
+#       （它查的是 A 批之前你手改的 reorg.yml 里的 NEWS 段；没有 NEWS 段这份清单的
+#        「新建文件」整段会被安静地忽略，所以必须先有它）。
 #
-# ⚠️ 上一版为什么炸：那份清单里有 3 块改 .github/workflows/reorg.yml，Actions 用 GITHUB_TOKEN
-#    推分支时被拦：refusing to allow a GitHub App to create or update workflow without
-#    `workflows` permission —— 工作流文件只能你自己在网页端改，bot 一律推不动。
-#    所以那 3 块改成你自己整份覆盖一次（就是「手改-reorg.yml」），本清单**一个 workflow 文件都不碰**。
-#
-# 本批干什么（10 块，全部按 fdb5d11 的现状逐字对的）：
-#   ① 字典加「背景」槽（`bg`）：怪物 = 头像/背景，周刷 Boss = 头像/立绘/背景。
-#      两家园鉴站都没有这类图（lunaris 的资源树只有 23 类图标；yatta 没有 dungeon / domain
-#      接口，`UI_DungeonPic_*` 各种命名全 404），所以**没有源规则**，只认手填的仓库路径
-#      public/images/gi/backgrounds/<中文名>.webp。导出/导入都带上 bg，同步跳过它。
-#   ② 详情栏缩略图统一 16:9（`aspect-video w-28` + cover：短边铺满、长边裁、居中）。
-#   ③ AGENTS.md 补 `bg` 字段与 `slotsOf` 槽位表 + 清单「五段」表；CHANGELOG ⑭。
+# 本批干什么：把「图片处理」请回来，做成两个子功能
+#   ① NEWS 建 src/views/ArtCrop.vue（422 行）—— 「立绘裁切」= 老工具页 public/tools/image-tools.html
+#      里的「对位裁切」原样搬进 SPA：底图当画框（默认 images/gi/art/121.沃雅妮莎.webp，可换），
+#      覆盖图拖动 / 双指缩放 / 透明度 / 四分网格 / 完全居中，导出按「底图 ÷ 缩放」裁透明 PNG
+#   ② 路由：image-tools 变父级，两个 component 子项 crop（立绘裁切，排第一）/ achievement
+#      （成就制作，第二个）；成就制作的地址变成 #/image-tools/achievement
+#   ③ 首页卡片文案、图标集加 solar:gallery、AGENTS.md 的 iframe 表补一行、CHANGELOG ⑮
 #
 # 跑法（两种，挑一种）：
 #   ① 把这份文件整份覆盖到仓库根的 reorg-list.txt 再提交（跟以前一样，最省事）；
 #   ② 直接提交这份文件，然后 Actions → Reorg → Run workflow，把「清单文件路径」填成
-#      reorg-list-A-dict-bg.txt（它默认读 reorg-list.txt，不改就等于没跑这份）；
-#   「清单名」一律填 dict-bg → 分支 reorg-dict-bg → compare 页面开 PR → Merge。
-#   合完再跑 B 批（reorg-list-B-crop-tool.txt，清单名 crop-tool）—— B 会自己建 ArtCrop.vue。
+#      reorg-list-B-crop-tool.txt（它默认读 reorg-list.txt，不改就等于跑错清单）；
+#   「清单名」一律填 crop-tool → 分支 reorg-crop-tool → compare 页面开 PR → Merge。
 
 == MOVES ==
 
 == EDITS ==
-### src/composables/useImageDict.js
+### src/router.js
 <<<<
-/* 槽位：'' = 头像，'card' = 名片，'art' = 立绘 */
-const SLOTS = ['', 'card', 'art']
-const SLOT_LABELS = { '': '头像', card: '名片', art: '立绘' }
+  {
+    key: 'achievement',
+    label: '成就制作',
+    icon: 'solar:cup-star',
+    /* 已搬进 SPA：用真组件。原来是「图片处理」的第 7 个子功能 */
+    component: () => import('./views/Achievement.vue'),
+  },
+]
 >>>>
 <<<<
-/* 槽位：'' = 头像，'card' = 名片，'art' = 立绘，'bg' = 背景 */
-const SLOTS = ['', 'card', 'art', 'bg']
-const SLOT_LABELS = { '': '头像', card: '名片', art: '立绘', bg: '背景' }
+  {
+    key: 'image-tools',
+    label: '图片处理',
+    icon: 'solar:gallery',
+    /* 没有自己的页面：两个子功能都是 SPA 组件，
+       路由会自动 redirect 到第一个（立绘裁切）。
+       「立绘裁切」= 老工具页里的「对位裁切」，2026-12-08 搬进 SPA */
+    subtools: [
+      {
+        key: 'crop',
+        label: '立绘裁切',
+        component: () => import('./views/ArtCrop.vue'),
+      },
+      {
+        key: 'achievement',
+        label: '成就制作',
+        component: () => import('./views/Achievement.vue'),
+      },
+    ],
+  },
+]
 >>>>
-### src/composables/useImageDict.js
+### src/views/Home.vue
 <<<<
-const slotsOf = (type) => {
-  if (type === 'characters') return SLOTS
-  if (type === 'weapons' || type === 'weekly') return ['', 'art']
-  return ['']
+  'video-cover': '视频与合集封面',
+  achievement: '成就达成卡片',
 }
 >>>>
 <<<<
-const slotsOf = (type) => {
-  if (type === 'characters') return ['', 'card', 'art']
-  if (type === 'weekly') return ['', 'art', 'bg']
-  if (type === 'weapons') return ['', 'art']
-  if (type === 'monsters') return ['', 'bg']
-  return ['']
+  'video-cover': '视频与合集封面',
+  'image-tools': '立绘裁切与成就卡片',
 }
 >>>>
-### src/composables/useImageDict.js
+### src/icons/solar.js
 <<<<
-    if (slot === 'card') return { src: cfg.card, alt: cfg.card?.alt }
-    /* 立绘：配了规则就能拼（武器有），没配就只能手填（角色 / 周刷） */
-    return { src: cfg.art || null, alt: cfg.art?.alt }
+  ClapperboardPlayIcon,
+  CupStarIcon,
+  HamburgerMenuIcon,
 >>>>
 <<<<
-    if (slot === 'card') return { src: cfg.card, alt: cfg.card?.alt }
-    /* 立绘：配了规则就能拼（武器有），没配就只能手填（角色 / 周刷） */
-    if (slot === 'art') return { src: cfg.art || null, alt: cfg.art?.alt }
-    /* 背景：两家园鉴站都没有副本 / 场景图，一律手填（仓库里的图），没有源可拼 */
-    return { src: null, alt: null }
+  ClapperboardPlayIcon,
+  CupStarIcon,
+  GalleryIcon,
+  HamburgerMenuIcon,
 >>>>
-### src/composables/useImageDict.js
+### src/icons/solar.js
 <<<<
-  if (row.card) p.push(`card: ${litSlot(row.card)}`)
-  if (row.art) p.push(`art: ${litSlot(row.art)}`)
->>>>
-<<<<
-  if (row.card) p.push(`card: ${litSlot(row.card)}`)
-  if (row.art) p.push(`art: ${litSlot(row.art)}`)
-  if (row.bg) p.push(`bg: ${litSlot(row.bg)}`)
->>>>
-### src/composables/useImageDict.js
-<<<<
-    const card = readSlot(item.card)
-    const art = readSlot(item.art)
-    if (card) row.card = card
-    if (art) row.art = art
+  ClapperboardPlayIcon as ClapperboardPlayBold,
+  CupStarIcon as CupStarBold,
+  HamburgerMenuIcon as HamburgerMenuBold,
 >>>>
 <<<<
-    const card = readSlot(item.card)
-    const art = readSlot(item.art)
-    const bg = readSlot(item.bg)
-    if (card) row.card = card
-    if (art) row.art = art
-    if (bg) row.bg = bg
+  ClapperboardPlayIcon as ClapperboardPlayBold,
+  CupStarIcon as CupStarBold,
+  GalleryIcon as GalleryBold,
+  HamburgerMenuIcon as HamburgerMenuBold,
 >>>>
-### src/composables/useImageDict.js
+### src/icons/solar.js
 <<<<
-  if (row.card) out.card = { ...row.card }
-  if (row.art) out.art = { ...row.art }
-  return out
+  'cup-star': { linear: CupStarIcon, bold: CupStarBold },
 >>>>
 <<<<
-  if (row.card) out.card = { ...row.card }
-  if (row.art) out.art = { ...row.art }
-  if (row.bg) out.bg = { ...row.bg }
-  return out
->>>>
-### src/views/ImageDict.vue
-<<<<
-                class="thumb grid shrink-0 place-items-center rounded-ctl border border-line-2"
-                :class="meta.slot ? 'h-16 w-28' : 'size-12'"
-                :style="meta.slot ? {} : starStyle(activeRow)"
->>>>
-<<<<
-                class="thumb grid shrink-0 place-items-center rounded-ctl border border-line-2"
-                :class="meta.slot ? 'aspect-video w-28' : 'size-12'"
-                :style="meta.slot ? {} : starStyle(activeRow)"
+  'cup-star': { linear: CupStarIcon, bold: CupStarBold },
+  gallery: { linear: GalleryIcon, bold: GalleryBold },
 >>>>
 ### AGENTS.md
 <<<<
-- 条目字段：`name` / `order` / `star` / `url` / `alt` / `lock` / `card` / `art`。
+`TOOLS` 里每一条都带 `component`：图片处理 / 图表 / 角色梯队从首页与路由摘掉（三份 `public/tools/*.html` **故意留着没删**，那 6 个子功能的源码只有这一份），最后一个 iframe 工具「成就制作」搬成了 `src/views/Achievement.vue` + `src/lib/achievement.js`。`FrameLayer` 与 `vite.config.js` 的 `gg-shared-path-fix` 插件因此没有 frame 可托管了，留着是为了「以后真要搬那 6 个」时还能用；确定不要了就一起删。
 >>>>
 <<<<
-- 条目字段：`name` / `order` / `star` / `url` / `alt` / `lock` / `card` / `art` / `bg`。
-  - `bg`：**背景**（怪物 = 地方传奇的场景图、周刷 Boss = 副本图）。两家园鉴站都没有这类图，
-    所以**没有源规则**，只认手填的仓库路径（`images/gi/backgrounds/<中文名>.webp`）。
-    详情栏的槽位由 `slotsOf(type)` 决定：角色 `''/card/art`、武器 `''/art`、
-    周刷 Boss `''/art/bg`、怪物 `''/bg`、圣遗物只有 `''`。
+`TOOLS` 里每一条都带 `component`：图片处理 / 图表 / 角色梯队从首页与路由摘掉（三份 `public/tools/*.html` **故意留着没删**，那 6 个子功能的源码只有这一份），最后一个 iframe 工具「成就制作」搬成了 `src/views/Achievement.vue` + `src/lib/achievement.js`。`FrameLayer` 与 `vite.config.js` 的 `gg-shared-path-fix` 插件因此没有 frame 可托管了，留着是为了「以后真要搬那 6 个」时还能用；确定不要了就一起删。
+
+**2026-12-08 补**：图片处理回到首页，但**没有 iframe**了 —— 它自己没页面，两个子功能都是 SPA 组件：
+
+| 子功能 | 组件 | 地址 |
+|---|---|---|
+| 立绘裁切 | `src/views/ArtCrop.vue` | `#/image-tools/crop` |
+| 成就制作 | `src/views/Achievement.vue` | `#/image-tools/achievement` |
+
+「立绘裁切」= 老 image-tools 里的「对位裁切」原样搬过来的：底图当画框（默认 `images/gi/art/121.沃雅妮莎.webp`，可换），覆盖图浮在上面，拖动 / 双指缩放 / 透明度对齐；导出按「底图 ÷ 缩放」的画幅把覆盖图裁出来、其余透明。它是**唯一用 canvas 的视图**（预览画幅 ≠ 导出画幅，本来就不是同一份节点），不是违规。
 >>>>
 ### CHANGELOG.md
 <<<<
-另外把成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧下拉）。
+顺带给 `reorg.yml` 加了 `NEWS` 段（可新建文本文件，已存在则中止），以后新文件也能走清单了。
 >>>>
 <<<<
-另外把成就制作的字体区改成和两个封面同一行式样（✎ + 当前字体 + 右侧下拉）。⑭ 字典加**背景**槽（`bg`）：怪物 = 地方传奇的场景图、周刷 Boss = 副本图；两家园鉴站都没有这类图（lunaris 的资源树只有 23 类图标，yatta 没有 dungeon/domain 接口，`UI_DungeonPic_*` 各种命名全 404），所以**没有源规则**，只认手填的仓库路径（`public/images/gi/backgrounds/<中文名>.webp`）。详情栏槽位按分类给：角色 头像/名片/立绘、武器 头像/立绘、周刷 Boss 头像/立绘/背景、怪物 头像/背景；缩略图统一 16:9（短边铺满、长边裁、居中）。顺带给 `reorg.yml` 加了 `NEWS` 段（可新建文本文件，已存在则中止），以后新文件也能走清单了。
->>>>
-### AGENTS.md
-<<<<
-**清单文件（`reorg-list.txt`）四段**（每段开头一行 `== 段名 ==`）：
-
-| 段 | 格式 |
-|---|---|
-| `MOVES` | 一行一条：`旧路径 -> 新路径` |
-| `EDITS` | 一条一个块：`### 文件路径`，然后 `<<<<` 原文 `>>>>`，再 `<<<<` 新文 `>>>>`（原文可多行，逐字查找，找不到就中止） |
-| `DELETES` | 一行一个路径（文件或目录都行） |
-| `CHECKS` | 一行一条命令，非 0 即中止（失败会打印该命令的输出） |
->>>>
-<<<<
-**清单文件（`reorg-list.txt`）五段**（每段开头一行 `== 段名 ==`）：
-
-| 段 | 格式 |
-|---|---|
-| `MOVES` | 一行一条：`旧路径 -> 新路径` |
-| `EDITS` | 一条一个块：`### 文件路径`，然后 `<<<<` 原文 `>>>>`，再 `<<<<` 新文 `>>>>`（原文可多行，逐字查找，找不到就中止） |
-| `NEWS` | **新建文件**：`### 路径`，然后一段 `<<<<` 全文 `>>>>`。文件**已存在就中止**（防手滑覆盖）。只用来建文本文件，图片这类二进制还是网页端上传 |
-| `DELETES` | 一行一个路径（文件或目录都行） |
-| `CHECKS` | 一行一条命令，非 0 即中止（失败会打印该命令的输出） |
-
-> 顺序：`MOVES → EDITS → NEWS → DELETES → CHECKS → 构建 → 推送`。
-> **`NEWS` 是 2026-12-08 才加的**：那之后的清单才能建文件；`adventurer-handbook` 那份 `reorg.yml` 还没同步，等哪天动那个仓库时一起带过去。
+顺带给 `reorg.yml` 加了 `NEWS` 段（可新建文本文件，已存在则中止），以后新文件也能走清单了。⑮ **图片处理回来了，两个子功能**：①「立绘裁切」= 老工具页的「对位裁切」原样搬进 SPA（`src/views/ArtCrop.vue`，底图默认 121.沃雅妮莎、可换；覆盖图拖动 / 双指缩放 / 透明度 / 四分之一网格 / 完全居中；导出按「底图 ÷ 缩放」裁出透明 PNG）；②「成就制作」从首页一级工具降成它的第二个子功能（地址变 `#/image-tools/achievement`）。首页回到四张卡：角色一图流 / 图片字典 / 封面制作 / 图片处理。
 >>>>
 
 == NEWS ==
+### src/views/ArtCrop.vue
+<<<<
+<script setup>
+import { computed, onMounted, ref, watch } from 'vue'
+import { Delete, Grid, Aim } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import PreviewFrame from '../components/PreviewFrame.vue'
+import DockCta from '../components/DockCta.vue'
+import { loadImageMeta, download } from '../lib/assets.js'
+
+/* 立绘裁切（原「图片处理 → 对位裁切」搬进 SPA）
+ * -------------------------------------------------------------------------
+ * 两张图：**底图**当画框（默认用仓库里 121.沃雅妮莎 那张立绘，也可以自己传），
+ *         **覆盖图**是要裁的东西（立绘）。覆盖图浮在底图上，可以拖动 / 双指缩放 /
+ *         调透明度对齐；导出时按「底图 ÷ 缩放」的画幅把覆盖图裁出来，其余是透明的。
+ *
+ * 为什么用 canvas 而不是像封面那样用 SVG：导出的画幅和预览的画幅不一样
+ * （预览 = 底图原尺寸，导出 = 底图 ÷ 缩放），预览和导出本来就不是同一份节点；
+ * 而且要跟着手指实时重绘。老的工具页也是 canvas，逻辑一行没改。
+ *
+ * 坐标语义跟老版一致：X / Y 是**覆盖图中心相对底图中心**的偏移（底图原尺寸的 px），
+ * 缩放是百分比，导出时统一乘 1/缩放。
+ * ========================================================================= */
+
+const DEFAULT_REF = 'images/gi/art/121.沃雅妮莎.webp'
+
+const cv = ref(null)
+const refInput = ref(null)
+const ovInput = ref(null)
+
+const refSrc = ref('')
+const refSize = ref({ w: 1280, h: 720 })
+const ovSrc = ref('')
+const ovName = ref('')
+
+const zoom = ref(100)
+const opacity = ref(65)
+const posX = ref(0)
+const posY = ref(0)
+const showGrid = ref(true)
+
+let refImg = null
+let ovImg = null
+
+const ratio = computed(() => (refSize.value.w || 16) / (refSize.value.h || 9))
+const status = computed(() => {
+  if (!refSrc.value && !ovSrc.value) return '先放底图与覆盖图'
+  if (!refSrc.value) return '缺底图'
+  if (!ovSrc.value) return '缺覆盖图'
+  const z = Math.max(0.05, zoom.value / 100)
+  return `预计导出 ${Math.round(refSize.value.w / z)} × ${Math.round(refSize.value.h / z)} px`
+})
+
+/* ------------------------------------------------------------------ 素材 */
+
+function loadImg(src) {
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
+}
+
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.onerror = () => reject(new Error('读取失败'))
+    reader.readAsDataURL(file)
+  })
+}
+
+async function useRef(src) {
+  const img = await loadImg(src)
+  if (!img) return false
+  refImg = img
+  refSrc.value = src
+  refSize.value = { w: img.naturalWidth, h: img.naturalHeight }
+  render()
+  return true
+}
+
+async function onPickRef(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  try {
+    if (!(await useRef(await readFile(file)))) ElMessage.error('这张图读不出来')
+  } catch (err) {
+    ElMessage.error(err.message)
+  }
+}
+
+async function onPickOverlay(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  try {
+    const src = await readFile(file)
+    const img = await loadImg(src)
+    if (!img) {
+      ElMessage.error('这张图读不出来')
+      return
+    }
+    ovImg = img
+    ovSrc.value = src
+    ovName.value = file.name.replace(/\.[^.]+$/, '')
+    posX.value = 0
+    posY.value = 0
+    zoom.value = 100
+    render()
+  } catch (err) {
+    ElMessage.error(err.message)
+  }
+}
+
+function clearRef() {
+  refImg = null
+  refSrc.value = ''
+  refSize.value = { w: 1280, h: 720 }
+  render()
+}
+
+function clearOverlay() {
+  ovImg = null
+  ovSrc.value = ''
+  ovName.value = ''
+  render()
+}
+
+/* ------------------------------------------------------------------ 画 */
+
+let raf = 0
+function render() {
+  if (raf) return
+  raf = requestAnimationFrame(() => {
+    raf = 0
+    draw()
+  })
+}
+
+function draw() {
+  const el = cv.value
+  if (!el) return
+  const w = refImg ? refImg.naturalWidth : 1280
+  const h = refImg ? refImg.naturalHeight : 720
+  if (el.width !== w) el.width = w
+  if (el.height !== h) el.height = h
+
+  const ctx = el.getContext('2d')
+  ctx.clearRect(0, 0, w, h)
+  if (refImg) {
+    ctx.drawImage(refImg, 0, 0)
+  } else {
+    ctx.fillStyle = '#1c1c22'
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#999'
+    ctx.font = '20px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('还没有底图', w / 2, h / 2)
+  }
+
+  if (ovImg) {
+    const z = Math.max(0.05, zoom.value / 100)
+    const dw = ovImg.naturalWidth * z
+    const dh = ovImg.naturalHeight * z
+    ctx.save()
+    ctx.globalAlpha = opacity.value / 100
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(ovImg, w / 2 + posX.value - dw / 2, h / 2 + posY.value - dh / 2, dw, dh)
+    ctx.restore()
+  }
+
+  if (showGrid.value && refImg) {
+    ctx.save()
+    ctx.strokeStyle = 'rgba(10,132,255,.7)'
+    ctx.lineWidth = 1
+    for (let i = 1; i <= 3; i++) {
+      ctx.beginPath()
+      ctx.moveTo((w * i) / 4, 0)
+      ctx.lineTo((w * i) / 4, h)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(0, (h * i) / 4)
+      ctx.lineTo(w, (h * i) / 4)
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+}
+
+watch([zoom, opacity, posX, posY, showGrid], render)
+
+/* ------------------------------------------------------------------ 拖动 / 双指缩放 */
+
+const pointers = new Map()
+let pinchDist = 0
+let pinchZoom = 1
+let anchor = null
+
+const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+const mid = (a, b) => ({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 })
+
+function onDown(e) {
+  if (!ovImg) return
+  pointers.set(e.pointerId, e)
+  cv.value.setPointerCapture(e.pointerId)
+
+  const r = cv.value.getBoundingClientRect()
+  const sX = cv.value.width / r.width
+  const sY = cv.value.height / r.height
+
+  if (pointers.size === 1) {
+    anchor = { x: posX.value, y: posY.value, px: e.clientX, py: e.clientY, sX, sY }
+  } else if (pointers.size === 2) {
+    const pts = [...pointers.values()]
+    pinchDist = dist(pts[0], pts[1])
+    pinchZoom = zoom.value
+    const m = mid(pts[0], pts[1])
+    anchor = { x: posX.value, y: posY.value, px: m.clientX, py: m.clientY, sX, sY }
+  }
+}
+
+function onMove(e) {
+  if (!pointers.has(e.pointerId)) return
+  pointers.set(e.pointerId, e)
+
+  if (pointers.size === 1 && anchor) {
+    posX.value = Math.round(anchor.x + (e.clientX - anchor.px) * anchor.sX)
+    posY.value = Math.round(anchor.y + (e.clientY - anchor.py) * anchor.sY)
+  } else if (pointers.size === 2 && anchor && pinchDist > 0) {
+    const pts = [...pointers.values()]
+    const k = dist(pts[0], pts[1]) / pinchDist
+    zoom.value = Math.min(300, Math.max(5, Math.round(pinchZoom * k)))
+    const m = mid(pts[0], pts[1])
+    posX.value = Math.round(anchor.x + (m.clientX - anchor.px) * anchor.sX)
+    posY.value = Math.round(anchor.y + (m.clientY - anchor.py) * anchor.sY)
+  }
+}
+
+function onUp(e) {
+  pointers.delete(e.pointerId)
+  if (pointers.size === 0) {
+    anchor = null
+    pinchDist = 0
+  }
+}
+
+/* ------------------------------------------------------------------ 导出 */
+
+async function exportPng() {
+  if (!refImg || !ovImg) {
+    ElMessage.error('底图和覆盖图都要有')
+    return
+  }
+  const z = Math.max(0.05, zoom.value / 100)
+  const outW = Math.round(refImg.naturalWidth / z)
+  const outH = Math.round(refImg.naturalHeight / z)
+
+  const off = document.createElement('canvas')
+  off.width = outW
+  off.height = outH
+  const ctx = off.getContext('2d')
+  ctx.imageSmoothingQuality = 'high'
+  const k = 1 / z
+  ctx.drawImage(
+    ovImg,
+    outW / 2 + posX.value * k - ovImg.naturalWidth / 2,
+    outH / 2 + posY.value * k - ovImg.naturalHeight / 2,
+    ovImg.naturalWidth,
+    ovImg.naturalHeight,
+  )
+
+  const blob = await new Promise((resolve) => off.toBlob(resolve, 'image/png'))
+  if (!blob) {
+    ElMessage.error('导出失败')
+    return
+  }
+  const p = (n) => String(n).padStart(2, '0')
+  const d = new Date()
+  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
+  const base = (ovName.value || '立绘裁切').replace(/[\\/:*?"<>|]/g, '_')
+  download(blob, `${base}_${stamp}.png`)
+  ElMessage.success(`导出成功（${outW} × ${outH}）`)
+}
+
+/* ------------------------------------------------------------------ 启动 */
+
+function reset() {
+  posX.value = 0
+  posY.value = 0
+  zoom.value = 100
+  opacity.value = 65
+  render()
+}
+
+onMounted(async () => {
+  const url = `${import.meta.env.BASE_URL}${DEFAULT_REF}`
+  const meta = await loadImageMeta(url)
+  if (!meta) {
+    ElMessage.info('默认底图没读到，先自己传一张')
+    return
+  }
+  await useRef(url)
+  render()
+})
+</script>
+
+<template>
+  <div class="relative grid h-full min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
+    <div class="grid grid-cols-1 border-b border-line bg-canvas p-3">
+      <PreviewFrame :ratio="ratio">
+        <canvas
+          ref="cv"
+          class="block size-full touch-none"
+          @pointerdown="onDown"
+          @pointermove="onMove"
+          @pointerup="onUp"
+          @pointercancel="onUp"
+        />
+
+        <template #toolbar>
+          <el-button type="danger" plain circle aria-label="重置" title="重置" @click.stop="reset">
+            <el-icon><Delete /></el-icon>
+          </el-button>
+        </template>
+      </PreviewFrame>
+    </div>
+
+    <main class="grid min-h-0 grid-cols-1 content-start gap-4 overflow-y-auto p-3 pb-24">
+      <section class="grid grid-cols-1 gap-2">
+        <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">素材</el-text>
+        <el-card shadow="never">
+          <div class="grid grid-cols-1 gap-3">
+            <div class="flex min-h-9 items-center gap-3">
+              <button
+                type="button"
+                class="grid aspect-video w-14 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                :class="refSrc ? 'border-line' : 'border-dashed border-line-2'"
+                aria-label="上传底图"
+                @click="refInput?.click()"
+              >
+                <img v-if="refSrc" :src="refSrc" alt="" class="size-full object-cover" />
+              </button>
+              <el-text size="small" class="min-w-0 flex-1 truncate" :class="refSrc ? 'ah-text-ink' : 'ah-text-muted'">
+                {{ refSrc ? `底图 ${refSize.w} × ${refSize.h}（点左侧小图更换）` : '点左侧小图传底图' }}
+              </el-text>
+              <el-button v-if="refSrc" link type="danger" size="small" @click="clearRef">清掉</el-button>
+              <input ref="refInput" type="file" accept="image/*" class="sr-only" tabindex="-1" aria-hidden="true" @change="onPickRef" />
+            </div>
+
+            <div class="flex min-h-9 items-center gap-3">
+              <button
+                type="button"
+                class="grid aspect-video w-14 shrink-0 place-items-center overflow-hidden rounded-ctl border bg-thumb focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                :class="ovSrc ? 'border-line' : 'border-dashed border-line-2'"
+                aria-label="上传覆盖图"
+                @click="ovInput?.click()"
+              >
+                <img v-if="ovSrc" :src="ovSrc" alt="" class="size-full object-cover" />
+              </button>
+              <el-text size="small" class="min-w-0 flex-1 truncate" :class="ovSrc ? 'ah-text-ink' : 'ah-text-muted'">
+                {{ ovSrc ? `覆盖图：${ovName || '已载入'}` : '点左侧小图传要裁的立绘' }}
+              </el-text>
+              <el-button v-if="ovSrc" link type="danger" size="small" @click="clearOverlay">清掉</el-button>
+              <input ref="ovInput" type="file" accept="image/*" class="sr-only" tabindex="-1" aria-hidden="true" @change="onPickOverlay" />
+            </div>
+          </div>
+        </el-card>
+      </section>
+
+      <section class="grid grid-cols-1 gap-2">
+        <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">覆盖图位置</el-text>
+        <el-card shadow="never">
+          <div class="grid grid-cols-1 gap-3">
+            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
+              <el-text size="small" class="text-body">缩放</el-text>
+              <el-slider v-model="zoom" :min="5" :max="300" :step="1" :show-tooltip="false" />
+              <el-input-number v-model="zoom" size="small" :min="5" :max="300" :controls-position="right" />
+              <el-text size="small" class="ah-text-muted">%</el-text>
+            </div>
+
+            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
+              <el-text size="small" class="text-body">透明度</el-text>
+              <el-slider v-model="opacity" :min="0" :max="100" :step="5" :show-tooltip="false" />
+              <el-input-number v-model="opacity" size="small" :min="0" :max="100" :controls-position="right" />
+              <el-text size="small" class="ah-text-muted">%</el-text>
+            </div>
+
+            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
+              <el-text size="small" class="text-body">X 偏移</el-text>
+              <el-slider v-model="posX" :min="-2000" :max="2000" :step="1" :show-tooltip="false" />
+              <el-input-number v-model="posX" size="small" :min="-2000" :max="2000" :controls-position="right" />
+              <el-text size="small" class="ah-text-muted">px</el-text>
+            </div>
+
+            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_88px_auto] items-center gap-2">
+              <el-text size="small" class="text-body">Y 偏移</el-text>
+              <el-slider v-model="posY" :min="-2000" :max="2000" :step="1" :show-tooltip="false" />
+              <el-input-number v-model="posY" size="small" :min="-2000" :max="2000" :controls-position="right" />
+              <el-text size="small" class="ah-text-muted">px</el-text>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <el-button size="small" @click="showGrid = !showGrid">
+                <template #icon><el-icon><Grid /></el-icon></template>
+                {{ showGrid ? '隐藏辅助网格' : '显示辅助网格' }}
+              </el-button>
+              <el-button size="small" @click="reset">
+                <template #icon><el-icon><Aim /></el-icon></template>
+                完全居中
+              </el-button>
+              <el-text size="small" class="ah-text-muted">{{ status }}</el-text>
+            </div>
+          </div>
+        </el-card>
+      </section>
+    </main>
+
+    <DockCta :disabled="!refSrc || !ovSrc" @click="exportPng">导出裁切透明 PNG</DockCta>
+  </div>
+</template>
+>>>>
 
 == DELETES ==
 
 == CHECKS ==
-grep -q "bg: '背景'" src/composables/useImageDict.js
-grep -q "if (row.bg) p.push" src/composables/useImageDict.js
-grep -q "const bg = readSlot(item.bg)" src/composables/useImageDict.js
-grep -q "if (row.bg) out.bg" src/composables/useImageDict.js
-grep -q "if (slot === 'art') return { src: cfg.art || null" src/composables/useImageDict.js
-grep -qF "if (type === 'monsters') return ['', 'bg']" src/composables/useImageDict.js
-grep -qF "if (type === 'weekly') return ['', 'art', 'bg']" src/composables/useImageDict.js
-grep -q "aspect-video w-28" src/views/ImageDict.vue
-grep -q "五段：MOVES / EDITS / NEWS" .github/workflows/reorg.yml
 grep -q "NEWS 要新建的文件已经存在" .github/workflows/reorg.yml
-grep -q "地方传奇的场景图" AGENTS.md
-grep -q "五段" AGENTS.md
-grep -q "⑭" CHANGELOG.md
+grep -q "aspect-video w-28" src/views/ImageDict.vue
+test -f src/views/ArtCrop.vue
+test $(wc -l < src/views/ArtCrop.vue) -gt 300
+grep -q "DEFAULT_REF" src/views/ArtCrop.vue
+grep -q "exportPng" src/views/ArtCrop.vue
+grep -q "'crop'" src/router.js
+grep -q "import('./views/ArtCrop.vue')" src/router.js
+grep -q "立绘裁切" src/router.js
+test $(grep -c "key: 'achievement'" src/router.js) -eq 1
+! grep -q "cup-star" src/router.js
+grep -q "gallery: { linear: GalleryIcon, bold: GalleryBold }" src/icons/solar.js
+grep -q "GalleryIcon as GalleryBold" src/icons/solar.js
+grep -q "立绘裁切与成就卡片" src/views/Home.vue
+grep -qF "| 立绘裁切 |" AGENTS.md
+grep -q "⑮" CHANGELOG.md
