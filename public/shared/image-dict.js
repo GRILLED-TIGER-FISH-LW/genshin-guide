@@ -506,7 +506,7 @@ window.IMAGE_DICT = {
 
   /* ============ 周刷 Boss ============ */
   weekly: {
-    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王" },
+    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", art: { url: "/genshin-guide/images/gi/weekly/裂空的魔龙.webp" } },
     "LupiBoreas": { name: "北风的王狼，奔狼的领主", order: 2, sub: "奔狼的领主" },
     "Tartaglia": { name: "「公子」", order: 3, sub: "愚人众执行官末席" },
     "Dahaka": { name: "若陀龙王", order: 4, sub: "被封印的岩龙之王" },
