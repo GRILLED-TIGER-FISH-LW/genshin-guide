@@ -1,7 +1,9 @@
 name: Reorg
 
 # 清单式 Action：机械改动 / 大删除 / 全仓库同一个字符串替换 / 文档批量改 —— 都走这里。
-#   清单在仓库根的 `reorg-list.txt`（四段：MOVES / EDITS / DELETES / CHECKS，格式见那个文件顶部）。
+#   清单在仓库根的 `reorg-list.txt`（五段：MOVES / EDITS / NEWS / DELETES / CHECKS，格式见那个文件顶部）。
+#   NEWS = 新建文件（`### 路径` + 一段 <<<< … >>>> 全文）；只用来建文本文件 —— 图片这类二进制
+#   还是网页端上传。
 #   跑法：改 reorg-list.txt → 提交 → Actions → Reorg → Run workflow（清单名会变成分支名 reorg-<名字>）
 #        → 它在 reorg-<清单名> 分支上做完 + 跑一次 npm run build → 去 compare 页面合并。
 #   任一步失败都不推分支、不碰 main。
@@ -106,14 +108,15 @@ jobs:
 
           moves = pick(section('MOVES'))
           records = split_records(section('EDITS'))
+          news = split_records(section('NEWS'))
           deletes = pick(section('DELETES'))
           checks = pick(section('CHECKS'))
 
-          print('清单文件 %s：MOVES %d 条 / EDITS %d 块 / DELETES %d 条 / CHECKS %d 条'
-                % (list_path, len(moves), len(records), len(deletes), len(checks)))
+          print('清单文件 %s：MOVES %d 条 / EDITS %d 块 / NEWS %d 个 / DELETES %d 条 / CHECKS %d 条'
+                % (list_path, len(moves), len(records), len(news), len(deletes), len(checks)))
 
-          if not (moves or records or deletes):
-              die('清单四段里没有要做的改动')
+          if not (moves or records or news or deletes):
+              die('清单五段里没有要做的改动')
           if not checks:
               die('清单里没有 CHECKS：每批都要有自检')
 
@@ -143,6 +146,21 @@ jobs:
                   die('原文在 %s 里出现 %d 次，不唯一：%s' % (path, text.count(src), src.split('\n')[0][:60]))
               p.write_text(text.replace(src, dst), encoding='utf-8')
               print('改了 ' + path)
+
+          # ②b 新建（NEWS）：### 路径 + 一段 <<<< … >>>> 的全文
+          #     已经存在就中止 —— 防手滑把现有文件覆盖掉
+          for rec in news:
+              lines = rec.split('\n')
+              path = lines[0].strip()
+              got = blocks('\n'.join(lines[1:]))
+              if len(got) != 1:
+                  die('%s：NEWS 只该有一段 <<<< … >>>>，实际 %d 段' % (path, len(got)))
+              p = Path(path)
+              if p.exists():
+                  die('NEWS 要新建的文件已经存在：' + path)
+              p.parent.mkdir(parents=True, exist_ok=True)
+              p.write_text(got[0] + '\n', encoding='utf-8')
+              print('新建 ' + path)
 
           # ③ 删
           for path in deletes:
