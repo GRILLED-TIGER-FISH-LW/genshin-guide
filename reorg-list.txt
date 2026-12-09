@@ -1,505 +1,295 @@
 # 清单文件：给 .github/workflows/reorg.yml 读的。四段，每段开头一行 == 段名 ==。
 #   MOVES / EDITS / DELETES / CHECKS（不建新文件）
 #
-# 清单名（workflow 里的 batch）：repo-file   → 分支 reorg-repo-file
-# 基准：main @ 96e276f
+# 清单名（workflow 里的 batch）：boss-bg   → 分支 reorg-boss-bg
+# 基准：main @ ed93182（repo-file 已合并）
 #
-# 需求：字典里仓库内图片的引用太长（`/genshin-guide/images/gi/weekly/裂空的魔龙.webp`），
-#   既然文件夹是定死的，每条只该存「文件名.后缀」。
+# 一、**紧急**：字典现在是坏的。`config.characters.folder` 的空键（头像那一格）被导出成
+#       folder: { : "/genshin-guide/images/gi/avatar/", art: … }
+#     `node --check` 直接报 SyntaxError —— 整份 image-dict.js 解析失败，于是站上
+#     **所有图**都读不出来（喧闹兽众 / 太古硬猬兽 只是你最先发现的）。
+#     根因是 `litConfig` 里判「能不能用裸键」写了 `/^[a-z]*$/`，空串也被判成可以。
+#     这批把正则改成 `/^[a-z]+$/`（空键写 `""`），并把已经写坏的那行补回来。
 #
-# 做法：
-#   ① `config[type]` 新增 `folder`：按「分类 + 槽位」定死文件夹，前缀是站点绝对路径
-#        characters.folder = { "": …/images/gi/avatar/, art: …/images/gi/art/ }
-#        monsters.folder   = { bg: …/images/gi/backgrounds/ }
-#        weekly.folder     = { art: …/images/gi/weekly/, bg: …/images/gi/backgrounds/ }
-#      导出时 `folder` 一起写进字典（另一个仓库读同一份也能拼）。
-#   ② 条目改成 `art: { file: "裂空的魔龙.webp" }` / `bg: { file: "深入风龙废墟.webp" }`；
-#      头像那种条目级仓库图也走 `file`（旅行者两条）。
-#   ③ 编辑器：粘完整路径 → 自动折成 `file`（`applyUrl` 里认文件夹）；载入老字典
-#      （`migrateRow`）也自动折；`url` / `key` 那两条老路原样保留，互不干扰。
-#   ④ 读字典的两处也跟着认：`videoCover.loadData`（角色立绘 / 周刷立绘背景）、
-#      `guideStore`（一图流补素材的立绘）。
-#   ⑤ 字典本体已按新格式改好：3 条 weekly 的立绘 / 背景 + 旅行者两条的头像与立绘。
+# 二、Boss 模式读背景：`matchBoss()` 以前完全不碰 `s.bg`，字典「怪物」条目里
+#     `bg` 槽（地方传奇那张场景图）等于白传。现在 `loadData` 收一张 `monsterBg` 表，
+#     第一行填完名字就自动铺上；`file` / `url` 两种写法都认。
 #
-# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 repo-file → compare → Merge。
+# 三、交互收敛：
+#       角色攻略  第一行只读（自动编号）· 第二行可写（角色名）· 主标题固定
+#       Boss攻略  第一行可写 · 第二行**只读**（自动副名称）· 主标题固定
+#       周刷 Boss 第一行可写 · 第二行**只读** · 主标题**不给文本框、没有默认值**，取字典 title
+#       自定义    全部可写
+#     并去掉 `autoSub2`（「手改过就不动」）：第一行一变，第二行（周刷还有主标题）全部覆盖。
+#
+# 四、攻略模式的分段菜单四项放不下（「周刷 Boss」被切）：去掉 `block`、外面套一层
+#     `overflow-x-auto` + `min-w-max`，跟图片字典顶部页签同一个做法。
+#
+# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 boss-bg → compare → Merge。
 
 == MOVES ==
 
 == EDITS ==
-### src/composables/useImageDict.js
+### public/shared/image-dict.js
 <<<<
-  characters: {
-    prefix: `${LU}avataricon/UI_AvatarIcon_`,
-    ext: '.webp',
-    alt: { prefix: `${AMBER}UI_AvatarIcon_`, ext: '.png' },
-    card: {
-      prefix: `${LU}namecardpic/UI_NameCardPic_`,
-      ext: '_P.png',
-      alt: { prefix: `${AMBER}namecard/UI_NameCardPic_`, ext: '_P.png' },
-    },
-  },
+folder: { : "/genshin-guide/images/gi/avatar/"
 >>>>
 <<<<
-  characters: {
-    prefix: `${LU}avataricon/UI_AvatarIcon_`,
-    ext: '.webp',
-    alt: { prefix: `${AMBER}UI_AvatarIcon_`, ext: '.png' },
-    card: {
-      prefix: `${LU}namecardpic/UI_NameCardPic_`,
-      ext: '_P.png',
-      alt: { prefix: `${AMBER}namecard/UI_NameCardPic_`, ext: '_P.png' },
-    },
-    /* 仓库里的图（自己传 / 自己裁的）：文件夹按「分类 + 槽位」定死，
-       条目里只写文件名（`art: { file: "001.旅行者.webp" }`），不用再抄一长串路径。
-       前缀是站点绝对路径，另一个仓库读同一份字典也能直接用。 */
-    folder: {
-      '': `${BASE}images/gi/avatar/`,
-      art: `${BASE}images/gi/art/`,
-    },
-  },
+folder: { "": "/genshin-guide/images/gi/avatar/"
 >>>>
 ### src/composables/useImageDict.js
 <<<<
-  monsters: {
-    prefix: `${LU}monstericon/UI_MonsterIcon_`,
-    ext: '.png',
-    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
-  },
->>>>
-<<<<
-  monsters: {
-    prefix: `${LU}monstericon/UI_MonsterIcon_`,
-    ext: '.png',
-    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
-    folder: { bg: `${BASE}images/gi/backgrounds/` },
-  },
->>>>
-### src/composables/useImageDict.js
-<<<<
-  /* 周刷 Boss：头像同样走怪物图源（这两家都收着周本的图标）。
-     **立绘没有自动源** —— 图自己裁好放进 public/images/gi/weekly/，
-     再把路径（如 images/gi/weekly/雷电将军.webp）粘进那一格，走仓库路径那条路 */
-  weekly: {
-    prefix: `${LU}monstericon/UI_MonsterIcon_`,
-    ext: '.png',
-    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
-  },
->>>>
-<<<<
-  /* 周刷 Boss：头像同样走怪物图源（这两家都收着周本的图标）。
-     **立绘 / 背景没有自动源** —— 图自己裁好放进 public/images/gi/weekly/ 与
-     public/images/gi/backgrounds/，字典里只写文件名（`art: { file: "裂空的魔龙.webp" }`） */
-  weekly: {
-    prefix: `${LU}monstericon/UI_MonsterIcon_`,
-    ext: '.png',
-    alt: { prefix: `${AMBER}monster/UI_MonsterIcon_`, ext: '.png' },
-    folder: {
-      art: `${BASE}images/gi/weekly/`,
-      bg: `${BASE}images/gi/backgrounds/`,
-    },
-  },
->>>>
-### src/composables/useImageDict.js
-<<<<
-function readSlot(o) {
->>>>
-<<<<
-/* 仓库图落在哪个文件夹：分类 + 槽位说了算（条目只存文件名） */
-function slotFolder(type, slot = '') {
-  const cfg = DEFAULT_CONFIG[type]
-  return (cfg && cfg.folder && cfg.folder[slot]) || ''
-}
-/* 文件名 → 完整地址；没配文件夹（比如武器立绘）就拼不出来 */
-const joinFile = (type, slot, file) => (file ? slotFolder(type, slot) + file : '')
-
-function readSlot(o) {
->>>>
-### src/composables/useImageDict.js
-<<<<
-  const s = { key: o.key || '', url: o.url || '' }
-  if (o.alt) s.alt = true
-  return s.key || s.url ? s : null
->>>>
-<<<<
-  const s = { key: o.key || '', url: o.url || '' }
-  if (o.file) s.file = String(o.file)
-  if (o.alt) s.alt = true
-  return s.key || s.url || s.file ? s : null
->>>>
-### src/composables/useImageDict.js
-<<<<
-  if (o.url) p.push(`url: "${escJs(o.url)}"`)
-  if (o.alt) p.push('alt: true')
->>>>
-<<<<
-  if (o.file) p.push(`file: "${escJs(o.file)}"`)
-  if (o.url) p.push(`url: "${escJs(o.url)}"`)
-  if (o.alt) p.push('alt: true')
->>>>
-### src/composables/useImageDict.js
-<<<<
-  if (cfg.art) parts.push(`art: { ${kvSrc(cfg.art)}, alt: ${litSrc(cfg.art.alt)} }`)
-  return `{ ${parts.join(', ')} }`
->>>>
-<<<<
-  if (cfg.art) parts.push(`art: { ${kvSrc(cfg.art)}, alt: ${litSrc(cfg.art.alt)} }`)
-  /* 文件夹要一起导出：另一个仓库读这份字典时也靠它拼仓库图 */
-  if (cfg.folder) {
-    const f = Object.entries(cfg.folder)
       .map(([k, v]) => `${/^[a-z]*$/.test(k) ? k : `"${k}"`}: "${escJs(v)}"`)
-      .join(', ')
-    parts.push(`folder: { ${f} }`)
-  }
-  return `{ ${parts.join(', ')} }`
->>>>
-### src/composables/useImageDict.js
-<<<<
-  row.key = codeFrom(row.key, type)
-
-  SLOTS.forEach((s) => {
-    if (!s || !row[s]) return
-    const o = row[s]
-    if (o.local) {
-      if (o.url && !/^https?:\/\//i.test(o.url)) o.url = repoUrl(o.url) || o.url
-      delete o.local
-    }
-    o.key = codeFrom(o.key, type, s)
-    if (!o.key && !o.url) delete row[s]
-  })
 >>>>
 <<<<
-  row.key = codeFrom(row.key, type)
-
-  /* 仓库里的图：地址正好落在本分类这一格的文件夹里 → 只留文件名 */
-  const dir0 = slotFolder(type, '')
-  if (dir0 && row.url && row.url.startsWith(dir0)) {
-    row.file = row.url.slice(dir0.length)
-    row.url = ''
-  }
-
-  SLOTS.forEach((s) => {
-    if (!s || !row[s]) return
-    const o = row[s]
-    if (o.local) {
-      if (o.url && !/^https?:\/\//i.test(o.url)) o.url = repoUrl(o.url) || o.url
-      delete o.local
-    }
-    const dir = slotFolder(type, s)
-    if (dir && o.url && o.url.startsWith(dir)) {
-      o.file = o.url.slice(dir.length)
-      o.url = ''
-    }
-    o.key = codeFrom(o.key, type, s)
-    if (!o.key && !o.url && !o.file) delete row[s]
-  })
->>>>
-### src/composables/useImageDict.js
-<<<<
-  function slotSrc(type, row, slot = '') {
-    if (!row) return { src: '', alt: '' }
-    if (!slot) {
-      if (row.url) return { src: row.url, alt: '' }
->>>>
-<<<<
-  function slotSrc(type, row, slot = '') {
-    if (!row) return { src: '', alt: '' }
-    if (!slot) {
-      if (row.file) return { src: joinFile(type, '', row.file), alt: '' }
-      if (row.url) return { src: row.url, alt: '' }
->>>>
-### src/composables/useImageDict.js
-<<<<
-    const o = row[slot]
-    if (!o) return { src: '', alt: '' }
-    if (o.url) return { src: o.url, alt: '' } /* 兜底链接 / 仓库绝对路径 */
->>>>
-<<<<
-    const o = row[slot]
-    if (!o) return { src: '', alt: '' }
-    if (o.file) return { src: joinFile(type, slot, o.file), alt: '' }
-    if (o.url) return { src: o.url, alt: '' } /* 兜底链接 */
->>>>
-### src/composables/useImageDict.js
-<<<<
-    const repo = repoUrl(url)
-    if (repo) {
-      if (slot) {
-        const o = ensureSlot(row, slot)
-        o.key = ''
-        o.url = repo
-        delete o.alt
-      } else {
-        row.url = repo
-        delete row.alt
-      }
-      markDirty()
-      return ''
-    }
->>>>
-<<<<
-    const repo = repoUrl(url)
-    if (repo) {
-      /* 落在这个分类这一格的文件夹里 → 只存文件名，路径不抄进字典 */
-      const dir = slotFolder(type, slot)
-      const file = dir && repo.startsWith(dir) ? repo.slice(dir.length) : ''
-      if (slot) {
-        const o = ensureSlot(row, slot)
-        o.key = ''
-        o.url = file ? '' : repo
-        if (file) o.file = file
-        else delete o.file
-        delete o.alt
-      } else {
-        row.url = file ? '' : repo
-        if (file) row.file = file
-        else delete row.file
-        delete row.alt
-      }
-      markDirty()
-      return ''
-    }
->>>>
-### src/composables/useImageDict.js
-<<<<
-    const put = (o) => {
-      if (code) {
-        o.key = code
-        o.url = ''
-      } else {
-        o.key = ''
-        o.url = url
-      }
-    }
->>>>
-<<<<
-    const put = (o) => {
-      delete o.file
-      if (code) {
-        o.key = code
-        o.url = ''
-      } else {
-        o.key = ''
-        o.url = url
-      }
-    }
->>>>
-### src/composables/useImageDict.js
-<<<<
-      row.url = ''
-      delete row.alt
-    }
-    markDirty()
->>>>
-<<<<
-      row.url = ''
-      delete row.file
-      delete row.alt
-    }
-    markDirty()
->>>>
-### src/composables/useImageDict.js
-<<<<
-    if (item.sub) row.sub = item.sub
->>>>
-<<<<
-    if (item.file) row.file = item.file
-    if (item.sub) row.sub = item.sub
->>>>
-### src/composables/useImageDict.js
-<<<<
-  if (row.sub) out.sub = row.sub
->>>>
-<<<<
-  if (row.file) out.file = row.file
-  if (row.sub) out.sub = row.sub
->>>>
-### src/views/ImageDict.vue
-<<<<
-                      meta.slot
-                        ? activeRow[meta.slot]?.key || activeRow[meta.slot]?.url || '未设置'
-                        : activeRow.key || '未设置'
->>>>
-<<<<
-                      meta.slot
-                        ? activeRow[meta.slot]?.key ||
-                          activeRow[meta.slot]?.file ||
-                          activeRow[meta.slot]?.url ||
-                          '未设置'
-                        : activeRow.key || activeRow.file || '未设置'
+      /* ⚠️ 空键（头像那一格）必须写成 ""，不能裸着 —— `/^[a-z]*$/` 会把空串也判成
+         「可以用裸键」，导出成 `folder: { : "…" }`，整份字典就 parse 不动了（栽过一次） */
+      .map(([k, v]) => `${/^[a-z]+$/.test(k) ? k : `"${escJs(k)}"`}: "${escJs(v)}"`)
 >>>>
 ### src/lib/videoCover.js
 <<<<
-  const orders = {}
-  const art = {}
-  const namecards = {}
+  const weeklyArt = {}
 >>>>
 <<<<
-  /* 仓库图只存文件名，文件夹在 config[type].folder 里 */
-  const folders = dict.config || {}
-  const fileSrc = (type, slot, o) => {
-    if (!o) return ''
-    if (o.file) return ((folders[type]?.folder || {})[slot] || '') + o.file
-    return o.url || ''
-  }
-
-  const orders = {}
-  const art = {}
-  const namecards = {}
->>>>
-### src/lib/videoCover.js
-<<<<
+  /* 怪物（世界 Boss / 地方传奇）的背景图：字典「怪物」条目的 bg 槽。
+     Boss 模式以前不读它，只能手传 —— 传好的图等于白放 */
+  const monsterBg = {}
+  for (const [key, item] of Object.entries(dict.monsters || {})) {
     const name = item.name || key
-    if (item.order) orders[name] = item.order
-    if (item.art?.url) art[name] = item.art.url
->>>>
-<<<<
-    const name = item.name || key
-    if (item.order) orders[name] = item.order
-    const artSrc = fileSrc('characters', 'art', item.art)
-    if (artSrc) art[name] = artSrc
+    const b = fileSrc('monsters', 'bg', item.bg)
+    if (b) monsterBg[name] = b
+  }
+
+  const weeklyArt = {}
 >>>>
 ### src/lib/videoCover.js
 <<<<
-    if (item.art?.url) weeklyArt[name] = item.art.url
-    if (item.bg?.url) weeklyBg[name] = item.bg.url
+  return { orders, art, namecards, weeklyArt, weeklyBg, weeklyTitle, logos }
 >>>>
 <<<<
-    const a = fileSrc('weekly', 'art', item.art)
-    const b = fileSrc('weekly', 'bg', item.bg)
-    if (a) weeklyArt[name] = a
-    if (b) weeklyBg[name] = b
+  return { orders, art, namecards, monsterBg, weeklyArt, weeklyBg, weeklyTitle, logos }
 >>>>
-### src/lib/guideStore.js
+### src/lib/videoCover.js
 <<<<
-  const cardCfg = (await dictConfig('characters'))?.card
+/* 主标题（两行文案，字典里存、封面直接用）；没填就退回模式默认那句 */
 >>>>
 <<<<
-  const charCfg = await dictConfig('characters')
-  const cardCfg = charCfg?.card
-  /* 立绘：字典里可能只存文件名，文件夹在 config.characters.folder.art */
-  const artSrc = entry?.art?.file ? (charCfg?.folder?.art || '') + entry.art.file : entry?.art?.url || ''
+/* 怪物 / 地方传奇的背景图（Boss 模式用） */
+export const monsterBgOf = (dicts, name) => pick(dicts.monsterBg || {}, name)
+
+/* 主标题（两行文案，字典里存、封面直接用）；没填就空着，不再退回默认 */
 >>>>
-### src/lib/guideStore.js
+### src/lib/videoCover.js
 <<<<
-  if (!d.charImgManual && !d.charImgDeleted && entry?.art?.url) {
-    const url = entry.art.url
->>>>
-<<<<
-  if (!d.charImgManual && !d.charImgDeleted && artSrc) {
-    const url = artSrc
->>>>
-### public/shared/image-dict.js
-<<<<
-    characters: { prefix: "https://api.lunaris.moe/data/assets/avataricon/UI_AvatarIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_AvatarIcon_", ext: ".png" }, card: { prefix: "https://api.lunaris.moe/data/assets/namecardpic/UI_NameCardPic_", ext: "_P.png", alt: { prefix: "https://gi.yatta.moe/assets/UI/namecard/UI_NameCardPic_", ext: "_P.png" } } },
+  weekly: '周本Boss\n攻略图鉴',
 >>>>
 <<<<
-    characters: { prefix: "https://api.lunaris.moe/data/assets/avataricon/UI_AvatarIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_AvatarIcon_", ext: ".png" }, card: { prefix: "https://api.lunaris.moe/data/assets/namecardpic/UI_NameCardPic_", ext: "_P.png", alt: { prefix: "https://gi.yatta.moe/assets/UI/namecard/UI_NameCardPic_", ext: "_P.png" } } , folder: { "": "/genshin-guide/images/gi/avatar/", art: "/genshin-guide/images/gi/art/" } },
+  /* 周刷 Boss 没有默认主标题：文案每次都从字典那条的 title 取，没填就是空的 */
+  weekly: '',
 >>>>
-### public/shared/image-dict.js
+### src/views/VideoCover.vue
 <<<<
-    monsters: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } },
->>>>
-<<<<
-    monsters: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } , folder: { bg: "/genshin-guide/images/gi/backgrounds/" } },
->>>>
-### public/shared/image-dict.js
-<<<<
-    weekly: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } }
->>>>
-<<<<
-    weekly: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } , folder: { art: "/genshin-guide/images/gi/weekly/", bg: "/genshin-guide/images/gi/backgrounds/" } }
->>>>
-### public/shared/image-dict.js
-<<<<
-    "旅行者": { name: "旅行者", star: 5, order: 1, url: "/genshin-guide/images/gi/avatar/旅行者.webp", card: { key: "Ysxf6" }, art: { url: "/genshin-guide/images/gi/art/001.旅行者.webp" } },
+/* 上一次由 Boss 名自动写进第二行的那句。
+   拿它判断「第二行现在这行字还是不是我们写的」：
+   还是我们写的（或者空着）→ 跟着第一行换；你手动改过 → 一个字都不动。 */
+let autoSub2 = ''
+
+/* Boss 模式：第一行填 Boss 名 → 自动补怪物图标 + 副名称 */
 >>>>
 <<<<
-    "旅行者": { name: "旅行者", star: 5, order: 1, file: "旅行者.webp", card: { key: "Ysxf6" }, art: { file: "001.旅行者.webp" } },
+/* Boss 模式：第一行填 Boss 名 → 自动补怪物图标、背景图、副名称（第二行）。
+   第二行是只读的，所以每次都直接覆盖 —— 没有「手改过就不动」那回事，
+   第一行一变，第二行（周刷 Boss 还有主标题）全部跟着换。 */
 >>>>
-### public/shared/image-dict.js
+### src/views/VideoCover.vue
 <<<<
-    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, url: "/genshin-guide/images/gi/avatar/旅行者.webp", card: { key: "Ysxf6" }, art: { url: "/genshin-guide/images/gi/art/001.旅行者·冰.webp" } },
->>>>
-<<<<
-    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, file: "旅行者.webp", card: { key: "Ysxf6" }, art: { file: "001.旅行者·冰.webp" } },
->>>>
-### public/shared/image-dict.js
-<<<<
-    "沃雅妮莎": { name: "沃雅妮莎", key: "Vodyanitsa", star: 5, order: 121, card: { key: "Vodyanitsa" }, art: { url: "/genshin-guide/images/gi/art/121.沃雅妮莎.webp" } },
->>>>
-<<<<
-    "沃雅妮莎": { name: "沃雅妮莎", key: "Vodyanitsa", star: 5, order: 121, card: { key: "Vodyanitsa" }, art: { file: "121.沃雅妮莎.webp" } },
->>>>
-### public/shared/image-dict.js
-<<<<
-    "Volkodlak_Whale": { name: "浪涛锚定者", order: 24, sub: "于风浪中贪婪索求", bg: { url: "/genshin-guide/images/gi/backgrounds/浪涛锚定者.webp" } },
+  if (!name) {
+    s.bossAvatar = null
+    /* 名字清空了，我们写的那句副名称也一起收走 */
+    if (!s.sub2.trim() || s.sub2.trim() === autoSub2) {
+      s.sub2 = ''
+      autoSub2 = ''
+    }
+    return
+  }
+
 >>>>
 <<<<
-    "Volkodlak_Whale": { name: "浪涛锚定者", order: 24, sub: "于风浪中贪婪索求", bg: { file: "浪涛锚定者.webp" } },
+  if (!name) {
+    s.bossAvatar = null
+    s.sub2 = ''
+    s.bg = ''
+    await reloadBg()
+    return
+  }
+
+  /* 背景图：字典「怪物」条目里的 bg 槽（地方传奇那张场景图） */
+  s.bg = cover.monsterBgOf(dicts, name)
+  await reloadBg()
+
 >>>>
-### public/shared/image-dict.js
+### src/views/VideoCover.vue
 <<<<
-    "Leshy_Mature_Disaster": { name: "厄生古树种", order: 25, sub: "为厄难所吞噬的远古意志", bg: { url: "/genshin-guide/images/gi/backgrounds/厄生古树种.webp" } },
->>>>
-<<<<
-    "Leshy_Mature_Disaster": { name: "厄生古树种", order: 25, sub: "为厄难所吞噬的远古意志", bg: { file: "厄生古树种.webp" } },
->>>>
-### public/shared/image-dict.js
-<<<<
-    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", title: "暴风般\n狂啸之龙", art: { url: "/genshin-guide/images/gi/weekly/裂空的魔龙.webp" }, bg: { url: "/genshin-guide/images/gi/backgrounds/深入风龙废墟.webp" } },
->>>>
-<<<<
-    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", title: "暴风般\n狂啸之龙", art: { file: "裂空的魔龙.webp" }, bg: { file: "深入风龙废墟.webp" } },
->>>>
-### public/shared/image-dict.js
-<<<<
-    "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { url: "/genshin-guide/images/gi/weekly/永恒超验统辖矩阵.webp" } }
->>>>
-<<<<
-    "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { file: "永恒超验统辖矩阵.webp" } }
->>>>
-### src/composables/useImageDict.js
-<<<<
-  const missingCard = (row) => !row.card?.key && !row.card?.url
-  const missingArt = (row) => !row.art?.key && !row.art?.url
+    if (!found.url) {
+      s.bossAvatar = null
+      ElMessage.error(`未找到「${name}」的怪物图标`)
+      return
+    }
 >>>>
 <<<<
-  /* 只存文件名（file）也算「有图」，别让筛选标成「缺立绘」 */
-  const missingCard = (row) => !row.card?.key && !row.card?.url && !row.card?.file
-  const missingArt = (row) => !row.art?.key && !row.art?.url && !row.art?.file
+    if (!found.url) {
+      s.bossAvatar = null
+      s.sub2 = found.sub || ''
+      ElMessage.error(`未找到「${name}」的怪物图标`)
+      return
+    }
 >>>>
-### AGENTS.md
+### src/views/VideoCover.vue
 <<<<
-- **字典里那几个「文案 / 图」字段**
+    /* 第二行是副名称：空着、或者里面还是上次自动写的那句 → 跟着换；
+       手动改过就一直留着，直到你把它清空（清空后又跟着走） */
+    const curSub = s.sub2.trim()
+    if (!curSub || curSub === autoSub2) {
+      s.sub2 = found.sub || ''
+      autoSub2 = found.sub || ''
+    }
 >>>>
 <<<<
-- **仓库图只存文件名**：`config[type].folder` 里定死每个槽位用哪个文件夹（前缀是站点绝对路径，另一个仓库读同一份字典也能拼），条目里写 `art: { file: "裂空的魔龙.webp" }` 就行。编辑器粘完整 `/genshin-guide/images/gi/…` 路径会自动折成文件名；老字典读进来也自动折。别再把整串路径抄进条目。
-- **字典里那几个「文案 / 图」字段**
+    /* 第二行 = 字典里的副名称，每次都覆盖（只读，不存在谁改过的问题） */
+    s.sub2 = found.sub || ''
+>>>>
+### src/views/VideoCover.vue
+<<<<
+   副标题跟 Boss 模式同一套 autoSub2：第二行空着、或者还是我们上次写的那句 → 跟着换；
+   你手动改过就一直留着。 */
+>>>>
+<<<<
+   主标题与第二行都只读、且每次都覆盖 —— 第一行一变就全部跟着换。 */
+>>>>
+### src/views/VideoCover.vue
+<<<<
+  if (!name) {
+    s.characterArt = null
+    s.bg = ''
+    s.mainText = cover.MODE_MAIN_TEXTS.weekly
+    await reloadBg()
+    if (!s.sub2.trim() || s.sub2.trim() === autoSub2) {
+      s.sub2 = ''
+      autoSub2 = ''
+    }
+    return
+  }
+>>>>
+<<<<
+  if (!name) {
+    s.characterArt = null
+    s.bg = ''
+    s.mainText = ''
+    s.sub2 = ''
+    await reloadBg()
+    return
+  }
+>>>>
+### src/views/VideoCover.vue
+<<<<
+  /* 主标题也是字典里的一条（周刷 Boss 那双行文案），没填就用模式默认 */
+  s.mainText = cover.weeklyTitleOf(dicts, name) || cover.MODE_MAIN_TEXTS.weekly
+
+  const sub = await cover.weeklySub(name)
+  const curSub = s.sub2.trim()
+  if (!curSub || curSub === autoSub2) {
+    s.sub2 = sub
+    autoSub2 = sub
+  }
+}
+>>>>
+<<<<
+  /* 主标题与第二行都取自字典，且每次都覆盖；字典没填就空着 */
+  s.mainText = cover.weeklyTitleOf(dicts, name)
+  s.sub2 = await cover.weeklySub(name)
+}
+>>>>
+### src/views/VideoCover.vue
+<<<<
+const sub1Readonly = computed(() => s.guideType === 'character')
+>>>>
+<<<<
+const sub1Readonly = computed(() => s.guideType === 'character')
+/* 第二行：Boss / 周刷是自动带出的副名称，只读；角色（填名字）与自定义可写 */
+const sub2Readonly = computed(() => s.guideType === 'boss' || s.guideType === 'weekly')
+>>>>
+### src/views/VideoCover.vue
+<<<<
+              <el-input
+                v-model="s.sub2"
+                placeholder="第二行文字"
+                @blur="s.guideType === 'character' && matchCharacter()"
+              />
+>>>>
+<<<<
+              <el-input
+                v-model="s.sub2"
+                :readonly="sub2Readonly"
+                :placeholder="sub2Readonly ? '自动带出，不用手填' : '第二行文字'"
+                @blur="s.guideType === 'character' && matchCharacter()"
+              />
+>>>>
+### src/views/VideoCover.vue
+<<<<
+      <!-- ③ 主标题（自定义 / 周刷 Boss 才有；周刷 Boss 的默认值来自字典） -->
+      <section
+        v-if="s.guideType === 'custom' || s.guideType === 'weekly'"
+        class="grid grid-cols-1 gap-2"
+      >
+>>>>
+<<<<
+      <!-- ③ 主标题（只有自定义模式手填；角色 / Boss / 周刷都是模式自带或字典带） -->
+      <section v-if="s.guideType === 'custom'" class="grid grid-cols-1 gap-2">
+>>>>
+### src/views/VideoCover.vue
+<<<<
+        <el-segmented v-model="mode" :options="cover.MODE_OPTIONS" block />
+>>>>
+<<<<
+        <!-- 四项在窄屏放不下（「周刷 Boss」会被切），所以不铺满、让它能横滑；
+             和图片字典顶部页签同一个做法 -->
+        <div class="-mx-1 overflow-x-auto px-1">
+          <el-segmented v-model="mode" :options="cover.MODE_OPTIONS" class="min-w-max" />
+        </div>
 >>>>
 ### CHANGELOG.md
 <<<<
-### 2026-12-09 · 视频封面加「周刷 Boss」模式；副标题自动缩进安全区
+### 2026-12-09 · 视频封面「周刷 Boss」模式；字典仓库图只存文件名
 >>>>
 <<<<
+### 2026-12-09 · 修字典被导出写坏（整站读不到图）+ Boss 模式读背景
+
+- **起因**：① 字典里 `folder` 的**空键**（头像那一格）被导出器写成了 `folder: { : "…" }`，整份 `image-dict.js` 语法错误 —— 站点上所有图（连喧闹兽众 / 太古硬猬兽这些新加的背景）都读不出来；② Boss 模式从来不读字典里的怪物背景图，地方传奇那张场景图白传；③ 副标题第二行在主标题里还能手改，跟「自动带出」打架；④ 攻略模式的分段菜单四项放不下，「周刷 Boss」被切一半。
+- **经过**：① 修 `litConfig` 的键判定（`/^[a-z]*$/` → `/^[a-z]+$/`，空键必须写 `""`），并把已被写坏的那行字典补回引号；② `matchBoss` 读 `monsters[*].bg`（`file` / `url` 都认）并 `reloadBg()`；③ 第二行改成只读（Boss / 周刷），去掉 `autoSub2` 的「手改过就不动」，第一行一变就全部覆盖；周刷 Boss 主标题不再有默认值、也不给文本框，取字典 `title`，没填就是空；④ 分段菜单去掉 `block`、外面套横向滚动（`min-w-max`）。
+- **结果**：字典能正常解析、所有仓库图（含地方传奇背景）都读得到；第二行不会再被误改；窄屏上四个模式名完整可见（可横滑）。
+
 ### 2026-12-09 · 视频封面「周刷 Boss」模式；字典仓库图只存文件名
-
-- **起因**：① 周本 Boss 只能用 Boss 模式那块圆形底座；② 副标题字多了会顶出安全区（16:9 被平台裁成 4:3 显示）；③ 字典里每张仓库图都抄一长串 `/genshin-guide/images/gi/…`，又长又要手打。
-- **经过**：① 视频封面加第四模式「周刷 Boss」（立绘 + 背景 + 自动副名称 + 胶囊「周本」，不铺底座），主标题存字典新字段 `title`；② 副标题越过安全区右边缘自动缩整数字号（`fitSubSize` + `ink.js` 量宽）；③ **仓库图改成「文件夹 + 文件名」**：`config[type].folder` 定死每个槽位的文件夹，条目只写 `file: "xxx.webp"`，编辑器和字典载入时都自动折算；④ `title` 的换行改用 `escJsLines` 导出（原来被 `escJs` 拍平成空格）。
-- **结果**：周本 Boss 一张图搞定；副标题再长也不会被 4:3 裁掉；字典条目短了一大截（一条从 60+ 字符降到 20 出头），换行也保得住。
-
-### 2026-12-09 · 视频封面加「周刷 Boss」模式；副标题自动缩进安全区
+>>>>
+### AGENTS.md
+<<<<
+- **仓库图只存文件名**
+>>>>
+<<<<
+- **字典的 `folder` 不能有裸键**：`config[type].folder` 里头像那一格的键是空串，导出必须写 `"": "…"`；判定「能不能用裸键」的正则要写 `/^[a-z]+$/`（写 `*` 会让空串也通过，导出成 `folder: { : … }`，整份字典 parse 不动 —— 2026-12-09 栽过一次，站上所有图同时消失）。改完导出记得跑一次 `node --check public/shared/image-dict.js`。
+- **仓库图只存文件名**
 >>>>
 
 == DELETES ==
 
 == CHECKS ==
-grep -q "function slotFolder" src/composables/useImageDict.js
-grep -q "joinFile(type, slot, o.file)" src/composables/useImageDict.js
-grep -q "folder: {" src/composables/useImageDict.js
-grep -q "fileSrc" src/lib/videoCover.js
-grep -q "charCfg?.folder?.art" src/lib/guideStore.js
-grep -q "!row.art?.file" src/composables/useImageDict.js
-test $(grep -c "folder: { " public/shared/image-dict.js) -eq 3
 node --check public/shared/image-dict.js
-test $(grep -c 'url: "/genshin-guide/' public/shared/image-dict.js) -eq 0
-test $(grep -o 'file: "' public/shared/image-dict.js | wc -l) -eq 10
+grep -q 'folder: { "": ' public/shared/image-dict.js
+! grep -q 'folder: { : ' public/shared/image-dict.js
+grep -qF "/^[a-z]+$/" src/composables/useImageDict.js
+grep -q "monsterBgOf" src/lib/videoCover.js src/views/VideoCover.vue
+grep -q "monsterBg" src/lib/videoCover.js
+! grep -q "autoSub2" src/views/VideoCover.vue
+grep -q "sub2Readonly" src/views/VideoCover.vue
+grep -q "weekly: ''," src/lib/videoCover.js
+grep -q "min-w-max" src/views/VideoCover.vue
+grep -q "2026-12-09" CHANGELOG.md
