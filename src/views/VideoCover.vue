@@ -130,6 +130,8 @@ async function confirmMode() {
 const sub1Label = computed(() => (modeLabels[s.guideType] ?? modeLabels.custom).sub1)
 const sub2Label = computed(() => (modeLabels[s.guideType] ?? modeLabels.custom).sub2)
 const sub1Readonly = computed(() => s.guideType === 'character')
+/* 第二行：Boss / 周刷是自动带出的副名称，只读；角色（填名字）与自定义可写 */
+const sub2Readonly = computed(() => s.guideType === 'boss' || s.guideType === 'weekly')
 
 /* ------------------------------------------------------------------ 背景图 */
 
@@ -187,43 +189,38 @@ async function matchCharacter() {
   await reloadBg()
 }
 
-/* 上一次由 Boss 名自动写进第二行的那句。
-   拿它判断「第二行现在这行字还是不是我们写的」：
-   还是我们写的（或者空着）→ 跟着第一行换；你手动改过 → 一个字都不动。 */
-let autoSub2 = ''
-
-/* Boss 模式：第一行填 Boss 名 → 自动补怪物图标 + 副名称 */
+/* Boss 模式：第一行填 Boss 名 → 自动补怪物图标、背景图、副名称（第二行）。
+   第二行是只读的，所以每次都直接覆盖 —— 没有「手改过就不动」那回事，
+   第一行一变，第二行（周刷 Boss 还有主标题）全部跟着换。 */
 async function matchBoss() {
   const name = s.sub1.trim()
   s.sub1 = name
 
   if (!name) {
     s.bossAvatar = null
-    /* 名字清空了，我们写的那句副名称也一起收走 */
-    if (!s.sub2.trim() || s.sub2.trim() === autoSub2) {
-      s.sub2 = ''
-      autoSub2 = ''
-    }
+    s.sub2 = ''
+    s.bg = ''
+    await reloadBg()
     return
   }
+
+  /* 背景图：字典「怪物」条目里的 bg 槽（地方传奇那张场景图） */
+  s.bg = cover.monsterBgOf(dicts, name)
+  await reloadBg()
 
   try {
     const found = await cover.findMonster(name)
     if (!found.url) {
       s.bossAvatar = null
+      s.sub2 = found.sub || ''
       ElMessage.error(`未找到「${name}」的怪物图标`)
       return
     }
     const img = await cover.loadImage(found.url)
     if (!img) throw new Error('图标解码失败')
     s.bossAvatar = { url: found.url, w: img.width, h: img.height }
-    /* 第二行是副名称：空着、或者里面还是上次自动写的那句 → 跟着换；
-       手动改过就一直留着，直到你把它清空（清空后又跟着走） */
-    const curSub = s.sub2.trim()
-    if (!curSub || curSub === autoSub2) {
-      s.sub2 = found.sub || ''
-      autoSub2 = found.sub || ''
-    }
+    /* 第二行 = 字典里的副名称，每次都覆盖（只读，不存在谁改过的问题） */
+    s.sub2 = found.sub || ''
   } catch (err) {
     s.bossAvatar = null
     ElMessage.error(`图标加载失败：${err.message}`)
@@ -231,8 +228,7 @@ async function matchBoss() {
 }
 
 /* 周刷 Boss 模式：第一行填 Boss 名 → 自动补立绘 + 背景 + 副名称（第二行）。
-   副标题跟 Boss 模式同一套 autoSub2：第二行空着、或者还是我们上次写的那句 → 跟着换；
-   你手动改过就一直留着。 */
+   主标题与第二行都只读、且每次都覆盖 —— 第一行一变就全部跟着换。 */
 async function matchWeekly() {
   const name = s.sub1.trim()
   s.sub1 = name
@@ -240,12 +236,9 @@ async function matchWeekly() {
   if (!name) {
     s.characterArt = null
     s.bg = ''
-    s.mainText = cover.MODE_MAIN_TEXTS.weekly
+    s.mainText = ''
+    s.sub2 = ''
     await reloadBg()
-    if (!s.sub2.trim() || s.sub2.trim() === autoSub2) {
-      s.sub2 = ''
-      autoSub2 = ''
-    }
     return
   }
 
@@ -262,15 +255,9 @@ async function matchWeekly() {
   s.bg = cover.weeklyBgOf(dicts, name)
   await reloadBg()
 
-  /* 主标题也是字典里的一条（周刷 Boss 那双行文案），没填就用模式默认 */
-  s.mainText = cover.weeklyTitleOf(dicts, name) || cover.MODE_MAIN_TEXTS.weekly
-
-  const sub = await cover.weeklySub(name)
-  const curSub = s.sub2.trim()
-  if (!curSub || curSub === autoSub2) {
-    s.sub2 = sub
-    autoSub2 = sub
-  }
+  /* 主标题与第二行都取自字典，且每次都覆盖；字典没填就空着 */
+  s.mainText = cover.weeklyTitleOf(dicts, name)
+  s.sub2 = await cover.weeklySub(name)
 }
 
 /* 副标题第一行失焦：Boss 模式与周刷 Boss 模式都要去匹配 */
@@ -917,7 +904,11 @@ onMounted(async () => {
       <!-- ① 攻略模式 -->
       <section class="grid grid-cols-1 gap-2">
         <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">攻略模式</el-text>
-        <el-segmented v-model="mode" :options="cover.MODE_OPTIONS" block />
+        <!-- 四项在窄屏放不下（「周刷 Boss」会被切），所以不铺满、让它能横滑；
+             和图片字典顶部页签同一个做法 -->
+        <div class="-mx-1 overflow-x-auto px-1">
+          <el-segmented v-model="mode" :options="cover.MODE_OPTIONS" class="min-w-max" />
+        </div>
 
         <el-card v-if="s.guideType === 'character' || s.guideType === 'weekly'" shadow="never">
           <SliderRow v-model="s.characterX" label="立绘 X 位置" :min="0" :max="W" unit="px" />
@@ -1061,11 +1052,8 @@ onMounted(async () => {
         </el-card>
       </section>
 
-      <!-- ③ 主标题（自定义 / 周刷 Boss 才有；周刷 Boss 的默认值来自字典） -->
-      <section
-        v-if="s.guideType === 'custom' || s.guideType === 'weekly'"
-        class="grid grid-cols-1 gap-2"
-      >
+      <!-- ③ 主标题（只有自定义模式手填；角色 / Boss / 周刷都是模式自带或字典带） -->
+      <section v-if="s.guideType === 'custom'" class="grid grid-cols-1 gap-2">
         <el-text tag="h2" size="small" class="ah-text-muted px-1 font-medium">主标题</el-text>
         <el-card shadow="never">
           <el-input
@@ -1110,7 +1098,8 @@ onMounted(async () => {
               <el-text size="small" class="ah-text-muted">{{ sub2Label }}</el-text>
               <el-input
                 v-model="s.sub2"
-                placeholder="第二行文字"
+                :readonly="sub2Readonly"
+                :placeholder="sub2Readonly ? '自动带出，不用手填' : '第二行文字'"
                 @blur="s.guideType === 'character' && matchCharacter()"
               />
             </div>
