@@ -94,7 +94,8 @@ export const fresh = () => structuredClone(DEFAULTS)
 export const MODE_MAIN_TEXTS = {
   character: '角色培养\n攻略图鉴',
   boss: '世界Boss\n&地方传奇',
-  weekly: '周本Boss\n攻略图鉴',
+  /* 周刷 Boss 没有默认主标题：文案每次都从字典那条的 title 取，没填就是空的 */
+  weekly: '',
 }
 export const MODE_CAP_TEXT = { character: '攻略', boss: '攻略', weekly: '周本' }
 export const MODE_SUB_LABELS = {
@@ -212,6 +213,15 @@ export async function loadData() {
 
   /* 周刷 Boss：立绘与背景都是自己裁好放进 public/images/gi/{weekly,backgrounds}/ 的，
      字典里存的是站点绝对路径（art.url / bg.url），这里各收一张表 */
+  /* 怪物（世界 Boss / 地方传奇）的背景图：字典「怪物」条目的 bg 槽。
+     Boss 模式以前不读它，只能手传 —— 传好的图等于白放 */
+  const monsterBg = {}
+  for (const [key, item] of Object.entries(dict.monsters || {})) {
+    const name = item.name || key
+    const b = fileSrc('monsters', 'bg', item.bg)
+    if (b) monsterBg[name] = b
+  }
+
   const weeklyArt = {}
   const weeklyBg = {}
   const weeklyTitle = {}
@@ -228,7 +238,7 @@ export async function loadData() {
      不再读 data/ 下那份手写清单：往目录里丢图就能在下拉里选到。 */
   const logos = assets.logos.length ? assets.logos : [{ name: '原神', file: DEFAULT_LOGO_FILE }]
 
-  return { orders, art, namecards, weeklyArt, weeklyBg, weeklyTitle, logos }
+  return { orders, art, namecards, monsterBg, weeklyArt, weeklyBg, weeklyTitle, logos }
 }
 
 /* 「刻晴·雷」这种带元素后缀的名字，查表时要能回退到本体 */
@@ -248,7 +258,10 @@ export const namecardOf = (dicts, name) => pick(dicts.namecards, name)
 /* 周刷 Boss 的两张图（立绘 / 背景）；名字对不上就回退到去元素后缀的本体 */
 export const weeklyArtOf = (dicts, name) => pick(dicts.weeklyArt || {}, name)
 export const weeklyBgOf = (dicts, name) => pick(dicts.weeklyBg || {}, name)
-/* 主标题（两行文案，字典里存、封面直接用）；没填就退回模式默认那句 */
+/* 怪物 / 地方传奇的背景图（Boss 模式用） */
+export const monsterBgOf = (dicts, name) => pick(dicts.monsterBg || {}, name)
+
+/* 主标题（两行文案，字典里存、封面直接用）；没填就空着，不再退回默认 */
 export const weeklyTitleOf = (dicts, name) => pick(dicts.weeklyTitle || {}, name)
 
 export function characterNo(dicts, name) {

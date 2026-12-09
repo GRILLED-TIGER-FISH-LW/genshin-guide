@@ -366,7 +366,9 @@ function litConfig(cfg) {
   /* 文件夹要一起导出：另一个仓库读这份字典时也靠它拼仓库图 */
   if (cfg.folder) {
     const f = Object.entries(cfg.folder)
-      .map(([k, v]) => `${/^[a-z]*$/.test(k) ? k : `"${k}"`}: "${escJs(v)}"`)
+      /* ⚠️ 空键（头像那一格）必须写成 ""，不能裸着 —— `/^[a-z]*$/` 会把空串也判成
+         「可以用裸键」，导出成 `folder: { : "…" }`，整份字典就 parse 不动了（栽过一次） */
+      .map(([k, v]) => `${/^[a-z]+$/.test(k) ? k : `"${escJs(k)}"`}: "${escJs(v)}"`)
       .join(', ')
     parts.push(`folder: { ${f} }`)
   }
