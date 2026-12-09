@@ -1,16 +1,16 @@
 window.IMAGE_DICT = {
   config: {
-    characters: { prefix: "https://api.lunaris.moe/data/assets/avataricon/UI_AvatarIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_AvatarIcon_", ext: ".png" }, card: { prefix: "https://api.lunaris.moe/data/assets/namecardpic/UI_NameCardPic_", ext: "_P.png", alt: { prefix: "https://gi.yatta.moe/assets/UI/namecard/UI_NameCardPic_", ext: "_P.png" } } , folder: { "": "/genshin-guide/images/gi/avatar/", art: "/genshin-guide/images/gi/art/" } },
+    characters: { prefix: "https://api.lunaris.moe/data/assets/avataricon/UI_AvatarIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_AvatarIcon_", ext: ".png" }, card: { prefix: "https://api.lunaris.moe/data/assets/namecardpic/UI_NameCardPic_", ext: "_P.png", alt: { prefix: "https://gi.yatta.moe/assets/UI/namecard/UI_NameCardPic_", ext: "_P.png" } }, folder: { : "/genshin-guide/images/gi/avatar/", art: "/genshin-guide/images/gi/art/" } },
     artifacts: { prefix: "https://api.lunaris.moe/data/assets/artifacts/UI_RelicIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/reliquary/UI_RelicIcon_", ext: ".png" } },
     weapons: { prefix: "https://api.lunaris.moe/data/assets/weaponicon/UI_EquipIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_EquipIcon_", ext: ".png" }, art: { prefix: "https://api.lunaris.moe/data/assets/weapongacha/UI_Gacha_EquipIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_Gacha_EquipIcon_", ext: ".png" } } },
-    monsters: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } , folder: { bg: "/genshin-guide/images/gi/backgrounds/" } },
-    weekly: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" } , folder: { art: "/genshin-guide/images/gi/weekly/", bg: "/genshin-guide/images/gi/backgrounds/" } }
+    monsters: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" }, folder: { bg: "/genshin-guide/images/gi/backgrounds/" } },
+    weekly: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" }, folder: { art: "/genshin-guide/images/gi/weekly/", bg: "/genshin-guide/images/gi/backgrounds/" } }
   },
 
   /* ============ 角色 ============ */
   characters: {
-    "旅行者": { name: "旅行者", star: 5, order: 1, file: "旅行者.webp", card: { key: "Ysxf6" }, art: { file: "001.旅行者.webp" } },
-    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, file: "旅行者.webp", card: { key: "Ysxf6" }, art: { file: "001.旅行者·冰.webp" } },
+    "旅行者": { name: "旅行者", star: 5, order: 1, card: { key: "Ysxf6" }, art: { file: "001.旅行者.webp" } },
+    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, card: { key: "Ysxf6" }, art: { file: "001.旅行者·冰.webp" } },
     "安柏": { name: "安柏", key: "Ambor", star: 4, order: 2, card: { key: "Ambor" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/6f0ef40157e95b0d59455c12f4d3f270_6966278935690800707.png" } },
     "凯亚": { name: "凯亚", key: "Kaeya", star: 4, order: 3, card: { key: "Kaeya" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/cbce61ef1ee5586c4e77b2070348685f_2003673786618101140.png" } },
     "丽莎": { name: "丽莎", key: "Lisa", star: 4, order: 4, card: { key: "Lisa" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/43922f5162840c215638affedad0459a_3369229991804918602.png" } },
@@ -499,8 +499,8 @@ window.IMAGE_DICT = {
     "Snegurochka_Contessa_02": { name: "游雪的护刃", order: 23, sub: "离群的冰影" },
     "Volkodlak_Whale": { name: "浪涛锚定者", order: 24, sub: "于风浪中贪婪索求", bg: { file: "浪涛锚定者.webp" } },
     "Leshy_Mature_Disaster": { name: "厄生古树种", order: 25, sub: "为厄难所吞噬的远古意志", bg: { file: "厄生古树种.webp" } },
-    "Volkodlak_LocalLegendCombine": { name: "喧闹兽众", order: 26, sub: "截晶骚乱者" },
-    "Litolestes_01": { name: "太古硬猬兽", order: 27, sub: "由远古而来的变幻者" },
+    "Volkodlak_LocalLegendCombine": { name: "喧闹兽众", order: 26, sub: "截晶骚乱者", bg: { file: "喧闹兽众.webp" } },
+    "Litolestes_01": { name: "太古硬猬兽", order: 27, sub: "由远古而来的变幻者", bg: { file: "太古硬猬兽.webp" } },
     "Chimera_Starlutra": { name: "嵌合海盘兽", order: 28, sub: "霜寒与炽烈之星" }
   },
 
