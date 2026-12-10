@@ -133,8 +133,8 @@ window.IMAGE_DICT = {
     "沃雅妮莎": { name: "沃雅妮莎", key: "Vodyanitsa", star: 5, order: 121, card: { key: "Vodyanitsa" }, art: { file: "121.沃雅妮莎.webp" } },
     "瓦列里": { name: "瓦列里", key: "Valeriy", star: 4, order: 122, card: { key: "Valeriy" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/167099/8c6c7e6ecf5a42e13fd63523f5910100_3482945650514640705.png" } },
     "米提亚": { name: "米提亚", key: "Mitya", star: 5, order: 123, card: { key: "Mitya" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/167060/7634882dae5f51a9c8c20881eec25c30_5749592554917751632.png" } },
-    "达妮卡": { name: "达妮卡", key: "Danica", star: 5, order: 124, card: { key: "Danica" } },
-    "安娜丝塔夏": { name: "安娜丝塔夏", key: "Anastasya", star: 5, order: 125, card: { key: "Anastasya" } }
+    "达妮卡": { name: "达妮卡", key: "Danica", star: 5, order: 124, card: { key: "Danica" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/167565/ea1e90d411d6433fbc65f232e8c6b9f3_5895308278535479249.png" } },
+    "安娜丝塔夏": { name: "安娜丝塔夏", key: "Anastasya", star: 5, order: 125, card: { key: "Anastasya" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/167554/16cbeb6a788155e26248cc71c1439d65_2326570089414433540.png" } }
   },
 
   /* ============ 圣遗物 ============ */
