@@ -1,0 +1,381 @@
+{
+  "charName": "安娜丝塔夏",
+  "version": "7.3",
+  "date": "2026-12",
+  "author": "烤吃虎鱼LW",
+  "theme": "#35AACC",
+  "imgX": 90,
+  "charImg": "",
+  "charImgMeta": null,
+  "charImgDeleted": false,
+  "charImgManual": false,
+  "nameBgImg": "",
+  "nameBgImgMeta": null,
+  "nameBgImgDeleted": false,
+  "nameBgImgManual": false,
+  "bgImg": "",
+  "bgImgDeleted": false,
+  "bgImgManual": false,
+  "sandMain": "攻击力%",
+  "gobMain": "攻击力%",
+  "cirMain": "暴击率/暴击伤害",
+  "subStats": "暴击率/暴击伤害>攻击力%>元素充能效率",
+  "talentA": "1",
+  "talentE": "9+",
+  "talentQ": "9+",
+  "panel": {
+    "primaryKey": "atk",
+    "primaryValue": "2300",
+    "cr": "70%",
+    "cd": "230%",
+    "em": "80",
+    "er": "140%"
+  },
+  "weaponData": {
+    "graduate": [
+      {
+        "name": "银昼",
+        "img": "",
+        "imgManual": false
+      },
+      {
+        "name": "终末嗟叹之诗",
+        "img": "",
+        "imgManual": false
+      },
+      {
+        "name": "最初的大魔术",
+        "img": "",
+        "imgManual": false
+      },
+      {
+        "name": "冬极白星",
+        "img": "",
+        "imgManual": false
+      }
+    ],
+    "optional": [
+      {
+        "name": "悬黎千钧",
+        "img": "",
+        "imgManual": false
+      },
+      {
+        "name": "柔风游弦",
+        "img": "",
+        "imgManual": false
+      },
+      {
+        "name": "天空之翼",
+        "img": "",
+        "imgManual": false
+      },
+      {
+        "name": "王下近侍",
+        "img": "",
+        "imgManual": false
+      }
+    ],
+    "newbie": [
+      {
+        "name": "弹弓",
+        "img": "",
+        "imgManual": false
+      }
+    ]
+  },
+  "artifactData": [
+    {
+      "type": "single",
+      "name": "影中沉凝的幻灭",
+      "img": "",
+      "imgManual": false,
+      "img1": "",
+      "img2": ""
+    },
+    {
+      "type": "single",
+      "name": "肇史之遗",
+      "img": "",
+      "imgManual": false,
+      "img1": "",
+      "img2": ""
+    },
+    {
+      "type": "single",
+      "name": "炉火融炼之心",
+      "img": "",
+      "imgManual": false,
+      "img1": "",
+      "img2": ""
+    },
+    {
+      "type": "double",
+      "name1": "影中沉凝的幻灭",
+      "name2": "角斗士的终幕礼",
+      "displayText": "攻击2+2",
+      "img1": "",
+      "img1Manual": false,
+      "img2": "",
+      "img2Manual": false,
+      "img": ""
+    }
+  ],
+  "constellationData": [
+    {
+      "active": true,
+      "desc": "荣勋加攻/精通，自身封存时分给队友变3倍"
+    },
+    {
+      "active": true,
+      "desc": "慈爱加全队星烁暴伤，荣耀强化普攻/爆发/解封战技"
+    },
+    {
+      "active": false,
+      "desc": "元素爆发等级+3"
+    },
+    {
+      "active": false,
+      "desc": "荣勋提供的暴伤、攻击与精通效果提升"
+    },
+    {
+      "active": false,
+      "desc": "元素战技等级+3"
+    },
+    {
+      "active": true,
+      "desc": "慈爱切人触发凯旋并擢升，荣耀战技触发裁灭三段"
+    }
+  ],
+  "teamCoreImg": "",
+  "teamCoreImgManual": false,
+  "teamData": [
+    {
+      "name": "星超导（主C）",
+      "chars": [
+        {
+          "name": "",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": []
+        },
+        {
+          "name": "达妮卡",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "沃雅妮莎",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "希诺宁",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "砂糖",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        },
+        {
+          "name": "奥黛塔",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "七七",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "迪奥娜",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        },
+        {
+          "name": "米提亚",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "八重神子",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "阿罗夏",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "北斗",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "星超导（副C）",
+      "chars": [
+        {
+          "name": "",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": []
+        },
+        {
+          "name": "米提亚",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "桑多涅",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "莱欧斯利",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "赛诺",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        },
+        {
+          "name": "达妮卡",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "希诺宁",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "砂糖",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        },
+        {
+          "name": "奥黛塔",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "七七",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "迪奥娜",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "星扩散（副C）",
+      "chars": [
+        {
+          "name": "",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": []
+        },
+        {
+          "name": "薇斯纳",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "梦见月瑞希",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "法尔伽",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        },
+        {
+          "name": "沃雅妮莎",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "希诺宁",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "珐露珊",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "砂糖",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "布伦妮",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        },
+        {
+          "name": "奥黛塔",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "七七",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "迪奥娜",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "fontData": "",
+  "fontName": "原神补全",
+  "fontFileName": "原神补全.ttf",
+  "bgImgMeta": null
+}

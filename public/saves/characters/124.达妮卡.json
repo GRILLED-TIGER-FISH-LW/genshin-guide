@@ -1,0 +1,312 @@
+{
+  "charName": "达妮卡",
+  "version": "7.3",
+  "date": "2026-12",
+  "author": "烤吃虎鱼LW",
+  "theme": "#6957C2",
+  "imgX": 120,
+  "charImg": "",
+  "charImgMeta": null,
+  "charImgDeleted": false,
+  "charImgManual": false,
+  "nameBgImg": "",
+  "nameBgImgMeta": null,
+  "nameBgImgDeleted": false,
+  "nameBgImgManual": false,
+  "bgImg": "",
+  "bgImgDeleted": false,
+  "bgImgManual": false,
+  "sandMain": "攻击力%/元素充能效率",
+  "gobMain": "攻击力%",
+  "cirMain": "攻击力%/暴击率/暴击伤害",
+  "subStats": "攻击力%>元素充能效率>暴击率/暴击伤害",
+  "talentA": "1",
+  "talentE": "9+",
+  "talentQ": "9+",
+  "panel": {
+    "primaryKey": "atk",
+    "primaryValue": "2200",
+    "cr": "60%",
+    "cd": "140%",
+    "em": "100",
+    "er": "150%"
+  },
+  "weaponData": {
+    "graduate": [
+      {
+        "name": "春潮",
+        "img": "",
+        "imgManual": false
+      },
+      {
+        "name": "无工之剑",
+        "img": "",
+        "imgManual": false
+      },
+      {
+        "name": "狼的末路",
+        "img": "",
+        "imgManual": false
+      },
+      {
+        "name": "天空之傲",
+        "img": "",
+        "imgManual": false
+      }
+    ],
+    "optional": [
+      {
+        "name": "炎烈狮牙",
+        "img": "",
+        "imgManual": false
+      },
+      {
+        "name": "「究极霸王超级魔剑」",
+        "img": "",
+        "imgManual": false
+      },
+      {
+        "name": "西风大剑",
+        "img": "",
+        "imgManual": false
+      },
+      {
+        "name": "救赎之斩",
+        "img": "",
+        "imgManual": false
+      }
+    ],
+    "newbie": [
+      {
+        "name": "以理服人",
+        "img": "",
+        "imgManual": false
+      }
+    ]
+  },
+  "artifactData": [
+    {
+      "type": "single",
+      "name": "炉火融炼之心",
+      "img": "",
+      "imgManual": false,
+      "img1": "",
+      "img2": ""
+    },
+    {
+      "type": "single",
+      "name": "千岩牢固",
+      "img": "",
+      "imgManual": false,
+      "img1": "",
+      "img2": ""
+    },
+    {
+      "type": "single",
+      "name": "昔日宗室之仪",
+      "img": "",
+      "imgManual": false,
+      "img1": "",
+      "img2": ""
+    },
+    {
+      "type": "single",
+      "name": "影中沉凝的幻灭",
+      "img": "",
+      "imgManual": false,
+      "img1": "",
+      "img2": ""
+    },
+    {
+      "type": "double",
+      "name1": "炉火融炼之心",
+      "name2": "角斗士的终幕礼",
+      "displayText": "2+2攻击",
+      "img1": "",
+      "img1Manual": false,
+      "img2": "",
+      "img2Manual": false,
+      "img": ""
+    }
+  ],
+  "constellationData": [
+    {
+      "active": true,
+      "desc": "特殊战技回能，爆发强化清扫与御前护卫"
+    },
+    {
+      "active": true,
+      "desc": "开局特殊E，长按普攻切清扫者，获祝歌增伤"
+    },
+    {
+      "active": false,
+      "desc": "元素爆发等级+3"
+    },
+    {
+      "active": false,
+      "desc": "护盾下星超导回能，清扫者形态展开护盾"
+    },
+    {
+      "active": false,
+      "desc": "元素战技等级+3"
+    },
+    {
+      "active": true,
+      "desc": "星超导擢升，强化御前护卫与清扫者形态"
+    }
+  ],
+  "teamCoreImg": "",
+  "teamCoreImgManual": false,
+  "teamData": [
+    {
+      "name": "星超导（辅助）",
+      "chars": [
+        {
+          "name": "",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": []
+        },
+        {
+          "name": "安娜丝塔夏",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "米提亚",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "桑多涅",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "莱欧斯利",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "赛诺",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        },
+        {
+          "name": "奥黛塔",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "七七",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "迪奥娜",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        },
+        {
+          "name": "八重神子",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "阿罗夏",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "瓦列里",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "北斗",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "星超导（主C）",
+      "chars": [
+        {
+          "name": "",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": []
+        },
+        {
+          "name": "安娜丝塔夏",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": []
+        },
+        {
+          "name": "奥黛塔",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "七七",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "迪奥娜",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        },
+        {
+          "name": "八重神子",
+          "img": "",
+          "imgManual": false,
+          "emptyAltText": "暂无备选",
+          "alts": [
+            {
+              "name": "米提亚",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "瓦列里",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "阿罗夏",
+              "img": "",
+              "imgManual": false
+            },
+            {
+              "name": "北斗",
+              "img": "",
+              "imgManual": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "fontData": "",
+  "fontName": "原神补全",
+  "fontFileName": "原神补全.ttf",
+  "bgImgMeta": null
+}
