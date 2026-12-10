@@ -2172,6 +2172,29 @@ export function useImageDict() {
   /* ---------------- 导出 ---------------- */
 
   function exportDict() {
+    /* 空字典导出 = 全站没图：这条路上已经摔过两次（一次是空键写坏语法，一次是
+       编辑器还没载入就点导出，写出 40 行的空字典），先在门口拦住。 */
+    const total = TYPES.reduce((n, t) => n + data[t].length, 0)
+    if (!total) {
+      toast.error('一条都没有，先点「载入」把仓库里的字典拿回来 —— 别导出空文件')
+      return
+    }
+    /* 没有识别码的行 serializeDict 会整条丢掉（filter(it => it.key)），
+       以前不吭声，导出的文件比改之前少几条也没人知道。 */
+    const lost = []
+    TYPES.forEach((t) => {
+      data[t].forEach((row) => {
+        if (!identOf(t, row)) lost.push(`${LABELS[t]}「${row.name || '没名字'}」`)
+      })
+    })
+    if (lost.length) {
+      const head = lost.slice(0, 3).join('、')
+      toast.error(
+        `${head}${lost.length > 3 ? ` 等 ${lost.length} 条` : ''}没有识别码，导出会丢掉，先补名字 / 代号`,
+      )
+      return
+    }
+
     const text = serializeDict(config, data)
     const blob = new Blob([text], { type: 'text/javascript;charset=utf-8' })
     const url = URL.createObjectURL(blob)
@@ -2185,7 +2208,7 @@ export function useImageDict() {
 
     dirty.value = false
     writeLocal()
-    toast.success('已导出 image-dict.js')
+    toast.success(`已导出 image-dict.js · ${total} 条`)
   }
 
   /* ---------------- 启动 ---------------- */
@@ -2194,6 +2217,11 @@ export function useImageDict() {
     loading.value = true
     await loadCharOrder()
     readLocal()
+    /* 本地没有草稿（第一次打开 / 换了设备 / 清了站点数据）→ 直接从仓库载入。
+       以前这里什么都不做：页面打开就是「全部 0 · 当前分类还没有条目」，
+       看着像字典坏了；这时候点「导出」还会写出一份空字典，存进仓库全站没图。
+       有草稿就照旧以草稿为准，不覆盖正在改的东西。 */
+    if (!TYPES.some((t) => data[t].length)) await loadDict()
     loading.value = false
   }
 

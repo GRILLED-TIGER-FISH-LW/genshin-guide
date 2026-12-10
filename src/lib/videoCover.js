@@ -89,7 +89,7 @@ export const fresh = () => structuredClone(DEFAULTS)
      character 角色攻略 —— 立绘 + 名片图（第一行自动配编号）
      boss      世界 Boss —— 怪物图标 + 那一块圆形底座（BOSS_BASE）
      weekly    周刷 Boss —— 立绘 + 背景，**不铺圆形底座**；第一行填 Boss 名，
-               第二行自动带出字典里的副名称（和 boss 模式同一套 autoSub2）
+               第二行自动带出字典里的副名称（和 boss 模式同一套：第一行一变就覆盖）
      custom    自定义 */
 export const MODE_MAIN_TEXTS = {
   character: '角色培养\n攻略图鉴',

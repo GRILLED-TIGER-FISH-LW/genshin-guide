@@ -507,19 +507,19 @@ window.IMAGE_DICT = {
   /* ============ 周刷 Boss ============ */
   weekly: {
     "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", title: "暴风般\n狂啸之龙", art: { file: "裂空的魔龙.webp" }, bg: { file: "深入风龙废墟.webp" } },
-    "LupiBoreas": { name: "安德留斯", order: 2, sub: "奔狼的领主", title: "北风的王狼，\n奔狼的领主" },
-    "Tartaglia": { name: "「公子」", order: 3, sub: "愚人众执行官末席", title: "黄金\n与孤影" },
-    "Dahaka": { name: "若陀龙王", order: 4, sub: "被封印的岩龙之王", title: "摇撼山岳\n之龙" },
-    "LaSignora": { name: "「女士」", order: 5, sub: "愚人众执行官第八席", title: "红莲的\n真剑试合" },
-    "Shougun_Mitakenarukami": { name: "祸津御建鸣神命", order: 6, sub: "雷电之稻妻殿", title: "永恒的\n守护者" },
-    "Nada": { name: "「正机之神」", order: 7, sub: "七叶寂照秘密主", title: "七叶中尊\n琉璃坛" },
-    "Apep": { name: "阿佩普的绿洲守望者", order: 8, sub: "历经千年之「末日」的进化生命", title: "「它们」也曾\n完美无瑕" },
-    "Ptahur_Devourer": { name: "吞星之鲸", order: 9, sub: "无光星海彼端的访客", title: "星间\n的巨兽" },
-    "Nihil": { name: "「仆人」", order: 10, sub: "愚人众执行官第四席", title: "光与影\n的诀别" },
-    "TheAbyssXiuhcoatl": { name: "蚀灭的源焰之主", order: 11, sub: "受塑的已死之龙", title: "深邃\n浮灭空洞" },
-    "GiantChess": { name: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者", title: "与魔女们\n的赌局" },
-    "Dotorre_Moon": { name: "「赝月的异端者」", order: 13, sub: "多托雷", title: "异端者\n的黄昏" },
-    "DrData": { name: "「左道的胜义尊」", order: 14, sub: "多托雷", title: "阴妄\n一念" },
+    "LupiBoreas": { name: "安德留斯", order: 2, sub: "奔狼的领主", title: "北风的王狼，\n奔狼的领主", art: { file: "安德留斯.webp" } },
+    "Tartaglia": { name: "「公子」", order: 3, sub: "愚人众执行官末席", title: "黄金\n与孤影", art: { file: "「公子」.webp" }, bg: { file: "进入「黄金屋」.webp" } },
+    "Dahaka": { name: "若陀龙王", order: 4, sub: "被封印的岩龙之王", title: "摇撼山岳\n之龙", art: { file: "若陀龙王.webp" }, bg: { file: "「伏龙树」之底.webp" } },
+    "LaSignora": { name: "「女士」", order: 5, sub: "愚人众执行官第八席", title: "红莲的\n真剑试合", art: { file: "「女士」.webp" }, bg: { file: "鸣神岛・天守.webp" } },
+    "Shougun_Mitakenarukami": { name: "祸津御建鸣神命", order: 6, sub: "雷电之稻妻殿", title: "永恒的\n守护者", art: { file: "祸津御建鸣神命.webp" }, bg: { file: "梦想乐土之殁.webp" } },
+    "Nada": { name: "「正机之神」", order: 7, sub: "七叶寂照秘密主", title: "七叶中尊\n琉璃坛", art: { file: "「正机之神」.webp" }, bg: { file: "净琉璃工坊.webp" } },
+    "Apep": { name: "阿佩普的绿洲守望者", order: 8, sub: "历经千年之「末日」的进化生命", title: "「它们」也曾\n完美无瑕", art: { file: "阿佩普的绿洲守望者.webp" }, bg: { file: "肇始之乡.webp" } },
+    "Ptahur_Devourer": { name: "吞星之鲸", order: 9, sub: "无光星海彼端的访客", title: "星间\n的巨兽", art: { file: "吞星之鲸.webp" }, bg: { file: "异界余影.webp" } },
+    "Nihil": { name: "「仆人」", order: 10, sub: "愚人众执行官第四席", title: "光与影\n的诀别", art: { file: "「仆人」.webp" }, bg: { file: "零落丘墟.webp" } },
+    "TheAbyssXiuhcoatl": { name: "蚀灭的源焰之主", order: 11, sub: "受塑的已死之龙", title: "深邃\n浮灭空洞", art: { file: "蚀灭的源焰之主.webp" }, bg: { file: "碑碣的记录.webp" } },
+    "GiantChess": { name: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者", title: "与魔女们\n的赌局", art: { file: "门扉前的弈局.webp" }, bg: { file: "待解「弈局」.webp" } },
+    "Dotorre_Moon": { name: "「赝月的异端者」", order: 13, sub: "多托雷", title: "异端者\n的黄昏", art: { file: "「赝月的异端者」.webp" }, bg: { file: "赝月的研究所.webp" } },
+    "DrData": { name: "「左道的胜义尊」", order: 14, sub: "多托雷", title: "阴妄\n一念", art: { file: "「左道的胜义尊」.webp" }, bg: { file: "万有涅槃缚境.webp" } },
     "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { file: "永恒超验统辖矩阵.webp" } }
   }
 };
