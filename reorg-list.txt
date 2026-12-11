@@ -1,124 +1,188 @@
 # 清单文件：给 .github/workflows/reorg.yml 读的。五段，每段开头一行 == 段名 ==。
 #   MOVES / EDITS / NEWS / DELETES / CHECKS
 #
-# 清单名（workflow 里的 batch）：site-root   → 分支 reorg-site-root
-# 基准：main @ db87830（刚 fetch 过；上一批 weekly-dict 已合并，周刷立绘/背景都在里面）
+# 仓库：genshin-guide
+# 清单名（workflow 里的 batch）：ep-ondemand   → 分支 reorg-ep-ondemand
+# 基准：main @ 9002e07
 #
-# 要解决的事：让同一套代码既能跑在 GitHub Pages 的 /genshin-guide/，也能跑在根路径
-# （EdgeOne 之类）。原来 base 写死 + 字典里 folder 抄着 /genshin-guide/images/…，
-# 换到根路径上就是「白屏 + 全站图片 404」。
+# 一、首屏体积：Element Plus 从全量引入改成按需引入
+#     之前 app.use(ElementPlus) + import 'element-plus/dist/index.css'，
+#     把 80 多个组件和整份主题 CSS 全打进首屏：index.js 1,086 KB（gzip 360 KB）、
+#     index.css 395 KB（gzip 56 KB），合计约 416 KB gzip。
+#     手机上走 GitHub Pages 时线路一慢，光下载就要十几秒。
 #
-#   ① vite.config.js：BASE = process.env.SITE_BASE || '/genshin-guide/'
-#      —— 不设变量时行为和现在一模一样（GitHub Pages 不受影响）；
-#      EdgeOne 构建时加一个环境变量 SITE_BASE=/ 就切到根路径。
-#   ② 字典里的 folder 写成「相对站点根」：folder: { art: "images/gi/art/" }。
-#      字典从此和域名无关，两个站读同一份都对。
-#   ③ 读的一方（videoCover / guideStore）两种都认：以 / 开头当绝对路径，否则补 BASE。
-#      → 老草稿、老字典里残留的 /genshin-guide/… 地址也不会崩。
-#   ④ 编辑器再导出时（litConfig）自动把 BASE 前缀剥掉，不会又写回绝对路径。
+#     改法：unplugin-vue-components + ElementPlusResolver，模板里用到哪个组件
+#     才打哪个，样式跟着组件走。实测 index.js → 341 KB（gzip 124 KB），
+#     index.css → 135 KB（gzip 21 KB），首屏约 145 KB，**少了七成**。
 #
-# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 site-root → compare → Merge。
+# 二、两个容易踩的点，已经在代码里处理
+#     ① ElMessage / ElMessageBox 不在模板里，解析器管不到，样式要手工引
+#        （main.js 里那两行 element-plus/es/components/*/style/css）；
+#     ② 语言包：按需引入后没有 app.use(ElementPlus, { locale }) 了，
+#        改成在 App.vue 根节点包一层 <el-config-provider :locale="zhCn">，
+#        否则日期面板月份、组件空态文案会变英文。
 
 == MOVES ==
 
 == EDITS ==
-### public/shared/image-dict.js
+### package.json
 <<<<
-window.IMAGE_DICT = {
-  config: {
-    characters: { prefix: "https://api.lunaris.moe/data/assets/avataricon/UI_AvatarIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_AvatarIcon_", ext: ".png" }, card: { prefix: "https://api.lunaris.moe/data/assets/namecardpic/UI_NameCardPic_", ext: "_P.png", alt: { prefix: "https://gi.yatta.moe/assets/UI/namecard/UI_NameCardPic_", ext: "_P.png" } }, folder: { "": "/genshin-guide/images/gi/avatar/", art: "/genshin-guide/images/gi/art/" } },
-    artifacts: { prefix: "https://api.lunaris.moe/data/assets/artifacts/UI_RelicIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/reliquary/UI_RelicIcon_", ext: ".png" } },
-    weapons: { prefix: "https://api.lunaris.moe/data/assets/weaponicon/UI_EquipIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_EquipIcon_", ext: ".png" }, art: { prefix: "https://api.lunaris.moe/data/assets/weapongacha/UI_Gacha_EquipIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_Gacha_EquipIcon_", ext: ".png" } } },
-    monsters: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" }, folder: { bg: "/genshin-guide/images/gi/backgrounds/" } },
-    weekly: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" }, folder: { art: "/genshin-guide/images/gi/weekly/", bg: "/genshin-guide/images/gi/backgrounds/" } }
-  },
-
->>>>
-<<<<
-window.IMAGE_DICT = {
-  config: {
-    characters: { prefix: "https://api.lunaris.moe/data/assets/avataricon/UI_AvatarIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_AvatarIcon_", ext: ".png" }, card: { prefix: "https://api.lunaris.moe/data/assets/namecardpic/UI_NameCardPic_", ext: "_P.png", alt: { prefix: "https://gi.yatta.moe/assets/UI/namecard/UI_NameCardPic_", ext: "_P.png" } }, folder: { "": "images/gi/avatar/", art: "images/gi/art/" } },
-    artifacts: { prefix: "https://api.lunaris.moe/data/assets/artifacts/UI_RelicIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/reliquary/UI_RelicIcon_", ext: ".png" } },
-    weapons: { prefix: "https://api.lunaris.moe/data/assets/weaponicon/UI_EquipIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_EquipIcon_", ext: ".png" }, art: { prefix: "https://api.lunaris.moe/data/assets/weapongacha/UI_Gacha_EquipIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_Gacha_EquipIcon_", ext: ".png" } } },
-    monsters: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" }, folder: { bg: "images/gi/backgrounds/" } },
-    weekly: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" }, folder: { art: "images/gi/weekly/", bg: "images/gi/backgrounds/" } }
-  },
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-      /* ⚠️ 空键（头像那一格）必须写成 ""，不能裸着 —— `/^[a-z]*$/` 会把空串也判成
-         「可以用裸键」，导出成 `folder: { : "…" }`，整份字典就 parse 不动了（栽过一次） */
-      .map(([k, v]) => `${/^[a-z]+$/.test(k) ? k : `"${escJs(k)}"`}: "${escJs(v)}"`)
-      .join(', ')
-    parts.push(`folder: { ${f} }`)
->>>>
-<<<<
-      /* ⚠️ 空键（头像那一格）必须写成 ""，不能裸着 —— `/^[a-z]*$/` 会把空串也判成
-         「可以用裸键」，导出成 `folder: { : "…" }`，整份字典就 parse 不动了（栽过一次） */
-      /* 文件夹存「相对站点根」（images/gi/art/）：字典因此和域名 / 子路径无关，
-         GitHub Pages 的 /genshin-guide/ 与 EdgeOne 的 / 都能用，读的一方用 BASE 拼 */
-      .map(([k, v]) => {
-        const raw = String(v)
-        const rel = raw.startsWith(BASE) ? raw.slice(BASE.length) : raw
-        return `${/^[a-z]+$/.test(k) ? k : `"${escJs(k)}"`}: "${escJs(rel)}"`
-      })
-      .join(', ')
-    parts.push(`folder: { ${f} }`)
->>>>
-### src/lib/guideStore.js
-<<<<
-  const cardCfg = charCfg?.card
-  /* 立绘：字典里可能只存文件名，文件夹在 config.characters.folder.art */
-  const artSrc = entry?.art?.file ? (charCfg?.folder?.art || '') + entry.art.file : entry?.art?.url || ''
-  const cardSrc = entry?.card?.alt && cardCfg?.alt ? cardCfg.alt : cardCfg
-  const element = themeToElementName(d.theme)
->>>>
-<<<<
-  const cardCfg = charCfg?.card
-  /* 立绘：字典里可能只存文件名，文件夹在 config.characters.folder.art */
-  const artDir = charCfg?.folder?.art || ''
-  const artSrc = entry?.art?.file
-    ? (artDir.startsWith('/') ? artDir : BASE + artDir) + entry.art.file
-    : entry?.art?.url || ''
-  const cardSrc = entry?.card?.alt && cardCfg?.alt ? cardCfg.alt : cardCfg
-  const element = themeToElementName(d.theme)
->>>>
-### src/lib/videoCover.js
-<<<<
-  const fileSrc = (type, slot, o) => {
-    if (!o) return ''
-    if (o.file) return ((folders[type]?.folder || {})[slot] || '') + o.file
-    return o.url || ''
+    "@tailwindcss/vite": "4.3.3",
+    "@vitejs/plugin-vue": "^5.2.0",
+    "tailwindcss": "4.3.3",
+    "vite": "^6.0.0"
   }
+}
 >>>>
 <<<<
-  const fileSrc = (type, slot, o) => {
-    if (!o) return ''
-    if (o.file) {
-      /* 字典里的文件夹是「相对站点根」；老字典可能还是 /genshin-guide/… 绝对路径 —— 两种都认 */
-      const dir = (folders[type]?.folder || {})[slot] || ''
-      return (dir.startsWith('/') ? dir : BASE + dir) + o.file
-    }
-    return o.url || ''
+    "@tailwindcss/vite": "4.3.3",
+    "@vitejs/plugin-vue": "^5.2.0",
+    "tailwindcss": "4.3.3",
+    "unplugin-vue-components": "^32.1.0",
+    "vite": "^6.0.0"
   }
+}
 >>>>
 ### vite.config.js
 <<<<
-import tailwindcss from '@tailwindcss/vite'
-
-const BASE = '/genshin-guide/'
-
-/* -------------------------------------------------------------------------
->>>>
-<<<<
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 
 /* GitHub Pages 的项目页挂在 /genshin-guide/；换到根域名（EdgeOne 之类）时
    构建环境里设 SITE_BASE=/ 即可，代码不用动。 */
-const BASE = process.env.SITE_BASE || '/genshin-guide/'
+>>>>
+<<<<
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import tailwindcss from '@tailwindcss/vite'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
-/* -------------------------------------------------------------------------
+/* GitHub Pages 的项目页挂在 /genshin-guide/；换到根域名（EdgeOne 之类）时
+   构建环境里设 SITE_BASE=/ 即可，代码不用动。 */
+>>>>
+### vite.config.js
+<<<<
+
+export default defineConfig({
+  base: BASE,
+  plugins: [sharedPathFix(), sharedModules(), assetList(), vue(), tailwindcss()],
+  build: {
+    outDir: 'dist',
+    target: 'es2020',
+>>>>
+<<<<
+
+export default defineConfig({
+  base: BASE,
+  plugins: [
+    sharedPathFix(),
+    sharedModules(),
+    assetList(),
+    vue(),
+    /* 按需引入 Element Plus：模板里用到哪个组件就只打进哪个，样式跟着进。
+       全量 app.use(ElementPlus) 会把 80 多个组件和整份 CSS 全打进来（约 1.1 MB）。 */
+    Components({ resolvers: [ElementPlusResolver()] }),
+    tailwindcss(),
+  ],
+  build: {
+    outDir: 'dist',
+    target: 'es2020',
+>>>>
+### src/main.js
+<<<<
+import { createApp } from 'vue'
+import ElementPlus from 'element-plus'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import 'element-plus/dist/index.css'
+import 'element-plus/theme-chalk/dark/css-vars.css'
+import App from './App.vue'
+import { router } from './router.js'
+import './styles/app.css'
+>>>>
+<<<<
+import { createApp } from 'vue'
+import 'element-plus/theme-chalk/dark/css-vars.css'
+/* 用到的两个「函数式」API 不在模板里，样式要自己引 */
+import 'element-plus/es/components/message/style/css'
+import 'element-plus/es/components/message-box/style/css'
+import App from './App.vue'
+import { router } from './router.js'
+import './styles/app.css'
+>>>>
+### src/main.js
+<<<<
+
+const app = createApp(App)
+
+/* EP 默认是英文：日期面板的月份 / 星期、各组件自带空态与加载文案都会是英文。
+   装中文语言包，全站一次到位（我们自己写的文案本来就是中文，不受影响）。 */
+app.use(ElementPlus, { locale: zhCn })
+
+app.config.errorHandler = (err) => {
+  showFatal(err?.stack || err?.message || String(err))
+}
+>>>>
+<<<<
+
+const app = createApp(App)
+
+/* 中文语言包没法和 app.use(ElementPlus) 一起装了 —— 按需引入后不注册整套组件，
+   语言包改成在 App.vue 根部用 <el-config-provider :locale> 注入。 */
+app.config.errorHandler = (err) => {
+  showFatal(err?.stack || err?.message || String(err))
+}
+>>>>
+### src/App.vue
+<<<<
+<script setup>
+import { ref } from 'vue'
+import AppNav from './components/AppNav.vue'
+import AppDrawer from './components/AppDrawer.vue'
+import FrameLayer from './components/FrameLayer.vue'
+>>>>
+<<<<
+<script setup>
+import { ref } from 'vue'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import AppNav from './components/AppNav.vue'
+import AppDrawer from './components/AppDrawer.vue'
+import FrameLayer from './components/FrameLayer.vue'
+>>>>
+### src/App.vue
+<<<<
+</script>
+
+<template>
+  <div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)] bg-canvas">
+    <AppNav @open-menu="drawerOpen = true" />
+    <AppDrawer v-model="drawerOpen" />
+>>>>
+<<<<
+</script>
+
+<template>
+  <!-- EP 默认英文：日期面板的月份 / 星期、组件自带空态文案都是英文。
+       按需引入后没有 app.use(ElementPlus)，语言包在根节点注入一次即可。 -->
+  <el-config-provider :locale="zhCn">
+  <div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)] bg-canvas">
+    <AppNav @open-menu="drawerOpen = true" />
+    <AppDrawer v-model="drawerOpen" />
+>>>>
+### src/App.vue
+<<<<
+      <FrameLayer />
+    </main>
+  </div>
+</template>
+>>>>
+<<<<
+      <FrameLayer />
+    </main>
+  </div>
+  </el-config-provider>
+</template>
 >>>>
 
 == NEWS ==
@@ -126,10 +190,17 @@ const BASE = process.env.SITE_BASE || '/genshin-guide/'
 == DELETES ==
 
 == CHECKS ==
-node --check public/shared/image-dict.js
-! grep -q '/genshin-guide/images' public/shared/image-dict.js
-grep -qF 'process.env.SITE_BASE' vite.config.js
-grep -qF 'raw.startsWith(BASE)' src/composables/useImageDict.js
-grep -qF "dir.startsWith('/') ? dir : BASE + dir" src/lib/videoCover.js
-grep -qF "artDir.startsWith('/') ? artDir : BASE + artDir" src/lib/guideStore.js
-node -e 'global.window={};eval(require("fs").readFileSync("public/shared/image-dict.js","utf8"));const f=window.IMAGE_DICT.config.weekly.folder.art;if(f!=="images/gi/weekly/"){console.error(f);process.exit(1)}console.log("weekly folder",f)'
+grep -q 'unplugin-vue-components' package.json
+grep -q 'ElementPlusResolver' vite.config.js
+grep -q 'Components({ resolvers' vite.config.js
+! grep -q "import ElementPlus from 'element-plus'" src/main.js
+! grep -q "element-plus/dist/index.css" src/main.js
+! grep -qE '^app\.use\(ElementPlus' src/main.js
+grep -q 'message/style/css' src/main.js
+grep -q 'message-box/style/css' src/main.js
+grep -q 'el-config-provider' src/App.vue
+grep -q 'zhCn' src/App.vue
+grep -q 'dark/css-vars.css' src/main.js
+node -e "const p=require('./package.json');if(!p.devDependencies['unplugin-vue-components'])process.exit(1);if(!p.dependencies['element-plus'])process.exit(1);console.log('依赖 ok')"
+
+# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 ep-ondemand → compare → Merge。
