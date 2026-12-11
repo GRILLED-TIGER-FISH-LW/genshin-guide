@@ -192,7 +192,11 @@ export async function loadData() {
   const folders = dict.config || {}
   const fileSrc = (type, slot, o) => {
     if (!o) return ''
-    if (o.file) return ((folders[type]?.folder || {})[slot] || '') + o.file
+    if (o.file) {
+      /* 字典里的文件夹是「相对站点根」；老字典可能还是 /genshin-guide/… 绝对路径 —— 两种都认 */
+      const dir = (folders[type]?.folder || {})[slot] || ''
+      return (dir.startsWith('/') ? dir : BASE + dir) + o.file
+    }
     return o.url || ''
   }
 
