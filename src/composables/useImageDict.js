@@ -400,6 +400,9 @@ function litRow(row, dictKey = '') {
   if (row.title) p.push(`title: "${escJsLines(row.title)}"`)
   if (row.en) p.push(`en: "${escJs(row.en)}"`)
   if (row.url) p.push(`url: "${escJs(row.url)}"`)
+  /* 头像那格用仓库图时（旅行者）条目里只存文件名 file —— 以前漏了它，
+     结果一保存头像就丢，页面上那两行变成无图 */
+  if (row.file) p.push(`file: "${escJs(row.file)}"`)
   if (row.alt) p.push('alt: true')
   if (row.lock) p.push('lock: true')
   if (row.nameLock) p.push('nameLock: true')
