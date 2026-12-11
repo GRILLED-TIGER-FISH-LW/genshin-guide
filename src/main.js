@@ -1,8 +1,8 @@
 import { createApp } from 'vue'
-import ElementPlus from 'element-plus'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
+/* 用到的两个「函数式」API 不在模板里，样式要自己引 */
+import 'element-plus/es/components/message/style/css'
+import 'element-plus/es/components/message-box/style/css'
 import App from './App.vue'
 import { router } from './router.js'
 import './styles/app.css'
@@ -51,10 +51,8 @@ host.textContent = ''
 
 const app = createApp(App)
 
-/* EP 默认是英文：日期面板的月份 / 星期、各组件自带空态与加载文案都会是英文。
-   装中文语言包，全站一次到位（我们自己写的文案本来就是中文，不受影响）。 */
-app.use(ElementPlus, { locale: zhCn })
-
+/* 中文语言包没法和 app.use(ElementPlus) 一起装了 —— 按需引入后不注册整套组件，
+   语言包改成在 App.vue 根部用 <el-config-provider :locale> 注入。 */
 app.config.errorHandler = (err) => {
   showFatal(err?.stack || err?.message || String(err))
 }

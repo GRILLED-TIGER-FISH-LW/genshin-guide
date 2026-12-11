@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import AppNav from './components/AppNav.vue'
 import AppDrawer from './components/AppDrawer.vue'
 import FrameLayer from './components/FrameLayer.vue'
@@ -8,6 +9,9 @@ const drawerOpen = ref(false)
 </script>
 
 <template>
+  <!-- EP 默认英文：日期面板的月份 / 星期、组件自带空态文案都是英文。
+       按需引入后没有 app.use(ElementPlus)，语言包在根节点注入一次即可。 -->
+  <el-config-provider :locale="zhCn">
   <div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)] bg-canvas">
     <AppNav @open-menu="drawerOpen = true" />
     <AppDrawer v-model="drawerOpen" />
@@ -25,4 +29,5 @@ const drawerOpen = ref(false)
       <FrameLayer />
     </main>
   </div>
+  </el-config-provider>
 </template>
