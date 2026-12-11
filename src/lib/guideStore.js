@@ -221,7 +221,10 @@ export async function rematchMissing(d) {
   const charCfg = await dictConfig('characters')
   const cardCfg = charCfg?.card
   /* 立绘：字典里可能只存文件名，文件夹在 config.characters.folder.art */
-  const artSrc = entry?.art?.file ? (charCfg?.folder?.art || '') + entry.art.file : entry?.art?.url || ''
+  const artDir = charCfg?.folder?.art || ''
+  const artSrc = entry?.art?.file
+    ? (artDir.startsWith('/') ? artDir : BASE + artDir) + entry.art.file
+    : entry?.art?.url || ''
   const cardSrc = entry?.card?.alt && cardCfg?.alt ? cardCfg.alt : cardCfg
   const element = themeToElementName(d.theme)
 

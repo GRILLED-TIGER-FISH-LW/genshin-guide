@@ -368,7 +368,13 @@ function litConfig(cfg) {
     const f = Object.entries(cfg.folder)
       /* ⚠️ 空键（头像那一格）必须写成 ""，不能裸着 —— `/^[a-z]*$/` 会把空串也判成
          「可以用裸键」，导出成 `folder: { : "…" }`，整份字典就 parse 不动了（栽过一次） */
-      .map(([k, v]) => `${/^[a-z]+$/.test(k) ? k : `"${escJs(k)}"`}: "${escJs(v)}"`)
+      /* 文件夹存「相对站点根」（images/gi/art/）：字典因此和域名 / 子路径无关，
+         GitHub Pages 的 /genshin-guide/ 与 EdgeOne 的 / 都能用，读的一方用 BASE 拼 */
+      .map(([k, v]) => {
+        const raw = String(v)
+        const rel = raw.startsWith(BASE) ? raw.slice(BASE.length) : raw
+        return `${/^[a-z]+$/.test(k) ? k : `"${escJs(k)}"`}: "${escJs(rel)}"`
+      })
       .join(', ')
     parts.push(`folder: { ${f} }`)
   }

@@ -4,7 +4,9 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 
-const BASE = '/genshin-guide/'
+/* GitHub Pages 的项目页挂在 /genshin-guide/；换到根域名（EdgeOne 之类）时
+   构建环境里设 SITE_BASE=/ 即可，代码不用动。 */
+const BASE = process.env.SITE_BASE || '/genshin-guide/'
 
 /* -------------------------------------------------------------------------
  * 插件 1：把工具页里的 ../../shared/… 重写成站点绝对路径
