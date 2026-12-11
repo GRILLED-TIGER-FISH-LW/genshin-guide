@@ -337,7 +337,6 @@ export async function weeklySub(name) {
 /* =========================================================================
  * 4. 素材
  * ========================================================================= */
-export const BASE64_IMAGE = 'image/*'
 
 export function loadImage(src) {
   return new Promise((resolve) => {
