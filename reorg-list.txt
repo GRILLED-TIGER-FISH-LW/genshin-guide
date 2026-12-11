@@ -1,319 +1,124 @@
 # 清单文件：给 .github/workflows/reorg.yml 读的。五段，每段开头一行 == 段名 ==。
 #   MOVES / EDITS / NEWS / DELETES / CHECKS
 #
-# 清单名（workflow 里的 batch）：weekly-dict   → 分支 reorg-weekly-dict
-# 基准：main @ b2ba844（刚上传 `public/images/gi/weekly/吞星之鲸.webp`）。
-#       已重新 fetch 对过：origin/main 最新就是它，上一版 9aaabef 之后只多了这一张图，
-#       所以下面九块「原文」与最新提交逐字一致。
+# 清单名（workflow 里的 batch）：site-root   → 分支 reorg-site-root
+# 基准：main @ db87830（刚 fetch 过；上一批 weekly-dict 已合并，周刷立绘/背景都在里面）
 #
-# 一、字典编辑器两处「静默失败」（「字典又坏了」的真正原因）
-#     ① 打开编辑器时不读仓库，只读 localStorage 草稿。没有草稿（新设备 / 清了站点数据）
-#        就是「全部 0 · 当前分类还没有条目」，看着像字典坏了；这时点「导出」照样生效，
-#        写出一份空字典，存进仓库全站没图。
-#     ② serializeDict 里 `.filter(it => it.key)` 会把「没有识别码」的行整条丢掉，不吭声。
-#     线上那份 image-dict.js 我用线上编辑器重新导出过：与仓库文件逐字节一致、语法也过，
-#     所以坏的不是导出格式，是这两个「没声的失败」。
-#     → `init()` 无草稿时自动 `loadDict()`；`exportDict()` 拦「0 条」与「没有识别码」的行。
+# 要解决的事：让同一套代码既能跑在 GitHub Pages 的 /genshin-guide/，也能跑在根路径
+# （EdgeOne 之类）。原来 base 写死 + 字典里 folder 抄着 /genshin-guide/images/…，
+# 换到根路径上就是「白屏 + 全站图片 404」。
 #
-# 二、周刷 Boss：立绘 15 条全齐、背景 13 条（图都在 public/images/gi/ 里）
-#     立绘 art → images/gi/weekly/<Boss 名>.webp；背景 bg → images/gi/backgrounds/<副本>.webp
-#     副本归属按你的清单填，再拿 B 站原神 WIKI「秘境」页逐张核对（秘境类型 = BOSS秘境、
-#     通关条件 = 击败谁）：
-#       深入风龙废墟→风魔龙·特瓦林   「伏龙树」之底→若陀龙王   梦想乐土之殁→祸津御建鸣神命
-#       净琉璃工坊→「正机之神」      鸣神岛·天守→「女士」       零落丘墟→「仆人」
-#       肇始之乡→阿佩普的绿洲守望者   异界余影→吞星之鲸         碑碣的记录→蚀灭的源焰之主
-#       万有涅槃缚境→多托雷（左道的胜义尊）  赝月的研究所→「博士」（赝月的异端者）
-#       进入「黄金屋」（公子）、待解「弈局」（门扉前的弈局）这两页 WIKI 返回 567 没读到，
-#       按名字直填。
-#     仍缺：`安德留斯`、`永恒超验统辖矩阵` 没有副本图（背景 13 / 15）。
+#   ① vite.config.js：BASE = process.env.SITE_BASE || '/genshin-guide/'
+#      —— 不设变量时行为和现在一模一样（GitHub Pages 不受影响）；
+#      EdgeOne 构建时加一个环境变量 SITE_BASE=/ 就切到根路径。
+#   ② 字典里的 folder 写成「相对站点根」：folder: { art: "images/gi/art/" }。
+#      字典从此和域名无关，两个站读同一份都对。
+#   ③ 读的一方（videoCover / guideStore）两种都认：以 / 开头当绝对路径，否则补 BASE。
+#      → 老草稿、老字典里残留的 /genshin-guide/… 地址也不会崩。
+#   ④ 编辑器再导出时（litConfig）自动把 BASE 前缀剥掉，不会又写回绝对路径。
 #
-# 三、CHANGELOG / AGENTS：按「一天只留一条」重写
-#     CHANGELOG 12-09 原本有三条（两两重复），并成一条；起因 / 经过 / 结果 各一行，
-#     只留核心，去掉 ①②③④ 的流水账。AGENTS 的「当前状态」也不再一批一段，压成
-#     「最后合并 + 再往前（批名串）」两行，并把「一天一条 / 三行 / 往月往年合并」写进约定。
-#
-# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 weekly-dict → compare → Merge。
+# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 site-root → compare → Merge。
 
 == MOVES ==
 
-
-
 == EDITS ==
-### AGENTS.md
-<<<<
-### 当前状态（每批合并后更新；下一轮开工先读这段，别去现场探索）
-
-- **最后合并**：`weekly-cover` —— 视频封面加第四模式「周刷 Boss」（立绘 + 背景 + 自动副名称 + 胶囊「周本」，不铺 Boss 底座；主标题存字典新字段 `title`）；副标题越过安全区右边缘自动缩**整数字号**（`cover.fitSubSize` + `ink.js` 量宽）；数字框宽度统一走 `src/lib/numBox.js` 的 `numWidth()`；滑杆圆点 20 → 16px、与数字框间距 8 → 12px。
-- **上一批**：`ui-consistency` —— 滑杆行抽成 `SliderRow`、预览框一律 16:9、导出按钮一律「导出图片」、周本 Boss 头像改查「怪物 + 周刷 Boss」两个页签。
-- **上一批**：`dict-bg` / `crop-tool` —— 字典加「背景」槽（无源，只认手填的仓库路径）；「图片处理」回到首页，两个子功能都是 SPA 组件（见下面那张表）。
-- **再往前**：`home-unify` → `fill-fix4` → `palette-fix` → `bg-fix` → `dict-ep` → `dict-ep-2` → `guide-ep` → `guide-ep-2` → `zh-locale` → `ux-fix`，一串「回归 EP」的收尾批，细节都在 `CHANGELOG.md` 里，这里不再重复。结论只有一句：**界面控件全用 EP，故意自造的只剩下面点名的四个。**
-- **EP 无对应物、故意自造（别再硬套）**：①背景图缩略图 `<button>`（显示用户上传的图，`el-button` 没有图片内容形态）；②`PreviewFrame`（16:9 深底容器 + 工具栏点空白淡出）；③底部悬浮定位层（`el-affix` 是滚动固钉，不解决居中 + 安全区）；④隐藏 `<input type="file">`（`el-upload` 功能过剩）。
-- **首页卡片规则（两个仓库一致）**：半栏由 `el-col :span="12"` 定；水平间距用 `:gutter="12"`（只吃 number，写数组会变 NaN），垂直间距补 `row-gap`；卡片固定 132px，标题与描述各 `line-clamp: 2`；描述不超过 12 个汉字。
->>>>
-<<<<
-### 当前状态（每批合并后更新；下一轮开工先读这段，别去现场探索）
-
-- **最后合并**：`weekly-dict` —— 周刷 Boss 15 条补齐立绘、13 条接上副本背景（`art` / `bg` 只写文件名，文件夹在 `config.weekly.folder`；副本归属与 wiki 逐张对过）；字典编辑器补两道护栏（空草稿自动 `loadDict()`、导出前查 0 条与「没有识别码」的行）。
-- **再往前**：`boss-bg` → `repo-file` → `weekly-cover` → `slider-fix` → `ui-consistency` → `crop-tool` / `dict-bg` → `home-unify` → `fill-fix4` → `palette-fix` → `bg-fix` → `dict-ep` → `guide-ep` → `zh-locale` → `ux-fix`。一串「回归 EP」的收尾批，细节都在 `CHANGELOG.md`，这里不重复。结论只有一句：**界面控件全用 EP，故意自造的只剩下面点名的四个。**
-- **EP 无对应物、故意自造（别再硬套）**：①背景图缩略图 `<button>`（显示用户上传的图，`el-button` 没有图片内容形态）；②`PreviewFrame`（16:9 深底容器 + 工具栏点空白淡出）；③底部悬浮定位层（`el-affix` 是滚动固钉，不解决居中 + 安全区）；④隐藏 `<input type="file">`（`el-upload` 功能过剩）。
-- **首页卡片规则（两个仓库一致）**：半栏由 `el-col :span="12"` 定；水平间距用 `:gutter="12"`（只吃 number，写数组会变 NaN），垂直间距补 `row-gap`；卡片固定 132px，标题与描述各 `line-clamp: 2`；描述不超过 12 个汉字。
->>>>
-### AGENTS.md
-<<<<
-- **字典编辑器的约定**：地址框里显示的**就是这一格已保存的值**（手填地址原样；只有代号就按源拼出完整地址），所以刷新后框里照样有内容；缩略图永远按**已保存的值**算（`slotSrc`），不跟正在输入的草稿走 —— 打字时图不会乱跳。代号 / 序号一变必须 `reselect(row)` 把选中挪过去，否则详情栏的 `v-if` 会把正在编辑的界面关掉（表现就是「改着改着弹回列表」）。列表行仍是原生 `<button>`（EP 没有「可选中行」这种组件），其余全部 EP。
-- **字典约定**：`public/shared/image-dict.js` 里，武器 / 圣遗物的键是**编号**（只用于内部防重与排序），真实代号在条目的 `key` 字段；角色恰好键就是代号。拼图地址、匹配都按 `name` 与 `key` 走，绝不能拿键当代号。
-- **字典的 `folder` 不能有裸键**：`config[type].folder` 里头像那一格的键是空串，导出必须写 `"": "…"`；判定「能不能用裸键」的正则要写 `/^[a-z]+$/`（写 `*` 会让空串也通过，导出成 `folder: { : … }`，整份字典 parse 不动 —— 2026-12-09 栽过一次，站上所有图同时消失）。改完导出记得跑一次 `node --check public/shared/image-dict.js`。
-- **仓库图只存文件名**：`config[type].folder` 里定死每个槽位用哪个文件夹（前缀是站点绝对路径，另一个仓库读同一份字典也能拼），条目里写 `art: { file: "裂空的魔龙.webp" }` 就行。编辑器粘完整 `/genshin-guide/images/gi/…` 路径会自动折成文件名；老字典读进来也自动折。别再把整串路径抄进条目。
-- **字典里那几个「文案 / 图」字段**（源里都没有，只认手填，编辑器里逐条填、导出就写回字典）：`sub` 副名称（怪物 / 周刷，Boss 封面第二行）、`title` 主标题（周刷 Boss 专用，视频封面「周刷 Boss」模式的大标题；**多行字段**，导出走 `escJsLines` 存成 `\n` 转义，别用 `escJs` —— 那个会把换行拍平成空格）、`art` 立绘、`bg` 背景。
-- **三个 md 的更新约定**：每批 reorg 合并后按需更新 `AGENTS.md`（最后合并 / 约定）、`README.md`（用户可见的功能说明）、`CHANGELOG.md`；`CHANGELOG` 一天只保留一条，同一天多次改动合并进同一条，与冒险之证一致。
-  - **当天的改动当天记**：新的一天就新开一条 `### YYYY-MM-DD · 一句话标题`，**绝不**往昨天那条后面续编号（日期就对不上了，12-07 那条就吃过这个亏）。
-  - **一条只写三行**：`起因` / `经过` / `结果`，每行一两句话 —— 出了什么问题、怎么改的、现在什么样。别写 ①–⑮ 那种流水账，没人看得完。
-- **图标分工**：功能图标用 Element Plus、内容标识图标用 Solar（`src/icons/solar.js` 登记，linear 常规、bold 选中/强调），不混用。
-- **已定未做**：`public/tools/` 三个 iframe 旧工具（图片处理 7 个子功能、图表、角色梯队）；图片处理要等用户定「留哪几个」，搬进 SPA 时一并改它们的删除按钮样式。
->>>>
-<<<<
-- **字典编辑器的约定**：地址框里显示的**就是这一格已保存的值**（手填地址原样；只有代号就按源拼出完整地址），所以刷新后框里照样有内容；缩略图永远按**已保存的值**算（`slotSrc`），不跟正在输入的草稿走 —— 打字时图不会乱跳。代号 / 序号一变必须 `reselect(row)` 把选中挪过去，否则详情栏的 `v-if` 会把正在编辑的界面关掉（表现就是「改着改着弹回列表」）。列表行仍是原生 `<button>`（EP 没有「可选中行」这种组件），其余全部 EP。
-- **字典约定**：`public/shared/image-dict.js` 里，武器 / 圣遗物的键是**编号**（只用于内部防重与排序），真实代号在条目的 `key` 字段；角色恰好键就是代号。拼图地址、匹配都按 `name` 与 `key` 走，绝不能拿键当代号。
-- **编辑器打开就该有内容**：`init()` 读不到本地草稿时会自动 `loadDict()`（以前只读本地，打开是「全部 0 · 当前分类还没有条目」，看着像字典坏了）；`exportDict()` 有两道拦截 —— 0 条不导、有「没有识别码」的行点名报错。`serializeDict` 里 `.filter(it => it.key)` 会把这些行**整条丢掉**，护栏别删。
-- **字典的 `folder` 不能有裸键**：`config[type].folder` 里头像那一格的键是空串，导出必须写 `"": "…"`；判定「能不能用裸键」的正则要写 `/^[a-z]+$/`（写 `*` 会让空串也通过，导出成 `folder: { : … }`，整份字典 parse 不动 —— 2026-12-09 栽过一次，站上所有图同时消失）。改完导出记得跑一次 `node --check public/shared/image-dict.js`。
-- **仓库图只存文件名**：`config[type].folder` 里定死每个槽位用哪个文件夹（前缀是站点绝对路径，另一个仓库读同一份字典也能拼），条目里写 `art: { file: "裂空的魔龙.webp" }` 就行。编辑器粘完整 `/genshin-guide/images/gi/…` 路径会自动折成文件名；老字典读进来也自动折。别再把整串路径抄进条目。
-- **字典里那几个「文案 / 图」字段**（源里都没有，只认手填，编辑器里逐条填、导出就写回字典）：`sub` 副名称（怪物 / 周刷，Boss 封面第二行）、`title` 主标题（周刷 Boss 专用，视频封面「周刷 Boss」模式的大标题；**多行字段**，导出走 `escJsLines` 存成 `\n` 转义，别用 `escJs` —— 那个会把换行拍平成空格）、`art` 立绘、`bg` 背景。
-- **三个 md 的更新约定**：每批 reorg 合并后按需更新 `AGENTS.md`（最后合并 / 约定）、`README.md`（用户可见的功能说明）、`CHANGELOG.md`。这里的状态只留「最后合并」一条，往前的批次压成一行批名，不按批堆段落。
-  - **一天只留一条**：新的一天就新开一条 `### YYYY-MM-DD · 一句话标题`；同一天改了几次都并进这一条 —— 绝不新开第二条，也绝不往昨天那条后面续编号（12-07 那条就吃过这个亏）。
-  - **一条只写三行**：`起因` / `经过` / `结果` 各一行（最多三行），只写核心 —— 出了什么问题、怎么改的、现在什么样。别写 ①–⑮ 那种流水账，没人看得完。
-  - **往月 / 往年合并**：今年之前的月份合并成一条 `### YYYY 年 M 月`，往年合并成一条 `### YYYY 年`。
-- **图标分工**：功能图标用 Element Plus、内容标识图标用 Solar（`src/icons/solar.js` 登记，linear 常规、bold 选中/强调），不混用。
-- **已定未做**：`public/tools/` 三个 iframe 旧工具（图片处理 7 个子功能、图表、角色梯队）；图片处理要等用户定「留哪几个」，搬进 SPA 时一并改它们的删除按钮样式。
->>>>
-### AGENTS.md
-<<<<
-- **新增后要选中新行**：`activeKey` 跟着 `identOf` 走，否则用户得再点一次才能编辑。
-- **怪物没有「编号」可查，别再试**：地方传奇（斑劫 / 拉斯科尔尼科夫这类）在 lunaris / yatta / genshin-db 三家都**没有图鉴条目**，B 站 WIKI 有页面但**不写编号**，编号只存在于游戏拆包数据里（ambr / hakush 那类站的 URL 里带）。所以怪物一律按**代号**当身份、`order` 只是 1…N 的顺序号；源旁边的中文名和游戏里显示的往往也不一样（`20012301` 源里叫「历经百战的虹彩史莱姆」）
-- **副名称是手填列（`sub`）**：源里没有这一列（yatta 的 `specialName` 会混进深渊变体人名），只认手填（怪物与周刷 Boss 都有）。Boss 封面填完第一行会自动把它写进第二行：**空着、或者里面还是上次自动写的那句 → 跟着换；手动改过就一直留着，直到被清空**（`autoSub2` 记住上一次自动写入的值，就靠它分辨「这行字还是不是我们写的」）
-
-### 协作约定
->>>>
-<<<<
-- **新增后要选中新行**：`activeKey` 跟着 `identOf` 走，否则用户得再点一次才能编辑。
-- **怪物没有「编号」可查，别再试**：地方传奇（斑劫 / 拉斯科尔尼科夫这类）在 lunaris / yatta / genshin-db 三家都**没有图鉴条目**，B 站 WIKI 有页面但**不写编号**，编号只存在于游戏拆包数据里（ambr / hakush 那类站的 URL 里带）。所以怪物一律按**代号**当身份、`order` 只是 1…N 的顺序号；源旁边的中文名和游戏里显示的往往也不一样（`20012301` 源里叫「历经百战的虹彩史莱姆」）
-- **副名称是手填列（`sub`）**：源里没有这一列（yatta 的 `specialName` 会混进深渊变体人名），只认手填（怪物与周刷 Boss 都有）。Boss / 周刷封面填完第一行就把它写进第二行，而且**每次都覆盖** —— 「手改过就不动」那套已经删了（第二行本来就只读，不存在谁改过的问题）。
-
-### 协作约定
->>>>
-### CHANGELOG.md
-<<<<
-> 当前是 2026 年 12 月，所以 12 月按天记；11 月及更早的月份已经按月合并。
-
-**每条格式**：起因 → 经过 → 结果。只记里程碑，不写过程细节。
-
----
->>>>
-<<<<
-> 当前是 2026 年 12 月，所以 12 月按天记；11 月及更早的月份已经按月合并。
-
-**每条格式**：`起因` → `经过` → `结果`，**各一行（最多三行）**，只记核心 —— 出了什么问题、怎么改的、现在什么样。同一天有多条一律合并进同一条。不写 ①–⑮ 那种流水账，不写过程细节。
-
----
->>>>
-### CHANGELOG.md
-<<<<
-## 2026 年 12 月
-
-### 2026-12-09 · 修字典被导出写坏（整站读不到图）+ Boss 模式读背景
-
-- **起因**：① 字典里 `folder` 的**空键**（头像那一格）被导出器写成了 `folder: { : "…" }`，整份 `image-dict.js` 语法错误 —— 站点上所有图（连喧闹兽众 / 太古硬猬兽这些新加的背景）都读不出来；② Boss 模式从来不读字典里的怪物背景图，地方传奇那张场景图白传；③ 副标题第二行在主标题里还能手改，跟「自动带出」打架；④ 攻略模式的分段菜单四项放不下，「周刷 Boss」被切一半。
-- **经过**：① 修 `litConfig` 的键判定（`/^[a-z]*$/` → `/^[a-z]+$/`，空键必须写 `""`），并把已被写坏的那行字典补回引号；② `matchBoss` 读 `monsters[*].bg`（`file` / `url` 都认）并 `reloadBg()`；③ 第二行改成只读（Boss / 周刷），去掉 `autoSub2` 的「手改过就不动」，第一行一变就全部覆盖；周刷 Boss 主标题不再有默认值、也不给文本框，取字典 `title`，没填就是空；④ 分段菜单去掉 `block`、外面套横向滚动（`min-w-max`）。
-- **结果**：字典能正常解析、所有仓库图（含地方传奇背景）都读得到；第二行不会再被误改；窄屏上四个模式名完整可见（可横滑）。
-
-### 2026-12-09 · 视频封面「周刷 Boss」模式；字典仓库图只存文件名
-
-- **起因**：① 周本 Boss 只能用 Boss 模式那块圆形底座；② 副标题字多了会顶出安全区（16:9 被平台裁成 4:3 显示）；③ 字典里每张仓库图都抄一长串 `/genshin-guide/images/gi/…`，又长又要手打。
-- **经过**：① 视频封面加第四模式「周刷 Boss」（立绘 + 背景 + 自动副名称 + 胶囊「周本」，不铺底座），主标题存字典新字段 `title`；② 副标题越过安全区右边缘自动缩整数字号（`fitSubSize` + `ink.js` 量宽）；③ **仓库图改成「文件夹 + 文件名」**：`config[type].folder` 定死每个槽位的文件夹，条目只写 `file: "xxx.webp"`，编辑器和字典载入时都自动折算；④ `title` 的换行改用 `escJsLines` 导出（原来被 `escJs` 拍平成空格）。
-- **结果**：周本 Boss 一张图搞定；副标题再长也不会被 4:3 裁掉；字典条目短了一大截（一条从 60+ 字符降到 20 出头），换行也保得住。
-
-### 2026-12-09 · 视频封面加「周刷 Boss」模式；副标题自动缩进安全区
-
-- **起因**：周本 Boss 只能用 Boss 模式那块圆形底座，想做「立绘 + 背景」的整张封面没地方下手；副标题字多了会顶出安全区（平台把 16:9 中心裁成 4:3 显示，多出去的白写）；滑杆圆点拖到最右会压住右边的数字框。
-- **经过**：① 视频封面加第四个模式「周刷 Boss」—— 立绘按「立绘 X 位置」摆、背景取字典那一栏的 `bg`、**不铺圆形底座**，胶囊写「周本」；② 第一行填 Boss 名 → 第二行按同一套 `autoSub2` 自动带出副名称，主标题也一并从字典取 —— 字典 `weekly` 每个条目新增 `title` 字段（15 条已按 Boss 名预填，编辑器里改），没填退回「周本Boss / 攻略图鉴」；③ 副标题任一行越过 `safeBoundX` 右边缘就按**整数字号**一 px 一 px 往下缩，量宽走 `ink.js` 的 canvas 度量；④ 滑杆圆点 20 → 16px、与数字框间距 8 → 12px；⑤ 修「主标题的换行导出后变成空格」—— `escJs` 是给单行字段写的（`\n` 拍平成空格），多行字段改用新的 `escJsLines`（存成 `\n` 转义，读回来仍是真换行），已拍平的 14 条也换回去了。
-- **结果**：周本 Boss 一张图搞定（立绘 + 背景 + 自动副名称 + 自己的主标题）；副标题再长也不会被 4:3 裁掉；滑杆拖到头不挡数字框。
-
-### 2026-12-08 · 图片处理两个子功能、字典背景槽、预览与控件统一
-
-- **起因**：① 「图片处理」只剩成就制作一个入口，老的「对位裁切」还留在工具页里；② 字典缺「背景」槽（地方传奇 / 周本连图鉴条目都不收，没有场景图可拼）；③ 几个子功能的预览框大小、滑杆行、缩略图形状、按钮文案各写各的。
-- **经过**：① 墨迹定位收进 `src/lib/ink.js`，两个封面的文字改用它；成就制作换成 SVG 画（预览即导出），字体区与封面同一行式；② 字典加 `bg` 槽（没有源规则，只认手填的仓库路径），详情栏缩略图统一 16:9；`reorg.yml` 加 `NEWS` 段，新文件也能走清单；③ 老的「对位裁切」搬成「立绘裁切」，和成就制作一起收进「图片处理」；④ 预览框一律 16:9，滑杆行抽成 `SliderRow`（数值框按位数自适应，不再写死 88px），导出按钮统一叫「导出图片」。
-- **结果**：首页四张卡（角色一图流 / 图片字典 / 封面制作 / 图片处理）；周本 Boss 的头像不再掉图（`findMonster` 同时查「怪物」和「周刷 Boss」两个页签）；所有子功能一套预览、一套滑杆、一套文案。
-
-### 2026-12-07 · 图片字典：识别码按分类重定（角色用中文名、怪物用代号）；编号可手填；副名称列；导出文件名统一
-
-- **起因**：怪物在字典里按 ID 存，可同一张图标常对应好几个编号，编号只能靠记忆手敲；地方传奇这类连图鉴条目都不收，按编号走根本行不通。
-- **经过**：撤掉「查编号」那一版；识别码按分类重定（角色 = 中文名、武器 / 圣遗物 = 编号、怪物 = 代号），序号统一成「位置」语义；字典行加 `sub`（副名称），怪物编号改手填、改谁谁插队、整列始终 1…N；导出文件名统一成 `编号.名字_YYYYMMDD`；Boss 头像 `scale` 定稿 0.56、`?dbg=avatar` 删掉；`tidySrc()` 化简链接时把代号写回 `key`（原来只清 url 不记代号，会两头空），日志里加一块「图源自检」。
-- **结果**：怪物不靠编号也排得清楚；角色一眼认得出；四类导出文件名统一；「无图」的三种病能在日志里分开看。
-
-### 2026-12-05 · 主词条图标：完整 SVG + 1px 金色垫片 + 全局视觉居中 + 键名统一 + 修元素底图
-
-- **起因**：一图流「时之沙 / 空之杯 / 理之冠」三个图标外面有白边、看着发糊；`ui-icons.js` 里只存了 `<path>` 的 `d` 串，键名还是 `flower` / `cup` / `crown`，跟元素那套 `fire` / `water` / `wind` 对不上。
-- **经过**：改成存完整的一句 `<svg viewBox="0 0 1024 1024">…</svg>`（保留 `p-id`），`pathIcon()` 改名 `inlineIcon()` 原样内嵌；位置大小交给 `x/y/width/height`；元素底图重画；键名与官方对齐。
-- **结果**：存的就是原 SVG，外面一圈 1px 金边、镂空填金，导出所见即所得；任何字体下文字与图标都视觉居中。
-
-## 2026 年 11 月
->>>>
-<<<<
-## 2026 年 12 月
-
-### 2026-12-11 · 字典编辑器补导出护栏；周刷 Boss 立绘 / 背景接全
-
-- **起因**：编辑器打开时从不读仓库，没有本地草稿就是「全部 0」，此时点「导出」还会写出空字典；周刷 Boss 15 条里大半没有立绘 / 背景。
-- **经过**：`init()` 无草稿时自动 `loadDict()`；`exportDict()` 拦住「0 条」与「没有识别码」的行；周刷 Boss 补齐 15 条立绘、13 条背景，副本归属与 wiki 逐张对过。
-- **结果**：编辑器打开即有全部条目，导出不再静默少几条；周刷 Boss 填个名字就出立绘 + 背景。
-
-### 2026-12-09 · 视频封面「周刷 Boss」模式；字典修回可解析；仓库图只存文件名
-
-- **起因**：周本 Boss 只能套 Boss 模式的圆形底座；字典 `folder` 的空键被导出成裸键，整份 `image-dict.js` 语法错、全站无图；仓库图在条目里抄着整串路径。
-- **经过**：加第四模式「周刷 Boss」（立绘 + 背景 + 自动副名称，不铺底座，主标题存 `title`）；键判定改 `/^[a-z]+$/` 并补回引号；仓库图改成「`config.folder` 定文件夹 + 条目只写 `file`」；副标题越界按整数字号缩。
-- **结果**：周本 Boss 一张图搞定；字典恢复可解析、仓库图全部能读；条目从 60+ 字符缩到 20 出头。
-
-### 2026-12-08 · 图片处理两个子功能、字典背景槽、预览与控件统一
-
-- **起因**：图片处理只剩一个入口；字典缺「背景」槽；预览框 / 滑杆 / 缩略图 / 按钮文案各写各的。
-- **经过**：墨迹定位收进 `ink.js`；字典加 `bg` 槽（无源，只认手填路径）；「对位裁切」搬成「立绘裁切」并与成就制作一起收进「图片处理」；预览框统一 16:9、滑杆抽成 `SliderRow`、导出按钮统一「导出图片」。
-- **结果**：首页四张卡；一套预览、一套滑杆、一套文案；周本 Boss 头像不再掉图。
-
-### 2026-12-07 · 字典识别码按分类重定（角色用中文名、怪物用代号）
-
-- **起因**：怪物按 ID 存，同一张图标常对应多个编号，地方传奇连图鉴条目都没有，编号只能靠记。
-- **经过**：识别码改成「角色=中文名 / 武器圣遗物=编号 / 怪物=代号」，序号统一成位置语义；条目加 `sub` 副名称；导出文件名统一成 `编号.名字_YYYYMMDD`。
-- **结果**：怪物不靠编号也排得清楚，四类导出文件名一致。
-
-### 2026-12-05 · 主词条图标改存完整 SVG
-
-- **起因**：一图流的时之沙 / 空之杯 / 理之冠图标发糊、外圈白边，键名也与元素那套对不上。
-- **经过**：`ui-icons.js` 改存整句 `<svg>`、`inlineIcon()` 原样内嵌；元素底图重画，键名与官方对齐。
-- **结果**：1px 金边 + 镂空填金，导出所见即所得。
-
-## 2026 年 11 月
->>>>
 ### public/shared/image-dict.js
 <<<<
-  weekly: {
-    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", title: "暴风般\n狂啸之龙", art: { file: "裂空的魔龙.webp" }, bg: { file: "深入风龙废墟.webp" } },
-    "LupiBoreas": { name: "安德留斯", order: 2, sub: "奔狼的领主", title: "北风的王狼，\n奔狼的领主" },
-    "Tartaglia": { name: "「公子」", order: 3, sub: "愚人众执行官末席", title: "黄金\n与孤影" },
-    "Dahaka": { name: "若陀龙王", order: 4, sub: "被封印的岩龙之王", title: "摇撼山岳\n之龙" },
-    "LaSignora": { name: "「女士」", order: 5, sub: "愚人众执行官第八席", title: "红莲的\n真剑试合" },
-    "Shougun_Mitakenarukami": { name: "祸津御建鸣神命", order: 6, sub: "雷电之稻妻殿", title: "永恒的\n守护者" },
-    "Nada": { name: "「正机之神」", order: 7, sub: "七叶寂照秘密主", title: "七叶中尊\n琉璃坛" },
-    "Apep": { name: "阿佩普的绿洲守望者", order: 8, sub: "历经千年之「末日」的进化生命", title: "「它们」也曾\n完美无瑕" },
-    "Ptahur_Devourer": { name: "吞星之鲸", order: 9, sub: "无光星海彼端的访客", title: "星间\n的巨兽" },
-    "Nihil": { name: "「仆人」", order: 10, sub: "愚人众执行官第四席", title: "光与影\n的诀别" },
-    "TheAbyssXiuhcoatl": { name: "蚀灭的源焰之主", order: 11, sub: "受塑的已死之龙", title: "深邃\n浮灭空洞" },
-    "GiantChess": { name: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者", title: "与魔女们\n的赌局" },
-    "Dotorre_Moon": { name: "「赝月的异端者」", order: 13, sub: "多托雷", title: "异端者\n的黄昏" },
-    "DrData": { name: "「左道的胜义尊」", order: 14, sub: "多托雷", title: "阴妄\n一念" },
-    "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { file: "永恒超验统辖矩阵.webp" } }
-  }
+window.IMAGE_DICT = {
+  config: {
+    characters: { prefix: "https://api.lunaris.moe/data/assets/avataricon/UI_AvatarIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_AvatarIcon_", ext: ".png" }, card: { prefix: "https://api.lunaris.moe/data/assets/namecardpic/UI_NameCardPic_", ext: "_P.png", alt: { prefix: "https://gi.yatta.moe/assets/UI/namecard/UI_NameCardPic_", ext: "_P.png" } }, folder: { "": "/genshin-guide/images/gi/avatar/", art: "/genshin-guide/images/gi/art/" } },
+    artifacts: { prefix: "https://api.lunaris.moe/data/assets/artifacts/UI_RelicIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/reliquary/UI_RelicIcon_", ext: ".png" } },
+    weapons: { prefix: "https://api.lunaris.moe/data/assets/weaponicon/UI_EquipIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_EquipIcon_", ext: ".png" }, art: { prefix: "https://api.lunaris.moe/data/assets/weapongacha/UI_Gacha_EquipIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_Gacha_EquipIcon_", ext: ".png" } } },
+    monsters: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" }, folder: { bg: "/genshin-guide/images/gi/backgrounds/" } },
+    weekly: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" }, folder: { art: "/genshin-guide/images/gi/weekly/", bg: "/genshin-guide/images/gi/backgrounds/" } }
+  },
+
 >>>>
 <<<<
-  weekly: {
-    "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", title: "暴风般\n狂啸之龙", art: { file: "裂空的魔龙.webp" }, bg: { file: "深入风龙废墟.webp" } },
-    "LupiBoreas": { name: "安德留斯", order: 2, sub: "奔狼的领主", title: "北风的王狼，\n奔狼的领主", art: { file: "安德留斯.webp" } },
-    "Tartaglia": { name: "「公子」", order: 3, sub: "愚人众执行官末席", title: "黄金\n与孤影", art: { file: "「公子」.webp" }, bg: { file: "进入「黄金屋」.webp" } },
-    "Dahaka": { name: "若陀龙王", order: 4, sub: "被封印的岩龙之王", title: "摇撼山岳\n之龙", art: { file: "若陀龙王.webp" }, bg: { file: "「伏龙树」之底.webp" } },
-    "LaSignora": { name: "「女士」", order: 5, sub: "愚人众执行官第八席", title: "红莲的\n真剑试合", art: { file: "「女士」.webp" }, bg: { file: "鸣神岛・天守.webp" } },
-    "Shougun_Mitakenarukami": { name: "祸津御建鸣神命", order: 6, sub: "雷电之稻妻殿", title: "永恒的\n守护者", art: { file: "祸津御建鸣神命.webp" }, bg: { file: "梦想乐土之殁.webp" } },
-    "Nada": { name: "「正机之神」", order: 7, sub: "七叶寂照秘密主", title: "七叶中尊\n琉璃坛", art: { file: "「正机之神」.webp" }, bg: { file: "净琉璃工坊.webp" } },
-    "Apep": { name: "阿佩普的绿洲守望者", order: 8, sub: "历经千年之「末日」的进化生命", title: "「它们」也曾\n完美无瑕", art: { file: "阿佩普的绿洲守望者.webp" }, bg: { file: "肇始之乡.webp" } },
-    "Ptahur_Devourer": { name: "吞星之鲸", order: 9, sub: "无光星海彼端的访客", title: "星间\n的巨兽", art: { file: "吞星之鲸.webp" }, bg: { file: "异界余影.webp" } },
-    "Nihil": { name: "「仆人」", order: 10, sub: "愚人众执行官第四席", title: "光与影\n的诀别", art: { file: "「仆人」.webp" }, bg: { file: "零落丘墟.webp" } },
-    "TheAbyssXiuhcoatl": { name: "蚀灭的源焰之主", order: 11, sub: "受塑的已死之龙", title: "深邃\n浮灭空洞", art: { file: "蚀灭的源焰之主.webp" }, bg: { file: "碑碣的记录.webp" } },
-    "GiantChess": { name: "门扉前的弈局", order: 12, sub: "并非「弈局」的执棋者", title: "与魔女们\n的赌局", art: { file: "门扉前的弈局.webp" }, bg: { file: "待解「弈局」.webp" } },
-    "Dotorre_Moon": { name: "「赝月的异端者」", order: 13, sub: "多托雷", title: "异端者\n的黄昏", art: { file: "「赝月的异端者」.webp" }, bg: { file: "赝月的研究所.webp" } },
-    "DrData": { name: "「左道的胜义尊」", order: 14, sub: "多托雷", title: "阴妄\n一念", art: { file: "「左道的胜义尊」.webp" }, bg: { file: "万有涅槃缚境.webp" } },
-    "Metatron": { name: "永恒超验统辖矩阵", order: 15, art: { file: "永恒超验统辖矩阵.webp" } }
-  }
+window.IMAGE_DICT = {
+  config: {
+    characters: { prefix: "https://api.lunaris.moe/data/assets/avataricon/UI_AvatarIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_AvatarIcon_", ext: ".png" }, card: { prefix: "https://api.lunaris.moe/data/assets/namecardpic/UI_NameCardPic_", ext: "_P.png", alt: { prefix: "https://gi.yatta.moe/assets/UI/namecard/UI_NameCardPic_", ext: "_P.png" } }, folder: { "": "images/gi/avatar/", art: "images/gi/art/" } },
+    artifacts: { prefix: "https://api.lunaris.moe/data/assets/artifacts/UI_RelicIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/reliquary/UI_RelicIcon_", ext: ".png" } },
+    weapons: { prefix: "https://api.lunaris.moe/data/assets/weaponicon/UI_EquipIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_EquipIcon_", ext: ".png" }, art: { prefix: "https://api.lunaris.moe/data/assets/weapongacha/UI_Gacha_EquipIcon_", ext: ".webp", alt: { prefix: "https://gi.yatta.moe/assets/UI/UI_Gacha_EquipIcon_", ext: ".png" } } },
+    monsters: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" }, folder: { bg: "images/gi/backgrounds/" } },
+    weekly: { prefix: "https://api.lunaris.moe/data/assets/monstericon/UI_MonsterIcon_", ext: ".png", alt: { prefix: "https://gi.yatta.moe/assets/UI/monster/UI_MonsterIcon_", ext: ".png" }, folder: { art: "images/gi/weekly/", bg: "images/gi/backgrounds/" } }
+  },
+
 >>>>
 ### src/composables/useImageDict.js
 <<<<
-
-  function exportDict() {
-    const text = serializeDict(config, data)
-    const blob = new Blob([text], { type: 'text/javascript;charset=utf-8' })
+      /* ⚠️ 空键（头像那一格）必须写成 ""，不能裸着 —— `/^[a-z]*$/` 会把空串也判成
+         「可以用裸键」，导出成 `folder: { : "…" }`，整份字典就 parse 不动了（栽过一次） */
+      .map(([k, v]) => `${/^[a-z]+$/.test(k) ? k : `"${escJs(k)}"`}: "${escJs(v)}"`)
+      .join(', ')
+    parts.push(`folder: { ${f} }`)
 >>>>
 <<<<
-
-  function exportDict() {
-    /* 空字典导出 = 全站没图：这条路上已经摔过两次（一次是空键写坏语法，一次是
-       编辑器还没载入就点导出，写出 40 行的空字典），先在门口拦住。 */
-    const total = TYPES.reduce((n, t) => n + data[t].length, 0)
-    if (!total) {
-      toast.error('一条都没有，先点「载入」把仓库里的字典拿回来 —— 别导出空文件')
-      return
-    }
-    /* 没有识别码的行 serializeDict 会整条丢掉（filter(it => it.key)），
-       以前不吭声，导出的文件比改之前少几条也没人知道。 */
-    const lost = []
-    TYPES.forEach((t) => {
-      data[t].forEach((row) => {
-        if (!identOf(t, row)) lost.push(`${LABELS[t]}「${row.name || '没名字'}」`)
+      /* ⚠️ 空键（头像那一格）必须写成 ""，不能裸着 —— `/^[a-z]*$/` 会把空串也判成
+         「可以用裸键」，导出成 `folder: { : "…" }`，整份字典就 parse 不动了（栽过一次） */
+      /* 文件夹存「相对站点根」（images/gi/art/）：字典因此和域名 / 子路径无关，
+         GitHub Pages 的 /genshin-guide/ 与 EdgeOne 的 / 都能用，读的一方用 BASE 拼 */
+      .map(([k, v]) => {
+        const raw = String(v)
+        const rel = raw.startsWith(BASE) ? raw.slice(BASE.length) : raw
+        return `${/^[a-z]+$/.test(k) ? k : `"${escJs(k)}"`}: "${escJs(rel)}"`
       })
-    })
-    if (lost.length) {
-      const head = lost.slice(0, 3).join('、')
-      toast.error(
-        `${head}${lost.length > 3 ? ` 等 ${lost.length} 条` : ''}没有识别码，导出会丢掉，先补名字 / 代号`,
-      )
-      return
-    }
-
-    const text = serializeDict(config, data)
-    const blob = new Blob([text], { type: 'text/javascript;charset=utf-8' })
+      .join(', ')
+    parts.push(`folder: { ${f} }`)
 >>>>
-### src/composables/useImageDict.js
+### src/lib/guideStore.js
 <<<<
-    dirty.value = false
-    writeLocal()
-    toast.success('已导出 image-dict.js')
-  }
-
+  const cardCfg = charCfg?.card
+  /* 立绘：字典里可能只存文件名，文件夹在 config.characters.folder.art */
+  const artSrc = entry?.art?.file ? (charCfg?.folder?.art || '') + entry.art.file : entry?.art?.url || ''
+  const cardSrc = entry?.card?.alt && cardCfg?.alt ? cardCfg.alt : cardCfg
+  const element = themeToElementName(d.theme)
 >>>>
 <<<<
-    dirty.value = false
-    writeLocal()
-    toast.success(`已导出 image-dict.js · ${total} 条`)
-  }
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-    await loadCharOrder()
-    readLocal()
-    loading.value = false
-  }
->>>>
-<<<<
-    await loadCharOrder()
-    readLocal()
-    /* 本地没有草稿（第一次打开 / 换了设备 / 清了站点数据）→ 直接从仓库载入。
-       以前这里什么都不做：页面打开就是「全部 0 · 当前分类还没有条目」，
-       看着像字典坏了；这时候点「导出」还会写出一份空字典，存进仓库全站没图。
-       有草稿就照旧以草稿为准，不覆盖正在改的东西。 */
-    if (!TYPES.some((t) => data[t].length)) await loadDict()
-    loading.value = false
-  }
+  const cardCfg = charCfg?.card
+  /* 立绘：字典里可能只存文件名，文件夹在 config.characters.folder.art */
+  const artDir = charCfg?.folder?.art || ''
+  const artSrc = entry?.art?.file
+    ? (artDir.startsWith('/') ? artDir : BASE + artDir) + entry.art.file
+    : entry?.art?.url || ''
+  const cardSrc = entry?.card?.alt && cardCfg?.alt ? cardCfg.alt : cardCfg
+  const element = themeToElementName(d.theme)
 >>>>
 ### src/lib/videoCover.js
 <<<<
-     boss      世界 Boss —— 怪物图标 + 那一块圆形底座（BOSS_BASE）
-     weekly    周刷 Boss —— 立绘 + 背景，**不铺圆形底座**；第一行填 Boss 名，
-               第二行自动带出字典里的副名称（和 boss 模式同一套 autoSub2）
-     custom    自定义 */
-export const MODE_MAIN_TEXTS = {
+  const fileSrc = (type, slot, o) => {
+    if (!o) return ''
+    if (o.file) return ((folders[type]?.folder || {})[slot] || '') + o.file
+    return o.url || ''
+  }
 >>>>
 <<<<
-     boss      世界 Boss —— 怪物图标 + 那一块圆形底座（BOSS_BASE）
-     weekly    周刷 Boss —— 立绘 + 背景，**不铺圆形底座**；第一行填 Boss 名，
-               第二行自动带出字典里的副名称（和 boss 模式同一套：第一行一变就覆盖）
-     custom    自定义 */
-export const MODE_MAIN_TEXTS = {
+  const fileSrc = (type, slot, o) => {
+    if (!o) return ''
+    if (o.file) {
+      /* 字典里的文件夹是「相对站点根」；老字典可能还是 /genshin-guide/… 绝对路径 —— 两种都认 */
+      const dir = (folders[type]?.folder || {})[slot] || ''
+      return (dir.startsWith('/') ? dir : BASE + dir) + o.file
+    }
+    return o.url || ''
+  }
+>>>>
+### vite.config.js
+<<<<
+import tailwindcss from '@tailwindcss/vite'
+
+const BASE = '/genshin-guide/'
+
+/* -------------------------------------------------------------------------
+>>>>
+<<<<
+import tailwindcss from '@tailwindcss/vite'
+
+/* GitHub Pages 的项目页挂在 /genshin-guide/；换到根域名（EdgeOne 之类）时
+   构建环境里设 SITE_BASE=/ 即可，代码不用动。 */
+const BASE = process.env.SITE_BASE || '/genshin-guide/'
+
+/* -------------------------------------------------------------------------
 >>>>
 
 == NEWS ==
@@ -322,16 +127,9 @@ export const MODE_MAIN_TEXTS = {
 
 == CHECKS ==
 node --check public/shared/image-dict.js
-! grep -q 'folder: { : ' public/shared/image-dict.js
-grep -qF 'if (!TYPES.some((t) => data[t].length)) await loadDict()' src/composables/useImageDict.js
-grep -qF '一条都没有，先点「载入」把仓库里的字典拿回来' src/composables/useImageDict.js
-grep -qF '没有识别码，导出会丢掉' src/composables/useImageDict.js
-node -e 'global.window={};eval(require("fs").readFileSync("public/shared/image-dict.js","utf8"));const w=window.IMAGE_DICT.weekly;const a=Object.values(w).filter(v=>v.art&&v.art.file).length;const b=Object.values(w).filter(v=>v.bg&&v.bg.file).length;if(Object.keys(w).length!==15||a!==15||b!==13){console.error("weekly",Object.keys(w).length,a,b);process.exit(1)}console.log("weekly art",a,"bg",b)'
-node -e 'global.window={};eval(require("fs").readFileSync("public/shared/image-dict.js","utf8"));const w=window.IMAGE_DICT.weekly;const want={DrData:"万有涅槃缚境.webp",Ptahur_Devourer:"异界余影.webp",TheAbyssXiuhcoatl:"碑碣的记录.webp",Apep:"肇始之乡.webp",Nihil:"零落丘墟.webp"};for(const k in want){const g=w[k]&&w[k].bg&&w[k].bg.file;if(g!==want[k]){console.error("背景配错",k,g);process.exit(1)}}if(!(w.Ptahur_Devourer.art&&w.Ptahur_Devourer.art.file==="吞星之鲸.webp")){console.error("吞星之鲸立绘没接上");process.exit(1)}console.log("背景对位 + 吞星之鲸立绘 ok")'
-for f in $(sed -n '/周刷 Boss ====/,$p' public/shared/image-dict.js | grep -o 'file: "[^"]*"' | sed 's/.*file: "//;s/"$//'); do ls public/images/gi/weekly/"$f" >/dev/null 2>&1 || ls public/images/gi/backgrounds/"$f" >/dev/null 2>&1 || { echo "缺图 $f"; exit 1; }; done
-grep -q '^### 2026-12-11' CHANGELOG.md
-[ "$(grep -c '^### 2026-12-09' CHANGELOG.md)" = 1 ]
-[ "$(grep -c '^### 2026-12-' CHANGELOG.md)" = 5 ]
-grep -qF '周刷 Boss 15 条补齐立绘' AGENTS.md
-grep -qF '一天只留一条' AGENTS.md
-! grep -q 'autoSub2' AGENTS.md src/composables/useImageDict.js src/views/VideoCover.vue src/lib/videoCover.js
+! grep -q '/genshin-guide/images' public/shared/image-dict.js
+grep -qF 'process.env.SITE_BASE' vite.config.js
+grep -qF 'raw.startsWith(BASE)' src/composables/useImageDict.js
+grep -qF "dir.startsWith('/') ? dir : BASE + dir" src/lib/videoCover.js
+grep -qF "artDir.startsWith('/') ? artDir : BASE + artDir" src/lib/guideStore.js
+node -e 'global.window={};eval(require("fs").readFileSync("public/shared/image-dict.js","utf8"));const f=window.IMAGE_DICT.config.weekly.folder.art;if(f!=="images/gi/weekly/"){console.error(f);process.exit(1)}console.log("weekly folder",f)'
