@@ -112,34 +112,20 @@ html.dark {
   gap: 8px;
 }
 
-.ah-shell__bar--row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .ah-shell > .el-main {
   padding: 0;
   min-height: 0;
   overflow: hidden;
 }
 
-/* ===== el-text 桥接：EP 语义色映射到本站令牌；ah-text-block 让弹窗段落保持块级 ===== */
-.ah-text-muted { --el-text-color: var(--color-muted); }
-.ah-text-ink { --el-text-color: var(--color-ink); }
-.ah-text-faint { --el-text-color: var(--color-faint); }
-.ah-text-danger { --el-text-color: var(--color-danger); }
-.ah-text-gold { --el-text-color: var(--color-gold); }
-.ah-text-accent { --el-text-color: var(--color-accent-strong); }
-.ah-text-block { display: block; }
-
-/* 标题与右侧数字的分隔间距（ml-2 在 el-text 下被 EP 样式顶掉，改用自定义类） */
-.ah-text-gap { margin-left: 8px; }
-
-.ah-uid {
-  width: calc((100% - 16px) / 3);
-  flex: none;
-}
+/* ===== el-text 桥接：EP 语义色映射到本站令牌；ah-text-block 让弹窗段落保持块级 =====
+   这些类只挂在 <el-text> 上。EP 的 .el-text 自带 `margin: 0` 与 `--el-text-color`，
+   而按需引入后它的 CSS 落在懒加载分块里、**晚于**本文件加载 —— 同权重就会被盖掉。
+   2026-12 栽过一次：次要文字的颜色全没了。
+   前缀 .el-text 把权重提到 (0,2,0)，跟加载顺序彻底脱钩。 */
+.el-text.ah-text-muted { --el-text-color: var(--color-muted); }
+.el-text.ah-text-ink { --el-text-color: var(--color-ink); }
+.el-text.ah-text-block { display: block; }
 
 /* 下面两条都盖在组件上：EP 在 .el-slider / .el-segmented 自己的选择器里定义过这些变量，
    写在 :root 会被它们遮住；暗色 css-vars.css 还会再盖一次，靠 --el-fill-color-dark 间接继承指不上。 */

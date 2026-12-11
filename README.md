@@ -202,6 +202,7 @@
 
 ## 📌 备注与致谢
 
+- **首屏体积**：Element Plus 按需引入（模板里用到哪个组件才打哪个），首次打开 JS + CSS 约 145 KB（gzip）。
 - **中文名查询**：[Project Amber](https://gi.yatta.moe)
 - **UI 图标**：[Fluent UI System Icons](https://yesicon.app/zh-Hans/fluent)
 - **元素 / 圣遗物图标**：[iconfont · 原神图标库](https://www.iconfont.cn/collections/detail?cid=34264)（作者：SwordMasterJS）
