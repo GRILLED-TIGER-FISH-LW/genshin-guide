@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
 /* GitHub Pages 的项目页挂在 /genshin-guide/；换到根域名（EdgeOne 之类）时
    构建环境里设 SITE_BASE=/ 即可，代码不用动。 */
@@ -170,7 +172,16 @@ function assetList() {
 
 export default defineConfig({
   base: BASE,
-  plugins: [sharedPathFix(), sharedModules(), assetList(), vue(), tailwindcss()],
+  plugins: [
+    sharedPathFix(),
+    sharedModules(),
+    assetList(),
+    vue(),
+    /* 按需引入 Element Plus：模板里用到哪个组件就只打进哪个，样式跟着进。
+       全量 app.use(ElementPlus) 会把 80 多个组件和整份 CSS 全打进来（约 1.1 MB）。 */
+    Components({ resolvers: [ElementPlusResolver()] }),
+    tailwindcss(),
+  ],
   build: {
     outDir: 'dist',
     target: 'es2020',
