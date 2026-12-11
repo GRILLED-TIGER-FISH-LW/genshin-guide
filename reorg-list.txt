@@ -2,70 +2,195 @@
 #   MOVES / EDITS / NEWS / DELETES / CHECKS
 #
 # 仓库：genshin-guide
-# 清单名（workflow 里的 batch）：traveler-icon   → 分支 reorg-traveler-icon
-# 基准：main @ 4963528（ep-ondemand 已合并）
+# 清单名（workflow 里的 batch）：css-order   → 分支 reorg-css-order
+# 基准：main @ 9169cb7（生成前已 fetch，与 GitHub 一致）
 #
-# 问题：图片字典里「旅行者」「旅行者·冰」两行变成无图。
+# 一、修颜色（和冒险之证同一个根因）
+#     按需引入之后 EP 的 .el-text 落在懒加载分块里，晚于 app.css 加载，
+#     同权重把 .ah-text-muted / .ah-text-ink 的颜色盖掉。加 .el-text 前缀提权。
 #
-# 原因：这一行只有立绘（art.file），头像走的是**仓库里的那张图**
-#   （public/images/gi/avatar/旅行者.webp，条目里存成 `file: "旅行者.webp"`）。
-#   而字典导出函数 litRow 只写了 card / art / bg 三个槽位，**漏了顶层的 file** ——
-#   于是每次在「图片字典」里点保存，这两行的头像字段就被写没了。
-#   字典里的 file 在某次保存（0e96c89 之后的那次上传）就已经丢了，
-#   只是页面一直没重建才没被注意。
+# 二、删死代码
+#     · app.css 里 0 次使用的类：ah-text-faint / danger / gold / accent / gap
+#     · 同样 0 次使用的 .ah-uid 与 .ah-shell__bar--row 两个整块
+#     · src/lib/videoCover.js 里没人用的 export const BASE64_IMAGE
 #
-# 修法两处：
-#   ① litRow 补回 `if (row.file) p.push(...)`，以后保存不会再丢；
-#   ② 字典里把两个旅行者的 `file: "旅行者.webp"` 补回去（现在就能显示）。
-#
-# 头像地址 = config.folder[""] + file = images/gi/avatar/旅行者.webp，
-# 这个文件在仓库里是有的（30 KB），线上也 200。
-#
-# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 traveler-icon → compare → Merge。
+# 三、文档
+#     · AGENTS 顶部加「〇、每次改动必须做的三件事」
+#     · AGENTS「样式没生效 / 时好时坏」补一条：给内置组件的自定义类必须带前缀提权
+#     · README 备注补「首屏体积约 145 KB（gzip）」
+#     · CHANGELOG 把今天三件事并进 2026-12-11 那一条（当天只留一条）
 
 == MOVES ==
 
 == EDITS ==
-### src/composables/useImageDict.js
+### src/styles/app.css
 <<<<
-  if (row.title) p.push(`title: "${escJsLines(row.title)}"`)
-  if (row.en) p.push(`en: "${escJs(row.en)}"`)
-  if (row.url) p.push(`url: "${escJs(row.url)}"`)
-  if (row.alt) p.push('alt: true')
-  if (row.lock) p.push('lock: true')
-  if (row.nameLock) p.push('nameLock: true')
+  gap: 8px;
+}
+
+.ah-shell__bar--row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ah-shell > .el-main {
+  padding: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ===== el-text 桥接：EP 语义色映射到本站令牌；ah-text-block 让弹窗段落保持块级 ===== */
+.ah-text-muted { --el-text-color: var(--color-muted); }
+.ah-text-ink { --el-text-color: var(--color-ink); }
+.ah-text-faint { --el-text-color: var(--color-faint); }
+.ah-text-danger { --el-text-color: var(--color-danger); }
+.ah-text-gold { --el-text-color: var(--color-gold); }
+.ah-text-accent { --el-text-color: var(--color-accent-strong); }
+.ah-text-block { display: block; }
+
+/* 标题与右侧数字的分隔间距（ml-2 在 el-text 下被 EP 样式顶掉，改用自定义类） */
+.ah-text-gap { margin-left: 8px; }
+
+.ah-uid {
+  width: calc((100% - 16px) / 3);
+  flex: none;
+}
+
+/* 下面两条都盖在组件上：EP 在 .el-slider / .el-segmented 自己的选择器里定义过这些变量，
+   写在 :root 会被它们遮住；暗色 css-vars.css 还会再盖一次，靠 --el-fill-color-dark 间接继承指不上。 */
 >>>>
 <<<<
-  if (row.title) p.push(`title: "${escJsLines(row.title)}"`)
-  if (row.en) p.push(`en: "${escJs(row.en)}"`)
-  if (row.url) p.push(`url: "${escJs(row.url)}"`)
-  /* 头像那格用仓库图时（旅行者）条目里只存文件名 file —— 以前漏了它，
-     结果一保存头像就丢，页面上那两行变成无图 */
-  if (row.file) p.push(`file: "${escJs(row.file)}"`)
-  if (row.alt) p.push('alt: true')
-  if (row.lock) p.push('lock: true')
-  if (row.nameLock) p.push('nameLock: true')
+  gap: 8px;
+}
+
+.ah-shell > .el-main {
+  padding: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ===== el-text 桥接：EP 语义色映射到本站令牌；ah-text-block 让弹窗段落保持块级 =====
+   这些类只挂在 <el-text> 上。EP 的 .el-text 自带 `margin: 0` 与 `--el-text-color`，
+   而按需引入后它的 CSS 落在懒加载分块里、**晚于**本文件加载 —— 同权重就会被盖掉。
+   2026-12 栽过一次：次要文字的颜色全没了。
+   前缀 .el-text 把权重提到 (0,2,0)，跟加载顺序彻底脱钩。 */
+.el-text.ah-text-muted { --el-text-color: var(--color-muted); }
+.el-text.ah-text-ink { --el-text-color: var(--color-ink); }
+.el-text.ah-text-block { display: block; }
+
+/* 下面两条都盖在组件上：EP 在 .el-slider / .el-segmented 自己的选择器里定义过这些变量，
+   写在 :root 会被它们遮住；暗色 css-vars.css 还会再盖一次，靠 --el-fill-color-dark 间接继承指不上。 */
 >>>>
-### public/shared/image-dict.js
+### src/lib/videoCover.js
+<<<<
+/* =========================================================================
+ * 4. 素材
+ * ========================================================================= */
+export const BASE64_IMAGE = 'image/*'
+
+export function loadImage(src) {
+  return new Promise((resolve) => {
+>>>>
+<<<<
+/* =========================================================================
+ * 4. 素材
+ * ========================================================================= */
+
+export function loadImage(src) {
+  return new Promise((resolve) => {
+>>>>
+### AGENTS.md
 <<<<
 
-  /* ============ 角色 ============ */
-  characters: {
-    "旅行者": { name: "旅行者", star: 5, order: 1, card: { key: "Ysxf6" }, art: { file: "001.旅行者.webp" } },
-    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, card: { key: "Ysxf6" }, art: { file: "001.旅行者·冰.webp" } },
-    "安柏": { name: "安柏", key: "Ambor", star: 4, order: 2, card: { key: "Ambor" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/6f0ef40157e95b0d59455c12f4d3f270_6966278935690800707.png" } },
-    "凯亚": { name: "凯亚", key: "Kaeya", star: 4, order: 3, card: { key: "Kaeya" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/cbce61ef1ee5586c4e77b2070348685f_2003673786618101140.png" } },
-    "丽莎": { name: "丽莎", key: "Lisa", star: 4, order: 4, card: { key: "Lisa" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/43922f5162840c215638affedad0459a_3369229991804918602.png" } },
+---
+
+## 一、环境约束
+
+| 约束 | 后果 |
 >>>>
 <<<<
 
-  /* ============ 角色 ============ */
-  characters: {
-    "旅行者": { name: "旅行者", star: 5, order: 1, file: "旅行者.webp", card: { key: "Ysxf6" }, art: { file: "001.旅行者.webp" } },
-    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, file: "旅行者.webp", card: { key: "Ysxf6" }, art: { file: "001.旅行者·冰.webp" } },
-    "安柏": { name: "安柏", key: "Ambor", star: 4, order: 2, card: { key: "Ambor" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/6f0ef40157e95b0d59455c12f4d3f270_6966278935690800707.png" } },
-    "凯亚": { name: "凯亚", key: "Kaeya", star: 4, order: 3, card: { key: "Kaeya" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/cbce61ef1ee5586c4e77b2070348685f_2003673786618101140.png" } },
-    "丽莎": { name: "丽莎", key: "Lisa", star: 4, order: 4, card: { key: "Lisa" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/43922f5162840c215638affedad0459a_3369229991804918602.png" } },
+---
+
+## 〇、每次改动的铁律
+
+0. **先对齐 GitHub**：`git fetch` 之后以远端 `main` 为基准，**一切以 GitHub 为准** —— 工作区 / 本地副本可能是旧的
+1. **改代码**
+2. **同步文档**：`AGENTS.md`（方法 / 约定变了才改）、`README.md`（用户看得到的行为变了才改）、`CHANGELOG.md`（每天都记）
+3. **自检**：清单里写 CHECKS，Actions 构建通过才算完成
+
+> 文档不是可选项 —— **改了行为不改文档 = 没改完**。
+> 但也不写流水账：CHANGELOG 当天只留一条，起因 / 经过 / 结果各一行；往月按月合并、往年按年合并。
+
+---
+
+## 一、环境约束
+
+| 约束 | 后果 |
+>>>>
+### AGENTS.md
+<<<<
+
+### 样式没生效 / 时好时坏
+
+- 同一元素上**两个同属性 utility**（如 `bg-surface` 和 `bg-surface-2`），谁赢取决于 Tailwind 生成 CSS 的顺序，**不是模板里的顺序**。修法：让它们互斥，写进同一个条件；真要覆盖就用 `!` 后缀（`text-danger!`），但那是例外，见第四节。
+- **组件根节点自带 `w-full` 的**（`Dropdown`），从外面塞宽度类会打架 → 套一层定宽容器。
+- 手写 CSS 里直接写 `var(--color-x)` 而没有 utility 用到它 → Tailwind **不会输出这个变量**。
+>>>>
+<<<<
+
+### 样式没生效 / 时好时坏
+
+- **挂在内置组件上的自定义类，必须带组件前缀提权**。按需引入 Element Plus 后，组件 CSS 落在懒加载分块里、晚于 `app.css` 加载，同权重必输 —— 写 `.ah-text-gap` 会被 `.el-text{margin:0}` 盖掉，写成 `.el-text.ah-text-gap` 才稳。2026-12 栽过一次（间距消失 + 次要文字颜色失效），而且只在进到对应页面才显形。
+- 同一元素上**两个同属性 utility**（如 `bg-surface` 和 `bg-surface-2`），谁赢取决于 Tailwind 生成 CSS 的顺序，**不是模板里的顺序**。修法：让它们互斥，写进同一个条件；真要覆盖就用 `!` 后缀（`text-danger!`），但那是例外，见第四节。
+- **组件根节点自带 `w-full` 的**（`Dropdown`），从外面塞宽度类会打架 → 套一层定宽容器。
+- 手写 CSS 里直接写 `var(--color-x)` 而没有 utility 用到它 → Tailwind **不会输出这个变量**。
+>>>>
+### README.md
+<<<<
+
+## 📌 备注与致谢
+
+- **中文名查询**：[Project Amber](https://gi.yatta.moe)
+- **UI 图标**：[Fluent UI System Icons](https://yesicon.app/zh-Hans/fluent)
+- **元素 / 圣遗物图标**：[iconfont · 原神图标库](https://www.iconfont.cn/collections/detail?cid=34264)（作者：SwordMasterJS）
+>>>>
+<<<<
+
+## 📌 备注与致谢
+
+- **首屏体积**：Element Plus 按需引入（模板里用到哪个组件才打哪个），首次打开 JS + CSS 约 145 KB（gzip）。
+- **中文名查询**：[Project Amber](https://gi.yatta.moe)
+- **UI 图标**：[Fluent UI System Icons](https://yesicon.app/zh-Hans/fluent)
+- **元素 / 圣遗物图标**：[iconfont · 原神图标库](https://www.iconfont.cn/collections/detail?cid=34264)（作者：SwordMasterJS）
+>>>>
+### CHANGELOG.md
+<<<<
+
+## 2026 年 12 月
+
+### 2026-12-11 · 字典编辑器补导出护栏；周刷 Boss 立绘 / 背景接全
+
+- **起因**：编辑器打开时从不读仓库，没有本地草稿就是「全部 0」，此时点「导出」还会写出空字典；周刷 Boss 15 条里大半没有立绘 / 背景。
+- **经过**：`init()` 无草稿时自动 `loadDict()`；`exportDict()` 拦住「0 条」与「没有识别码」的行；周刷 Boss 补齐 15 条立绘、13 条背景，副本归属与 wiki 逐张对过。
+- **结果**：编辑器打开即有全部条目，导出不再静默少几条；周刷 Boss 填个名字就出立绘 + 背景。
+
+### 2026-12-09 · 视频封面「周刷 Boss」模式；字典修回可解析；仓库图只存文件名
+
+>>>>
+<<<<
+
+## 2026 年 12 月
+
+### 2026-12-11 · 字典护栏 + 旅行者头像；首屏瘦身
+
+- **起因**：编辑器没草稿时打开是「全部 0」、点导出还会写空字典；旅行者两行的头像字段在保存时被静默丢掉、页面上变成无图；首屏把整套 Element Plus 打进来（约 416 KB），线路慢时要等十几秒。
+- **经过**：`init()` 无草稿自动 `loadDict()`，`exportDict()` 拦住 0 条与没有识别码的行；`litRow` 补回顶层 `file` 字段并在字典里补回两行；周刷 Boss 补齐立绘 / 背景；Element Plus 改按需引入，自定义工具类加 `.el-text` 前缀提权；AGENTS 顶部加了「每次改动必须同步三份文档」的契约。
+- **结果**：字典打开即全、导出不再少条目；旅行者头像恢复且以后保存不丢；首屏 416 KB → 约 145 KB（gzip）。
+
+### 2026-12-09 · 视频封面「周刷 Boss」模式；字典修回可解析；仓库图只存文件名
+
 >>>>
 
 == NEWS ==
@@ -73,10 +198,16 @@
 == DELETES ==
 
 == CHECKS ==
-grep -q 'if (row.file) p.push' src/composables/useImageDict.js
-grep -q 'file: "旅行者.webp"' public/shared/image-dict.js
-node -e "const fs=require('fs');const w={};new Function('window',fs.readFileSync('public/shared/image-dict.js','utf8'))(w);const c=w.IMAGE_DICT.characters;if(!c['旅行者'].file||!c['旅行者·冰'].file)process.exit(1);if(c['旅行者'].file!=='旅行者.webp')process.exit(1);if(!c['旅行者'].card||!c['旅行者'].art)process.exit(1);console.log('两行头像都在',c['旅行者'].file)"
-node -e "const fs=require('fs');const s=fs.readFileSync('public/shared/image-dict.js','utf8');const n=(s.match(/file: \"旅行者\.webp\"/g)||[]).length;if(n!==2)process.exit(1);console.log('补了',n,'行')"
-grep -q 'litRow' src/composables/useImageDict.js
-grep -q 'TRAVELER_ICON' src/composables/useImageDict.js
-test -f public/images/gi/avatar/旅行者.webp
+grep -q '.el-text.ah-text-muted' src/styles/app.css
+! grep -qE '^\.ah-text-(faint|gold|accent|danger|gap)' src/styles/app.css
+! grep -q 'ah-uid' src/styles/app.css
+! grep -q 'ah-shell__bar--row' src/styles/app.css
+! grep -q 'BASE64_IMAGE' src/lib/videoCover.js
+grep -q '## 〇、每次改动的铁律' AGENTS.md
+grep -q '一切以 GitHub 为准' AGENTS.md
+grep -q '挂在内置组件上的自定义类' AGENTS.md
+grep -q '首屏体积' README.md
+grep -q '2026-12-11 · 字典护栏' CHANGELOG.md
+node -e "const fs=require('fs');const c=fs.readFileSync('CHANGELOG.md','utf8');const d=(c.match(/### 2026-12-11/g)||[]).length;if(d!==1)process.exit(1);console.log('当天只有一条')"
+
+# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 css-order → compare → Merge。
