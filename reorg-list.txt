@@ -2,187 +2,70 @@
 #   MOVES / EDITS / NEWS / DELETES / CHECKS
 #
 # 仓库：genshin-guide
-# 清单名（workflow 里的 batch）：ep-ondemand   → 分支 reorg-ep-ondemand
-# 基准：main @ 9002e07
+# 清单名（workflow 里的 batch）：traveler-icon   → 分支 reorg-traveler-icon
+# 基准：main @ 4963528（ep-ondemand 已合并）
 #
-# 一、首屏体积：Element Plus 从全量引入改成按需引入
-#     之前 app.use(ElementPlus) + import 'element-plus/dist/index.css'，
-#     把 80 多个组件和整份主题 CSS 全打进首屏：index.js 1,086 KB（gzip 360 KB）、
-#     index.css 395 KB（gzip 56 KB），合计约 416 KB gzip。
-#     手机上走 GitHub Pages 时线路一慢，光下载就要十几秒。
+# 问题：图片字典里「旅行者」「旅行者·冰」两行变成无图。
 #
-#     改法：unplugin-vue-components + ElementPlusResolver，模板里用到哪个组件
-#     才打哪个，样式跟着组件走。实测 index.js → 341 KB（gzip 124 KB），
-#     index.css → 135 KB（gzip 21 KB），首屏约 145 KB，**少了七成**。
+# 原因：这一行只有立绘（art.file），头像走的是**仓库里的那张图**
+#   （public/images/gi/avatar/旅行者.webp，条目里存成 `file: "旅行者.webp"`）。
+#   而字典导出函数 litRow 只写了 card / art / bg 三个槽位，**漏了顶层的 file** ——
+#   于是每次在「图片字典」里点保存，这两行的头像字段就被写没了。
+#   字典里的 file 在某次保存（0e96c89 之后的那次上传）就已经丢了，
+#   只是页面一直没重建才没被注意。
 #
-# 二、两个容易踩的点，已经在代码里处理
-#     ① ElMessage / ElMessageBox 不在模板里，解析器管不到，样式要手工引
-#        （main.js 里那两行 element-plus/es/components/*/style/css）；
-#     ② 语言包：按需引入后没有 app.use(ElementPlus, { locale }) 了，
-#        改成在 App.vue 根节点包一层 <el-config-provider :locale="zhCn">，
-#        否则日期面板月份、组件空态文案会变英文。
+# 修法两处：
+#   ① litRow 补回 `if (row.file) p.push(...)`，以后保存不会再丢；
+#   ② 字典里把两个旅行者的 `file: "旅行者.webp"` 补回去（现在就能显示）。
+#
+# 头像地址 = config.folder[""] + file = images/gi/avatar/旅行者.webp，
+# 这个文件在仓库里是有的（30 KB），线上也 200。
+#
+# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 traveler-icon → compare → Merge。
 
 == MOVES ==
 
 == EDITS ==
-### package.json
+### src/composables/useImageDict.js
 <<<<
-    "@tailwindcss/vite": "4.3.3",
-    "@vitejs/plugin-vue": "^5.2.0",
-    "tailwindcss": "4.3.3",
-    "vite": "^6.0.0"
-  }
-}
+  if (row.title) p.push(`title: "${escJsLines(row.title)}"`)
+  if (row.en) p.push(`en: "${escJs(row.en)}"`)
+  if (row.url) p.push(`url: "${escJs(row.url)}"`)
+  if (row.alt) p.push('alt: true')
+  if (row.lock) p.push('lock: true')
+  if (row.nameLock) p.push('nameLock: true')
 >>>>
 <<<<
-    "@tailwindcss/vite": "4.3.3",
-    "@vitejs/plugin-vue": "^5.2.0",
-    "tailwindcss": "4.3.3",
-    "unplugin-vue-components": "^32.1.0",
-    "vite": "^6.0.0"
-  }
-}
+  if (row.title) p.push(`title: "${escJsLines(row.title)}"`)
+  if (row.en) p.push(`en: "${escJs(row.en)}"`)
+  if (row.url) p.push(`url: "${escJs(row.url)}"`)
+  /* 头像那格用仓库图时（旅行者）条目里只存文件名 file —— 以前漏了它，
+     结果一保存头像就丢，页面上那两行变成无图 */
+  if (row.file) p.push(`file: "${escJs(row.file)}"`)
+  if (row.alt) p.push('alt: true')
+  if (row.lock) p.push('lock: true')
+  if (row.nameLock) p.push('nameLock: true')
 >>>>
-### vite.config.js
-<<<<
-import { defineConfig } from 'vite'
-import vue from '@vitejs/plugin-vue'
-import tailwindcss from '@tailwindcss/vite'
-
-/* GitHub Pages 的项目页挂在 /genshin-guide/；换到根域名（EdgeOne 之类）时
-   构建环境里设 SITE_BASE=/ 即可，代码不用动。 */
->>>>
-<<<<
-import { defineConfig } from 'vite'
-import vue from '@vitejs/plugin-vue'
-import tailwindcss from '@tailwindcss/vite'
-import Components from 'unplugin-vue-components/vite'
-import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
-
-/* GitHub Pages 的项目页挂在 /genshin-guide/；换到根域名（EdgeOne 之类）时
-   构建环境里设 SITE_BASE=/ 即可，代码不用动。 */
->>>>
-### vite.config.js
+### public/shared/image-dict.js
 <<<<
 
-export default defineConfig({
-  base: BASE,
-  plugins: [sharedPathFix(), sharedModules(), assetList(), vue(), tailwindcss()],
-  build: {
-    outDir: 'dist',
-    target: 'es2020',
+  /* ============ 角色 ============ */
+  characters: {
+    "旅行者": { name: "旅行者", star: 5, order: 1, card: { key: "Ysxf6" }, art: { file: "001.旅行者.webp" } },
+    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, card: { key: "Ysxf6" }, art: { file: "001.旅行者·冰.webp" } },
+    "安柏": { name: "安柏", key: "Ambor", star: 4, order: 2, card: { key: "Ambor" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/6f0ef40157e95b0d59455c12f4d3f270_6966278935690800707.png" } },
+    "凯亚": { name: "凯亚", key: "Kaeya", star: 4, order: 3, card: { key: "Kaeya" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/cbce61ef1ee5586c4e77b2070348685f_2003673786618101140.png" } },
+    "丽莎": { name: "丽莎", key: "Lisa", star: 4, order: 4, card: { key: "Lisa" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/43922f5162840c215638affedad0459a_3369229991804918602.png" } },
 >>>>
 <<<<
 
-export default defineConfig({
-  base: BASE,
-  plugins: [
-    sharedPathFix(),
-    sharedModules(),
-    assetList(),
-    vue(),
-    /* 按需引入 Element Plus：模板里用到哪个组件就只打进哪个，样式跟着进。
-       全量 app.use(ElementPlus) 会把 80 多个组件和整份 CSS 全打进来（约 1.1 MB）。 */
-    Components({ resolvers: [ElementPlusResolver()] }),
-    tailwindcss(),
-  ],
-  build: {
-    outDir: 'dist',
-    target: 'es2020',
->>>>
-### src/main.js
-<<<<
-import { createApp } from 'vue'
-import ElementPlus from 'element-plus'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import 'element-plus/dist/index.css'
-import 'element-plus/theme-chalk/dark/css-vars.css'
-import App from './App.vue'
-import { router } from './router.js'
-import './styles/app.css'
->>>>
-<<<<
-import { createApp } from 'vue'
-import 'element-plus/theme-chalk/dark/css-vars.css'
-/* 用到的两个「函数式」API 不在模板里，样式要自己引 */
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import App from './App.vue'
-import { router } from './router.js'
-import './styles/app.css'
->>>>
-### src/main.js
-<<<<
-
-const app = createApp(App)
-
-/* EP 默认是英文：日期面板的月份 / 星期、各组件自带空态与加载文案都会是英文。
-   装中文语言包，全站一次到位（我们自己写的文案本来就是中文，不受影响）。 */
-app.use(ElementPlus, { locale: zhCn })
-
-app.config.errorHandler = (err) => {
-  showFatal(err?.stack || err?.message || String(err))
-}
->>>>
-<<<<
-
-const app = createApp(App)
-
-/* 中文语言包没法和 app.use(ElementPlus) 一起装了 —— 按需引入后不注册整套组件，
-   语言包改成在 App.vue 根部用 <el-config-provider :locale> 注入。 */
-app.config.errorHandler = (err) => {
-  showFatal(err?.stack || err?.message || String(err))
-}
->>>>
-### src/App.vue
-<<<<
-<script setup>
-import { ref } from 'vue'
-import AppNav from './components/AppNav.vue'
-import AppDrawer from './components/AppDrawer.vue'
-import FrameLayer from './components/FrameLayer.vue'
->>>>
-<<<<
-<script setup>
-import { ref } from 'vue'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import AppNav from './components/AppNav.vue'
-import AppDrawer from './components/AppDrawer.vue'
-import FrameLayer from './components/FrameLayer.vue'
->>>>
-### src/App.vue
-<<<<
-</script>
-
-<template>
-  <div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)] bg-canvas">
-    <AppNav @open-menu="drawerOpen = true" />
-    <AppDrawer v-model="drawerOpen" />
->>>>
-<<<<
-</script>
-
-<template>
-  <!-- EP 默认英文：日期面板的月份 / 星期、组件自带空态文案都是英文。
-       按需引入后没有 app.use(ElementPlus)，语言包在根节点注入一次即可。 -->
-  <el-config-provider :locale="zhCn">
-  <div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)] bg-canvas">
-    <AppNav @open-menu="drawerOpen = true" />
-    <AppDrawer v-model="drawerOpen" />
->>>>
-### src/App.vue
-<<<<
-      <FrameLayer />
-    </main>
-  </div>
-</template>
->>>>
-<<<<
-      <FrameLayer />
-    </main>
-  </div>
-  </el-config-provider>
-</template>
+  /* ============ 角色 ============ */
+  characters: {
+    "旅行者": { name: "旅行者", star: 5, order: 1, file: "旅行者.webp", card: { key: "Ysxf6" }, art: { file: "001.旅行者.webp" } },
+    "旅行者·冰": { name: "旅行者·冰", star: 5, order: 1, file: "旅行者.webp", card: { key: "Ysxf6" }, art: { file: "001.旅行者·冰.webp" } },
+    "安柏": { name: "安柏", key: "Ambor", star: 4, order: 2, card: { key: "Ambor" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/6f0ef40157e95b0d59455c12f4d3f270_6966278935690800707.png" } },
+    "凯亚": { name: "凯亚", key: "Kaeya", star: 4, order: 3, card: { key: "Kaeya" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/cbce61ef1ee5586c4e77b2070348685f_2003673786618101140.png" } },
+    "丽莎": { name: "丽莎", key: "Lisa", star: 4, order: 4, card: { key: "Lisa" }, art: { url: "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/43922f5162840c215638affedad0459a_3369229991804918602.png" } },
 >>>>
 
 == NEWS ==
@@ -190,17 +73,10 @@ import FrameLayer from './components/FrameLayer.vue'
 == DELETES ==
 
 == CHECKS ==
-grep -q 'unplugin-vue-components' package.json
-grep -q 'ElementPlusResolver' vite.config.js
-grep -q 'Components({ resolvers' vite.config.js
-! grep -q "import ElementPlus from 'element-plus'" src/main.js
-! grep -q "element-plus/dist/index.css" src/main.js
-! grep -qE '^app\.use\(ElementPlus' src/main.js
-grep -q 'message/style/css' src/main.js
-grep -q 'message-box/style/css' src/main.js
-grep -q 'el-config-provider' src/App.vue
-grep -q 'zhCn' src/App.vue
-grep -q 'dark/css-vars.css' src/main.js
-node -e "const p=require('./package.json');if(!p.devDependencies['unplugin-vue-components'])process.exit(1);if(!p.dependencies['element-plus'])process.exit(1);console.log('依赖 ok')"
-
-# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 ep-ondemand → compare → Merge。
+grep -q 'if (row.file) p.push' src/composables/useImageDict.js
+grep -q 'file: "旅行者.webp"' public/shared/image-dict.js
+node -e "const fs=require('fs');const w={};new Function('window',fs.readFileSync('public/shared/image-dict.js','utf8'))(w);const c=w.IMAGE_DICT.characters;if(!c['旅行者'].file||!c['旅行者·冰'].file)process.exit(1);if(c['旅行者'].file!=='旅行者.webp')process.exit(1);if(!c['旅行者'].card||!c['旅行者'].art)process.exit(1);console.log('两行头像都在',c['旅行者'].file)"
+node -e "const fs=require('fs');const s=fs.readFileSync('public/shared/image-dict.js','utf8');const n=(s.match(/file: \"旅行者\.webp\"/g)||[]).length;if(n!==2)process.exit(1);console.log('补了',n,'行')"
+grep -q 'litRow' src/composables/useImageDict.js
+grep -q 'TRAVELER_ICON' src/composables/useImageDict.js
+test -f public/images/gi/avatar/旅行者.webp
