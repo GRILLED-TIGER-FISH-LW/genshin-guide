@@ -15,7 +15,7 @@
  * ========================================================================= */
 
 import assets from 'virtual:gg-assets'
-import { loadGlobalScript } from '../composables/useData.js'
+import { loadGlobalScript, loadImageDict } from '../composables/useData.js'
 import { inkBox, inkDy } from './ink.js'
 
 export const W = 3840
@@ -289,7 +289,7 @@ let imageLibTask = null
 function imageLib() {
   if (!imageLibTask) {
     imageLibTask = (async () => {
-      await loadGlobalScript('shared/image-dict.js', 'IMAGE_DICT')
+      await loadImageDict()
       await loadGlobalScript('shared/image-loader.js', 'IMAGE_LIB')
       return window.IMAGE_LIB
     })().catch((err) => {

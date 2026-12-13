@@ -1,4 +1,33 @@
+/* 图片字典在构建时原样打一份进主包：GitHub Pages 在国内经常拉不动，
+   运行时再去请求 shared/image-dict.js 就是「载入点了没反应 / 全站无图」。
+   网络拿不到时直接执行这份文本，和仓库里那份逐字一致（?raw 不转译）。 */
+import dictRaw from '../../public/shared/image-dict.js?raw'
+
 const cache = new Map()
+
+function withTimeout(task, ms) {
+  return Promise.race([
+    task,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('加载超时')), ms)),
+  ])
+}
+
+/* 兜底：把打包进来的字典文本跑一遍，仍然写 window.IMAGE_DICT */
+export function loadImageDictFallback() {
+  if (!window.IMAGE_DICT) new Function(dictRaw)()
+  if (!window.IMAGE_DICT) throw new Error('字典兜底失败')
+  return window.IMAGE_DICT
+}
+
+/* 统一入口：先走网络（6 秒），失败就用构建时那份 */
+export async function loadImageDict() {
+  if (window.IMAGE_DICT) return window.IMAGE_DICT
+  try {
+    return await withTimeout(loadGlobalScript('shared/image-dict.js', 'IMAGE_DICT'), 6000)
+  } catch (e) {
+    return loadImageDictFallback()
+  }
+}
 
 /**
  * 从 public/ 加载「挂全局变量」的数据脚本，同一 src 只请求一次。

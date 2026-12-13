@@ -1,7 +1,7 @@
 import { computed, reactive, ref, shallowRef, toRaw } from 'vue'
 import { STAR_COLORS } from 'virtual:gg-image-lib'
 import { useToast } from './useToast.js'
-import { loadGlobalScript } from './useData.js'
+import { loadGlobalScript, loadImageDictFallback } from './useData.js'
 
 /* =========================================================================
  * 图片字典 · 域逻辑
@@ -515,6 +515,10 @@ function migrateRow(row, type) {
     if (r) row.url = r
   }
   row.key = codeFrom(row.key, type)
+  /* 角色头像：有代号就以代号为准。老草稿里的 file 多半指向早就删掉的
+     本地图（仓库里只剩旅行者一张），留着它会把源图整个挡住 ——
+     旅行者没有代号，file 照旧保留。 */
+  if (type === 'characters' && row.key && row.file) delete row.file
 
   /* 仓库里的图：地址正好落在本分类这一格的文件夹里 → 只留文件名 */
   const dir0 = slotFolder(type, '')
@@ -616,6 +620,9 @@ export function useImageDict() {
 
   const orderToName = {}
   const nameToOrder = {}
+  /* 中文名 → 头像代号：老草稿里 file 指向的本地图早就不在了，
+     只要名字还在字典里，就还能靠这张表把源图找回来 */
+  const nameToKey = {}
   /* 代号 / 小写代号 / id / 'n:中文名' / 'r:英文名' / 'c:名片代号' → API 原始条目 */
   const amberIndex = {}
   /* { byRoute, byCode } —— 名片表索引，只收 bond 类 */
@@ -679,12 +686,14 @@ export function useImageDict() {
 
       for (const k of Object.keys(orderToName)) delete orderToName[k]
       for (const k of Object.keys(nameToOrder)) delete nameToOrder[k]
+      for (const k of Object.keys(nameToKey)) delete nameToKey[k]
 
       for (const [key, item] of Object.entries(dict)) {
         const name = item.name || key
         const order = parseInt(item.order, 10)
         if (!order || !name) continue
         nameToOrder[name] = order
+        if (item.key) nameToKey[name] = item.key
         if (!orderToName[order]) orderToName[order] = name
       }
     } catch (e) {
@@ -715,7 +724,15 @@ export function useImageDict() {
 
   async function fetchDict() {
     delete window.IMAGE_DICT
-    return loadGlobalScript(`${DICT_SRC}?t=${Date.now()}`, 'IMAGE_DICT')
+    try {
+      /* 载入要新鲜度，所以带时间戳；网络 6 秒不回就退回打包时那份 */
+      return await Promise.race([
+        loadGlobalScript(`${DICT_SRC}?t=${Date.now()}`, 'IMAGE_DICT'),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('加载超时')), 6000)),
+      ])
+    } catch (e) {
+      return loadImageDictFallback()
+    }
   }
 
   async function loadDict() {
@@ -866,6 +883,30 @@ export function useImageDict() {
   function slotSrc(type, row, slot = '') {
     if (!row) return { src: '', alt: '' }
     if (!slot) {
+      if (type === 'characters') {
+        /* 手填的任意链接优先；落在仓库头像目录里的旧链接不算手填 ——
+           那是老草稿的残留，下面按代号 / 名字找源图 */
+        const dir0 = slotFolder(type, '')
+        const stale = !!row.url && !!dir0 &&
+          (row.url.startsWith(dir0) || row.url.includes('/images/gi/avatar/'))
+        if (row.url && !stale) return { src: row.url, alt: '' }
+
+        /* 代号优先于本地文件名：仓库里只剩旅行者一张头像，老草稿里
+           别人的 file 全是空指针；没有 key 就按中文名从字典里找一个 */
+        const code = row.key || nameToKey[row.name] || ''
+        if (code) {
+          const useAlt = hasAlt(type, '') && !!row.alt
+          return {
+            src: joinSrc(srcOf(type, '', useAlt), code),
+            alt: joinSrc(srcOf(type, '', !useAlt), code),
+          }
+        }
+
+        if (row.file) return { src: joinFile(type, '', row.file), alt: '' }
+        if (row.url) return { src: row.url, alt: '' }
+        return { src: '', alt: '' }
+      }
+
       if (row.file) return { src: joinFile(type, '', row.file), alt: '' }
       if (row.url) return { src: row.url, alt: '' }
       const useAlt = hasAlt(type, '') && !!row.alt

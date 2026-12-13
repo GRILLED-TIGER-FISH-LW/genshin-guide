@@ -1,5 +1,14 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import Home from './views/Home.vue'
+/* 全部静态引入：不分包。GitHub Pages 在国内时好时坏，分包一被墙
+   就是「菜单点不动」—— 点一下才去拉那个分块，拉不到就什么都不发生。
+   打进主包后，只要页面成功打开过一次，之后菜单、字典都不用再联网。 */
+import CharacterGuide from './views/CharacterGuide.vue'
+import ImageDict from './views/ImageDict.vue'
+import VideoCover from './views/VideoCover.vue'
+import CollectionCover from './views/CollectionCover.vue'
+import ArtCrop from './views/ArtCrop.vue'
+import Achievement from './views/Achievement.vue'
 
 /* =========================================================================
  * 工具清单 —— 唯一真源。
@@ -20,7 +29,7 @@ export const TOOLS = [
     icon: 'solar:user-id',
     /* 已搬进 SPA：用真组件，不再走 iframe。
        故意不给 frame —— FrameLayer 只认 frame，会自动跳过它 */
-    component: () => import('./views/CharacterGuide.vue'),
+    component: CharacterGuide,
   },
   {
     key: 'image-dict',
@@ -28,7 +37,7 @@ export const TOOLS = [
     icon: 'solar:book',
     /* 已搬进 SPA：用真组件，不再走 iframe。
        故意不给 frame —— FrameLayer 只认 frame，会自动跳过它 */
-    component: () => import('./views/ImageDict.vue'),
+    component: ImageDict,
   },
   {
     key: 'video-cover',
@@ -39,12 +48,12 @@ export const TOOLS = [
       {
         key: 'video',
         label: '视频封面',
-        component: () => import('./views/VideoCover.vue'),
+        component: VideoCover,
       },
       {
         key: 'collection',
         label: '合集封面',
-        component: () => import('./views/CollectionCover.vue'),
+        component: CollectionCover,
       },
     ],
   },
@@ -59,12 +68,12 @@ export const TOOLS = [
       {
         key: 'crop',
         label: '立绘裁切',
-        component: () => import('./views/ArtCrop.vue'),
+        component: ArtCrop,
       },
       {
         key: 'achievement',
         label: '成就制作',
-        component: () => import('./views/Achievement.vue'),
+        component: Achievement,
       },
     ],
   },
