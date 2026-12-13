@@ -18,9 +18,9 @@ on:
   workflow_dispatch:
     inputs:
       batch:
-        description: 清单名（会建 reorg-<名字> 分支）
-        required: true
-        default: reorg
+        description: 清单名（留空 = 从清单头部的「# 清单名：」自动读）
+        required: false
+        default: ''
       list:
         description: 清单文件路径
         required: true
@@ -191,6 +191,16 @@ jobs:
         run: |
           set -euo pipefail
           B="${{ inputs.batch }}"
+          if [ -z "$B" ]; then
+            B=$(grep -m1 -oP '^#\s*清单名[:：]\s*\K[^\s→]+' "${{ inputs.list }}" || true)
+          fi
+          if [ -z "$B" ]; then
+            echo "中止：清单头部没有「# 清单名：xxx」，也没有手填"
+            exit 1
+          fi
+          case "$B" in
+            *[!A-Za-z0-9._-]*) echo "中止：清单名只能用字母 / 数字 / . _ - ：$B"; exit 1 ;;
+          esac
           git config user.name "reorg-bot"
           git config user.email "reorg-bot@users.noreply.github.com"
           git commit -m "reorg: $B"
