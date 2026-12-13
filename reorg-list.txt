@@ -1,867 +1,56 @@
 # 清单文件：给 .github/workflows/reorg.yml 读的。五段，每段开头一行 == 段名 ==。
 #
 # 仓库：genshin-guide
-# 清单名：dict-sync   → 分支 reorg-dict-sync
-# 基准：main @ 9adbef4
+# 清单名：check-ui   → 分支 reorg-check-ui
+# 基准：main @ 77e0f89
 #
-# 一份清单包含代码 + 字典 + 文档；全部 EDITS 现有文件，不新建。
-#   ① 武器新条目：头像 / 立绘一起自动载入
-#   ② 角色：从源匹配会新增（旅行者 / 奇偶除外），新角色排末尾；
-#      旧角色 name / key / card / star 差异弹窗确认，order 永远不动
-#   ③ 改角色名不再退回列表（选中存行对象引用）
-#   ④ 详情栏显示「字典键 + 头像代号」
-#   ⑤ 日志 diff 按识别码；图源自检默认收起
-#   · 字典补青枰 / 萍末、13518 / 13519
-#   · AGENTS 第 4 条「严禁多余步骤」；CHANGELOG 2026-12-13
+# 只改「图源自检」面板的排版，不碰其它功能：
+#   · 整句结论塞在 el-collapse 标题里，EP 的 .el-collapse-item__title（min-width:auto）
+#     不会省略，把弹窗横向撑破、正文贴边
+#   → 改成自写折叠：标题只留一句短状态，长结论只在正文出现一次
+#   · 正文补 px-3，全程 min-w-0 / break-words；分节间距重排
+#   · README / CHANGELOG（并入 2026-12-13 当天那条）/ AGENTS 的移动端坑
 
 == MOVES ==
 
 == EDITS ==
-### src/composables/useImageDict.js
+### src/views/ImageDict.vue
 <<<<
-import { computed, reactive, ref } from 'vue'
+  ArrowLeft,
+  Delete,
 >>>>
 <<<<
-import { computed, reactive, ref, shallowRef, toRaw } from 'vue'
->>>>
-### src/composables/useImageDict.js
-<<<<
-const OFFICIAL_TRAVELER_RE = /^UI_AvatarIcon_Player(Boy|Girl)/i
->>>>
-<<<<
-const OFFICIAL_TRAVELER_RE = /^UI_AvatarIcon_Player(Boy|Girl)/i
-/* 奇偶是拆包里的占位角色（MannequinBoy / MannequinGirl），不进字典 */
-const PLACEHOLDER_RE = /^奇偶/
->>>>
-### src/composables/useImageDict.js
-<<<<
-      .filter((it) => it.key)
->>>>
-<<<<
-      .filter((it) => identOf(type, it))
->>>>
-### src/composables/useImageDict.js
-<<<<
-      /* 字典键 = 识别码：角色是代号；武器 / 圣遗物 / 怪物是 ID（同一张图可能有好几条） */
->>>>
-<<<<
-      /* 字典键 = 识别码：角色是中文名；武器 / 圣遗物 / 怪物是 ID（同一张图可能有好几条） */
->>>>
-### src/composables/useImageDict.js
-<<<<
-   老字典没有 art 这一格，载入时补上；新增武器也走这里。 */
-function ensureArt(type, row) {
-  if (type === 'weapons' && row.key && !row.art) row.art = { key: row.key, url: '' }
->>>>
-<<<<
-   老字典没有 art 这一格，载入时补上；新增 / 同步 / 改头像代号也走这里。
-   oldKey 是改之前的头像代号：立绘记的也是旧代号才跟着换，
-   手填过 url / file 或故意写了另一个 key 的，不动。 */
-function ensureArt(type, row, oldKey = '') {
-  if (type !== 'weapons' || !row.key) return false
-  const art = row.art
-  if (art && (art.url || art.file)) return false
-  if (!art) {
-    row.art = { key: row.key, url: '' }
-    if (row.alt) row.art.alt = true
-    return true
-  }
-  /* 有 key 且和旧头像代号对不上 → 视为手改，别覆盖 */
-  if (art.key && oldKey && art.key !== oldKey) return false
-  if (art.key !== row.key) {
-    art.key = row.key
-    return true
-  }
-  return false
->>>>
-### src/composables/useImageDict.js
-<<<<
-  const activeKey = ref('')
->>>>
-<<<<
-  const activeRef = shallowRef(null)
->>>>
-### src/composables/useImageDict.js
-<<<<
-  /* 选中行按识别码找（角色 = 代号，圣遗物 / 武器 / 怪物 = ID）：
-     怪物同一个图标代号常被好几条共用，按代号找会选错行。 */
-  const activeRow = computed(
-    () => data[tab.value].find((r) => identOf(tab.value, r) === activeKey.value) || null,
-  )
->>>>
-<<<<
-  /* 选中按「行对象引用」存，不按识别码。
-     角色识别码 = 中文名、武器 / 圣遗物 = 编号，都是可编辑字段；
-     如果按识别码找，名字删一个字 / 编号一改，activeRow 立刻变 null，
-     详情栏的 v-if 一关，手机端就像「弹回列表」。
-     这里只保存对象引用，activeKey 退化成展示用的派生值。 */
-  const activeRow = computed(() => {
-    const row = activeRef.value
-    return row && data[tab.value].includes(row) ? row : null
-  })
-
-  const activeKey = computed(() =>
-    activeRow.value ? identOf(tab.value, activeRow.value) : '',
-  )
-
-  /* 从响应式数组里取回代理对象：addItem 之类的局部变量可能是原始对象，
-     直接塞进 activeRef 会让后续改名不触发视图更新。 */
-  function setActive(row) {
-    if (!row) {
-      activeRef.value = null
-      return
-    }
-    const list = data[tab.value]
-    const i = list.findIndex((r) => r === row || toRaw(r) === toRaw(row))
-    activeRef.value = i >= 0 ? list[i] : null
-  }
-
-  function clearActive() {
-    activeRef.value = null
-  }
->>>>
-### src/composables/useImageDict.js
-<<<<
-    /* 先记下旧身份：序号一改，非角色的 identOf（= 序号）就变了，
-       不跟着挪的话 activeRow 按旧身份找不到行，详情栏会被 v-if 关掉 */
-    const oldIdent = identOf(tab.value, row)
->>>>
-<<<<
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-      /* 武器 / 圣遗物：序号就是编号，也就是身份，直接写 */
->>>>
-<<<<
-      /* 武器 / 圣遗物：序号就是编号，直接写 */
->>>>
-### src/composables/useImageDict.js
-<<<<
-    if (activeKey.value === oldIdent && activeKey.value !== identOf(tab.value, row)) {
-      activeKey.value = identOf(tab.value, row)
-    }
-
-    markDirty()
->>>>
-<<<<
-    markDirty()
-  }
-
-  /* 改名字时沿用旧规则：另一条已经有这个名字就用它的序号，
-     否则查字典序号表；都没有就保持当前序号。 */
-  function findOrderByName(name, exclude) {
-    if (!name) return 0
-    const hit = data.characters.find((r) => r !== exclude && r.name === name && r.order)
-    return hit ? hit.order : nameToOrder[name] || 0
->>>>
-### src/composables/useImageDict.js
-<<<<
-    if (identOf(tab.value, row) === activeKey.value) activeKey.value = ''
->>>>
-<<<<
-    if (activeRef.value && toRaw(activeRef.value) === toRaw(row)) clearActive()
->>>>
-### src/composables/useImageDict.js
-<<<<
-    data[tab.value] = data[tab.value].filter((r) => r.local)
-    activeKey.value = ''
->>>>
-<<<<
-    data[tab.value] = data[tab.value].filter((r) => r.local)
-    clearActive()
->>>>
-### src/composables/useImageDict.js
-<<<<
-    activeKey.value = row ? identOf(tab.value, row) : ''
->>>>
-<<<<
-    setActive(row)
->>>>
-### src/composables/useImageDict.js
-<<<<
-  /* 让选中重新指到这行。代号（角色）/ 序号（其余分类）一改，身份就变了，
-     activeRow 会按旧身份找不到行、详情栏被 v-if 关掉 ——
-     表现就是「内容一更新，界面弹回列表」。所以每次改完都要 reselect 一次。 */
-  function reselect(row) {
-    if (row) activeKey.value = identOf(tab.value, row)
->>>>
-<<<<
-  /* 选中按对象引用存，改完名字 / 编号只要还是同一行，详情栏就不会关。
-     保留这个函数是给界面「改完顺手补」的调用点一个统一入口。 */
-  function reselect(row) {
-    if (row) setActive(row)
->>>>
-### src/composables/useImageDict.js
-<<<<
-    return row[slot]
->>>>
-<<<<
-    return row[slot]
-  }
-
-  /* 头像代号换了：名片如果原来只是「跟头像同名」（Ambor → Ambor），
-     一起换；不同名（绮良良 Momoka / Kirara）或手填了 url / file 的不动。 */
-  function syncCardKey(row, oldKey) {
-    const card = row.card
-    if (!card || card.url || card.file || !card.key) return false
-    if (!oldKey || card.key !== oldKey) return false
-    card.key = row.key
-    return true
->>>>
-### src/composables/useImageDict.js
-<<<<
-    /* 角色：代号就是身份，不能重复；三个分类：身份是 ID，同一张图可以被好几条共用 */
->>>>
-<<<<
-    /* 角色：头像代号不能重复；三个分类：身份是 ID，同一张图可以被好几条共用 */
->>>>
-### src/composables/useImageDict.js
-<<<<
-      /* 只有角色：身份就是代号，换代号时把选中一起带过去 */
-      if (type === 'characters' && activeKey.value === oldKey) activeKey.value = code
->>>>
-<<<<
-      /* 武器立绘跟头像同一个代号；角色名片同名时一起换 */
-      ensureArt(type, row, oldKey)
-      if (type === 'characters') syncCardKey(row, oldKey)
->>>>
-### src/composables/useImageDict.js
-<<<<
-        if (OFFICIAL_TRAVELER_RE.test(item.icon)) {
->>>>
-<<<<
-        /* 只排除官方旅行者（字典里是两条自制条目）和拆包占位角色；
-           其余全部收下 —— 新角色直接新增，旧角色在合并阶段再确认差异 */
-        if (OFFICIAL_TRAVELER_RE.test(item.icon) || PLACEHOLDER_RE.test(item.name)) {
->>>>
-### src/composables/useImageDict.js
-<<<<
-        if (!nameToOrder[item.name]) return /* 软排除：只不加 */
->>>>
-<<<<
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-      /* 识别码：角色是代号；武器 / 圣遗物 / 怪物是 **ID** ——
->>>>
-<<<<
-      /* 识别码：角色是头像代号（合并时再换成中文名）；武器 / 圣遗物 / 怪物是 **ID** ——
->>>>
-### src/composables/useImageDict.js
-<<<<
-    if (f.card) row.card = { ...f.card }
->>>>
-<<<<
-    if (f.card) row.card = { ...f.card }
-    /* 新角色排到末尾：序号是手排的，不能让源里的 0 把它顶到最前面 */
-    if (type === 'characters' && !row.order) row.order = nextOrder(type)
->>>>
-### src/composables/useImageDict.js
-<<<<
-    activeKey.value = identOf(type, row)
->>>>
-<<<<
-    setActive(row)
->>>>
-### src/composables/useImageDict.js
-<<<<
-    toast.success(
-      type === 'characters' && !row.order
-        ? `已加入「${row.name}」（序号表里没有，序号 0）`
-        : `已加入「${row.name}」`,
-    )
->>>>
-<<<<
-    toast.success(`已加入「${row.name}」`)
->>>>
-### src/composables/useImageDict.js
-<<<<
-          activeKey.value = identOf('monsters', same)
->>>>
-<<<<
-          setActive(same)
->>>>
-### src/composables/useImageDict.js
-<<<<
-        activeKey.value = identOf('monsters', row)
->>>>
-<<<<
-        setActive(row)
->>>>
-### src/composables/useImageDict.js
-<<<<
-        data[tab.value].push({ key, name: isUrl ? '' : one, order: 0, star: null, local: true })
-        markDirty()
->>>>
-<<<<
-        const row = {
-          key,
-          name: isUrl ? '' : one,
-          order: tab.value === 'characters' ? nextOrder(tab.value) : 0,
-          star: null,
-          local: true,
-        }
-        ensureArt(tab.value, row)
-        data[tab.value].push(row)
-        markDirty()
-        setActive(row)
-        /* 角色：源里没有也可能是源表还没收录，选中后立刻按代号补一次名片 */
-        if (tab.value === 'characters') await hydrate(row, 'avatar')
->>>>
-### src/composables/useImageDict.js
-<<<<
-      const row = { key, name: '', order: 0, star: type === 'monsters' ? null : 5 }
->>>>
-<<<<
-      const row = {
-        key,
-        name: '',
-        order: type === 'characters' ? nextOrder(type) : 0,
-        star: type === 'monsters' ? null : 5,
-      }
->>>>
-### src/composables/useImageDict.js
-<<<<
-      if (!code) row.url = repo || url
->>>>
-<<<<
-      if (!code) row.url = repo || url
-      ensureArt(type, row)
->>>>
-### src/composables/useImageDict.js
-<<<<
-
-    TYPES.forEach((type) => {
-      const merged = {}
-      const byIdent = {}
-      const byName = {}
->>>>
-<<<<
-
-    /* 同步可能把当前选中的行换掉（data 整个重建），先记住旧识别码，末尾再选回来 */
-    const keepIdent = activeKey.value
-
-    TYPES.forEach((type) => {
-      const merged = {}
-      const byIdent = {}
-      const byName = {}
-      const byKey = {}
-      const byEn = {}
->>>>
-### src/composables/useImageDict.js
-<<<<
-        if (row.name && !byName[row.name]) byName[row.name] = row
-      })
-
-      /* 强制存在的条目（旅行者那两行）：本地已经有同 key 的行就完全不动 */
-      ;(FORCED_LOCAL[type] || []).forEach((row) => {
-        const id = identOf(type, row)
-        if (!id || byIdent[id]) return
-        byIdent[id] = row
-        if (row.name && !byName[row.name]) byName[row.name] = row
-      })
-
-      /* 1. 每个源条目：先按识别码找本地行（角色 = 代号，武器 / 圣遗物 / 怪物 = ID），
-            找不到再按名字找（代号被手改过也认得出）。
-            找到就合并 —— 你手填的槽位留着，其余字段跟源走 */
->>>>
-<<<<
-        if (row.name && !byName[row.name]) byName[row.name] = row
-        if (row.key && !byKey[row.key]) byKey[row.key] = row
-        if (type === 'characters' && row.en) byEn[row.en] = row
-      })
-
-      /* 强制存在的条目（旅行者那两行）：本地已经有同 key 的行就完全不动 */
-      ;(FORCED_LOCAL[type] || []).forEach((row) => {
-        const id = identOf(type, row)
-        if (!id || byIdent[id]) return
-        byIdent[id] = row
-        if (row.name && !byName[row.name]) byName[row.name] = row
-      })
-
-      /* 新角色排到末尾，不插入、不重编已有手排顺序 */
-      let nextCharOrder = 1 + (data[type] || []).reduce((max, r) => Math.max(max, r.order || 0), 0)
-
-      /* 1. 每个源条目：先按识别码找本地行（角色 = 昵称可能改过，再按头像代号找），
-            找不到再按名字找。找到就合并 —— 手填的槽位留着，其余按下面规则走 */
->>>>
-### src/composables/useImageDict.js
-<<<<
-        const prev = byIdent[idKey] || (item.name ? byName[item.name] : null)
->>>>
-<<<<
-        const prev =
-          byIdent[idKey] ||
-          (item.name ? byName[item.name] : null) ||
-          (type === 'characters' ? byKey[idKey] || byEn[item.en] : null)
->>>>
-### src/composables/useImageDict.js
-<<<<
-          if (item.source === 'amber') row.alt = true
->>>>
-<<<<
-          if (item.source === 'amber') row.alt = true
-          /* 角色新行直接排到最末尾；武器 / 圣遗物用源里的编号 */
-          if (type === 'characters') row.order = nextCharOrder++
-          ensureArt(type, row)
->>>>
-### src/composables/useImageDict.js
-<<<<
-        if (item.name) next.name = item.name
-        if (item.en) next.en = item.en
-        if (item.star != null) next.star = item.star
-        if (item.order) next.order = item.order
-
-        /* 头像槽：带 url / alt 就留你的。
-           角色的身份是代号 → 代号和源不一样就是另一条，先留你的并记冲突；
-           武器 / 圣遗物 / 怪物的身份是 ID（下面 merged 也是按 ID 存的），
-           key 只是拼图用的图标代号，同一个 ID 就是同一条，不存在这种冲突 */
-        if (type === 'characters' && prev.key !== idKey) {
->>>>
-<<<<
-
-        const pushDiff = (field, mine, theirs) => {
->>>>
-### src/composables/useImageDict.js
-<<<<
-            rowKey: prev.key,
-            name: prev.name || item.name || '',
-            slot: '',
-            mine: prev.key,
-            theirs: idKey,
->>>>
-<<<<
-            rowIdent: identOf(type, prev),
-            rowKey: prev.key || '',
-            name: prev.name || item.name || '',
-            field,
-            mine: mine ?? '',
-            theirs: theirs ?? '',
->>>>
-### src/composables/useImageDict.js
-<<<<
-        /* 名片槽：带 url / alt 就留你的；代号和源不一样就记冲突、先留你的；
-           其余情况以源为准 —— 这一条以前漏了，导致名片永远填不进去 */
-        if (prev.card?.url || prev.card?.alt) {
-          next.card = { ...prev.card }
-        } else if (prev.card?.key && item.card?.key && prev.card.key !== item.card.key) {
-          conflicts.push({
-            type,
-            rowKey: prev.key,
-            name: prev.name || item.name || '',
-            slot: 'card',
-            mine: prev.card.key,
-            theirs: item.card.key,
-          })
-          next.card = { ...prev.card }
-        } else if (item.card) {
-          next.card = { ...item.card }
->>>>
-<<<<
-        if (type === 'characters') {
-          /* 名字：空着就补；和源不一样先留你的，弹窗确认 */
-          if (!next.name && item.name) next.name = item.name
-          else if (item.name && next.name !== item.name) pushDiff('name', next.name, item.name)
-
-          /* 头像代号：空着就补；不一样先留你的，弹窗确认 */
-          if (!next.key && item.key) next.key = item.key
-          else if (item.key && next.key !== item.key) pushDiff('key', next.key, item.key)
-
-          /* 名片：手填 url / file / 手动切备用源的一律不动；
-             空着补源；代号不一样先留你的，弹窗确认 */
-          const cardManual = !!(next.card && (next.card.url || next.card.file || next.card.alt))
-          if (cardManual) {
-            /* keep */
-          } else if (!next.card) {
-            if (item.card) next.card = { ...item.card }
-          } else if (!next.card.key) {
-            if (item.card) next.card = { ...item.card }
-          } else if (item.card?.key && next.card.key !== item.card.key) {
-            pushDiff('card', next.card.key, item.card.key)
-          }
-
-          /* 星级：空着补源；不一样也先确认 */
-          if (next.star == null && item.star != null) next.star = item.star
-          else if (item.star != null && next.star !== item.star) pushDiff('star', next.star, item.star)
-
-          /* 序号永远不动：角色顺序是手排的 */
-          if (item.en) next.en = item.en
-        } else {
-          if (item.name) next.name = item.name
-          if (item.en) next.en = item.en
-          if (item.star != null) next.star = item.star
-          if (item.order) next.order = item.order
-          /* 武器 / 圣遗物：key 只是拼图代号，源是唯一真源；立绘跟着走 */
-          if (item.key) next.key = item.key
-          ensureArt(type, next, prev.key)
->>>>
-### src/composables/useImageDict.js
-<<<<
-    })
-
-    /* ---- 源里没有的角色（未实装）：同步补不到名片，这里按「代号同名代换」再试一次 ---- */
-    const holes = data.characters.filter((r) => r.key && missingCard(r))
-    if (holes.length) {
-      busy.value = `正在补名片（${holes.length} 条）…`
-      for (const row of holes) {
-        if (await cardOk(row.key)) {
-          row.card = { key: row.key, url: '' }
-          markDirty()
-        }
-      }
-    }
-
-    /* ---- 立绘：从图片字典灌进来 ----
-       「有差异就更新」：字典是立绘的唯一来源，要改某张图就改字典。
-       按名字对；名字对不上、而这个序号只有一个角色时才退到按序号对。 */
-    busy.value = '正在导入立绘对照…'
-    let portraitNote = ''
-    try {
-      const list = await fetchPortraits()
-      if (list.length) {
-        const byName = {}
-        const byOrder = {}
-        data.characters.forEach((row) => {
-          if (row.name && !byName[row.name]) byName[row.name] = row
-          if (row.order) (byOrder[row.order] = byOrder[row.order] || []).push(row)
-        })
-
-        let applied = 0
-        const missed = []
-
-        list.forEach((p) => {
-          let row = byName[p.name]
-          if (!row) {
-            const same = byOrder[p.order]
-            if (same && same.length === 1) row = same[0]
-          }
-          if (!row) {
-            missed.push(p.name)
-            return
-          }
-
-          const cur = row.art
-          if (cur && (cur.key || '') === p.art.key && (cur.url || '') === p.art.url) return
-
-          row.art = { ...p.art }
-          applied++
-        })
-
-        const still = data.characters.filter((r) => missingArt(r)).length
-        const head = missed.slice(0, 4).join('、')
-        portraitNote =
-          `立绘：写入 ${applied} 项` +
-          (missed.length ? ` · 没对上 ${missed.length}（${head}${missed.length > 4 ? '…' : ''}）` : '') +
-          (still ? ` · 仍缺 ${still} 项` : '')
-      }
-    } catch (e) {
-      portraitNote = '立绘对照没读到：' + e.message
-    }
-
-    /* 同步可能把一行的身份改掉（比如怪物 3 区的旧序号并回 2 区）—— 选不中就收起详情栏 */
-    if (activeKey.value && !data[tab.value].some((r) => identOf(tab.value, r) === activeKey.value)) {
-      activeKey.value = ''
-    }
-
->>>>
-<<<<
-    })
-
-    /* 行对象在合并时被换成新副本了：按旧识别码把选中找回来 */
-    if (keepIdent) {
-      setActive(data[tab.value].find((r) => identOf(tab.value, r) === keepIdent) || null)
-    }
-
-    /* ---- 源里没有的角色（未实装）：同步补不到名片，这里按「代号同名代换」再试一次 ---- */
-    const holes = data.characters.filter((r) => r.key && missingCard(r))
-    if (holes.length) {
-      busy.value = `正在补名片（${holes.length} 条）…`
-      for (const row of holes) {
-        if (await cardOk(row.key)) {
-          row.card = { key: row.key, url: '' }
-          markDirty()
-        }
-      }
-    }
-
-    /* ---- 立绘：从图片字典灌进来 ----
-       「有差异就更新」：字典是立绘的唯一来源，要改某张图就改字典。
-       按名字对；名字对不上、而这个序号只有一个角色时才退到按序号对。 */
-    busy.value = '正在导入立绘对照…'
-    let portraitNote = ''
-    try {
-      const list = await fetchPortraits()
-      if (list.length) {
-        const byName = {}
-        const byOrder = {}
-        data.characters.forEach((row) => {
-          if (row.name && !byName[row.name]) byName[row.name] = row
-          if (row.order) (byOrder[row.order] = byOrder[row.order] || []).push(row)
-        })
-
-        let applied = 0
-        const missed = []
-
-        list.forEach((p) => {
-          let row = byName[p.name]
-          if (!row) {
-            const same = byOrder[p.order]
-            if (same && same.length === 1) row = same[0]
-          }
-          if (!row) {
-            missed.push(p.name)
-            return
-          }
-
-          const cur = row.art
-          if (cur && (cur.key || '') === p.art.key && (cur.url || '') === p.art.url) return
-
-          row.art = { ...p.art }
-          applied++
-        })
-
-        const still = data.characters.filter((r) => missingArt(r)).length
-        const head = missed.slice(0, 4).join('、')
-        portraitNote =
-          `立绘：写入 ${applied} 项` +
-          (missed.length ? ` · 没对上 ${missed.length}（${head}${missed.length > 4 ? '…' : ''}）` : '') +
-          (still ? ` · 仍缺 ${still} 项` : '')
-      }
-    } catch (e) {
-      portraitNote = '立绘对照没读到：' + e.message
-    }
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-  /* 把弹窗里选中的项落到数据上 */
->>>>
-<<<<
-  /* 把弹窗里选中的项落到数据上。
-     同一行的 name / key / card / star 可能一起改：先按旧识别码分组找到行，
-     再一次性落，避免改了 name 之后后面按旧识别码找不到。 */
->>>>
-### src/composables/useImageDict.js
-<<<<
-    items.forEach((c) => {
-      const list = data[c.type] || []
-      const row = list.find((r) => r.key === c.rowKey)
->>>>
-<<<<
-    const groups = new Map()
-    items.forEach((c) => {
-      const id = `${c.type}|${c.rowIdent}`
-      if (!groups.has(id)) {
-        groups.set(id, { type: c.type, ident: c.rowIdent, rowKey: c.rowKey, items: [] })
-      }
-      groups.get(id).items.push(c)
-    })
-
-    groups.forEach((g) => {
-      const list = data[g.type] || []
-      const row =
-        list.find((r) => identOf(g.type, r) === g.ident) ||
-        list.find((r) => r.key && r.key === g.rowKey)
->>>>
-### src/composables/useImageDict.js
-<<<<
-      if (!c.slot) {
-        if (list.some((r) => r !== row && r.key === c.key)) return /* 目标代号被占 */
-        if (activeKey.value === row.key) activeKey.value = c.key
-        row.key = c.key
-      } else {
-        const keepAlt = !!row[c.slot]?.alt
-        row[c.slot] = { key: c.key, url: '' }
-        if (keepAlt) row[c.slot].alt = true
-      }
-      done++
->>>>
-<<<<
-      g.items.forEach((c) => {
-        if (c.field === 'name') {
-          if (!c.theirs) return
-          if (list.some((r) => r !== row && r.name === c.theirs)) return
-          row.name = c.theirs
-        } else if (c.field === 'key') {
-          if (list.some((r) => r !== row && r.key === c.theirs)) return
-          const oldKey = row.key
-          row.key = c.theirs
-          if (g.type === 'characters') syncCardKey(row, oldKey)
-          ensureArt(g.type, row, oldKey)
-        } else if (c.field === 'card') {
-          row.card = { ...(row.card || {}), key: c.theirs, url: '' }
-          delete row.card.file
-        } else if (c.field === 'star') {
-          row.star = Number(c.theirs) || row.star
-        }
-        done++
-      })
->>>>
-### src/composables/useImageDict.js
-<<<<
-      const seen = new Map(before.map((r) => [r.key, r]))
-
->>>>
-<<<<
-      const left = before.slice()
->>>>
-### src/composables/useImageDict.js
-<<<<
-      after.forEach((row) => {
-        const old = seen.get(row.key)
-        if (!old) added.push({ key: row.key, name: row.name || '' })
-        else if ((old.name || '') !== (row.name || ''))
-          renamed.push({ key: row.key, from: old.name || '', to: row.name || '' })
-        seen.delete(row.key)
->>>>
-<<<<
-
-      after.forEach((row) => {
-        const id = identOf(type, row)
-        let i = left.findIndex((r) => identOf(type, r) === id)
-        /* 角色改名：识别码就是名字，按头像代号再认一次；
-           其余分类名字变了识别码不变，不会走到这里。
-           只在剩余行里唯一命中才认，避免武器同图标代号（11419/11421）认错。 */
-        if (i < 0 && row.key) {
-          const hits = left.map((r, n) => (r.key === row.key ? n : -1)).filter((n) => n >= 0)
-          if (hits.length === 1) i = hits[0]
-        }
-
-        if (i < 0) {
-          added.push({ key: row.key, name: row.name || '' })
-          return
-        }
-        const old = left.splice(i, 1)[0]
-        if ((old.name || '') !== (row.name || '')) {
-          renamed.push({ key: row.key, from: old.name || '', to: row.name || '' })
-        }
->>>>
-### src/composables/useImageDict.js
-<<<<
-      const gone = [...seen.values()].map((r) => ({ key: r.key, name: r.name || '' }))
->>>>
-<<<<
-      const gone = left.map((r) => ({ key: r.key, name: r.name || '' }))
->>>>
-### src/composables/useImageDict.js
-<<<<
-    /* 没有识别码的行 serializeDict 会整条丢掉（filter(it => it.key)），
->>>>
-<<<<
-    /* 没有识别码的行 serializeDict 会整条丢掉（filter(identOf)），
->>>>
-### src/composables/useImageDict.js
-<<<<
-    activeKey,
->>>>
-<<<<
-    activeKey,
-    clearActive,
+  ArrowLeft,
+  ArrowRight,
+  Delete,
 >>>>
 ### src/views/ImageDict.vue
 <<<<
-  activeKey,
->>>>
-<<<<
-  activeKey,
-  clearActive,
->>>>
-### src/views/ImageDict.vue
-<<<<
-const SLOT_LABEL = { '': '头像', card: '名片', art: '立绘', bg: '背景' }
->>>>
-<<<<
-const SLOT_LABEL = { '': '头像', card: '名片', art: '立绘', bg: '背景' }
-/* 同步冲突弹窗的字段名：角色会拿 name / key / card / star 来问 */
-const FIELD_LABEL = { name: '中文名', key: '头像代号', card: '名片代号', star: '星级' }
->>>>
-### src/views/ImageDict.vue
-<<<<
-/* 每次打开「日志」都重跑一次图源自检：数据可能刚载入 / 刚同步过，旧结果会误导 */
-watch(reportOpen, (v) => {
-  if (v && !checking.value) runCheck()
->>>>
-<<<<
-/* 图源自检默认收起：点开才跑检测，关日志时复位。
-   以前一打开日志就自动探测（3 个源 + 每个页签 4 条 × 槽位），一屏全是结果。 */
 const checkOpen = ref(false)
 watch(checkOpen, (v) => {
   if (v && !checking.value) runCheck()
 })
-watch(reportOpen, (v) => {
-  if (!v) checkOpen.value = false
+>>>>
+<<<<
+const checkOpen = ref(false)
+/* 收起时只显示一句短状态 —— 把整整一句结论塞进标题，会把弹窗撑破 */
+const checkHint = computed(() => {
+  if (checking.value) return '检测中…'
+  if (!check.value) return '点开才检测'
+  const bad = check.value.sample.filter((r) => r.state !== 'ok').length
+  if (bad) return `检测完成 · ${bad} 条取样失败`
+  if (check.value.noSrc.length) return `检测完成 · ${check.value.noSrc.length} 格地址为空`
+  return '检测完成 · 没发现问题'
+})
+function toggleCheck() {
+  checkOpen.value = !checkOpen.value
+}
+watch(checkOpen, (v) => {
+  if (v && !check.value && !checking.value) runCheck()
+})
 >>>>
 ### src/views/ImageDict.vue
 <<<<
-  activeKey.value = ''
->>>>
-<<<<
-  clearActive()
->>>>
-### src/views/ImageDict.vue
-<<<<
-            identOf(tab, row) === activeKey
->>>>
-<<<<
-            row === activeRow
->>>>
-### src/views/ImageDict.vue
-<<<<
-            <el-button class="md:hidden" size="small" @click="activeKey = ''">
->>>>
-<<<<
-            <el-button class="md:hidden" size="small" @click="clearActive">
->>>>
-### src/views/ImageDict.vue
-<<<<
-              代号：{{ activeRow.key || '（空）' }}
->>>>
-<<<<
-              字典键：{{ identOf(tab, activeRow) || '（空）' }}
-              <template v-if="activeRow.key && activeRow.key !== identOf(tab, activeRow)">
-                · 代号：{{ activeRow.key }}
-              </template>
->>>>
-### src/views/ImageDict.vue
-<<<<
-    <el-dialog v-model="conflictOpen" title="有代号和源对不上" width="92%" align-center>
->>>>
-<<<<
-    <el-dialog v-model="conflictOpen" title="有和源不一样的地方" width="92%" align-center>
->>>>
-### src/views/ImageDict.vue
-<<<<
-          共 {{ conflicts.length }} 项。勾选 = 用源里的代号，不勾 = 保留你手填的。
->>>>
-<<<<
-          共 {{ conflicts.length }} 项。勾选 = 用源里的值，不勾 = 保留你的；序号不会动。
->>>>
-### src/views/ImageDict.vue
-<<<<
-            <el-text size="small" class="text-ink">{{ c.name || c.rowKey }} · {{ SLOT_LABEL[c.slot] }}</el-text>
->>>>
-<<<<
-            <el-text size="small" class="text-ink">{{ c.name || c.rowKey }} · {{ FIELD_LABEL[c.field] || SLOT_LABEL[c.slot] }}</el-text>
->>>>
-### src/views/ImageDict.vue
-<<<<
-      <!-- 图源自检：数据坏 / 代号错 / 取不到，三种「无图」各打一枪 -->
-      <template #check>
-        <section class="grid grid-cols-1 gap-2 rounded-panel border border-line bg-surface p-3">
-          <div class="flex min-w-0 items-center gap-2">
-            <el-text class="min-w-0 flex-1 font-medium text-ink">图源自检</el-text>
-            <el-button size="small" :loading="checking" @click="runCheck">重新检测</el-button>
-          </div>
-
-          <el-text v-if="!check" size="small" class="ah-text-muted">
-            查三件事：三个图源通不通、有没有生成不出地址的格子、当前页签的地址能不能加载。
-          </el-text>
->>>>
-<<<<
-      <!-- 图源自检：默认收起，点开才跑；数据坏 / 代号错 / 取不到，三种「无图」各打一枪 -->
-      <template #check>
         <el-collapse v-model="checkOpen" class="rounded-panel border border-line bg-surface">
           <el-collapse-item name="check">
             <template #title>
@@ -879,124 +68,173 @@ watch(reportOpen, (v) => {
               <el-text v-if="!check" size="small" class="ah-text-muted">
                 查三件事：三个图源通不通、有没有生成不出地址的格子、当前页签的地址能不能加载。
               </el-text>
->>>>
-### src/views/ImageDict.vue
-<<<<
-          </template>
-        </section>
->>>>
-<<<<
+
+          <template v-else>
+            <el-text size="small" class="text-ink">{{ check.verdict }}</el-text>
+
+            <ul class="grid grid-cols-1 gap-1.5 border-t border-line pt-2">
+              <li v-for="s in check.sources" :key="s.name" class="grid grid-cols-1 gap-0.5">
+                <span class="flex min-w-0 items-baseline gap-1.5">
+                  <span class="shrink-0" :class="s.state === 'ok' ? 'text-ink' : 'text-danger'">
+                    {{ s.state === 'ok' ? '✓' : '✗' }}
+                  </span>
+                  <span class="shrink-0 text-body">{{ s.name }}</span>
+                  <span class="min-w-0 flex-1 truncate ah-text-muted">{{ CHECK_LABEL[s.state] }}</span>
+                </span>
+                <span class="break-all pl-4 ah-text-muted">{{ s.url }}</span>
+              </li>
+            </ul>
+
+            <div v-if="check.noSrc.length" class="grid grid-cols-1 gap-1 border-t border-line pt-2">
+              <el-text size="small" class="text-body">
+                地址为空 {{ check.noSrc.length }} 格（缩略图整块空白，不是「无图」）
+              </el-text>
+              <ul class="grid grid-cols-1 gap-0.5 pl-3">
+                <li v-for="(r, i) in check.noSrc.slice(0, 6)" :key="i" class="ah-text-muted">
+                  {{ LABELS[r.type] }} · {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
+                </li>
+              </ul>
+              <el-text v-if="check.noSrc.length > 6" size="small" class="ah-text-muted">
+                …还有 {{ check.noSrc.length - 6 }} 格
+              </el-text>
+            </div>
+
+            <div class="grid grid-cols-1 gap-1 border-t border-line pt-2">
+              <el-text size="small" class="text-body">
+                抽样 {{ check.sample.length }} 条（{{ LABELS[tab] }}{{ isCharTab ? ' · 头像与立绘' : ' · 头像' }}）
+              </el-text>
+              <ul class="grid grid-cols-1 gap-1.5 pl-3">
+                <li v-for="(r, i) in check.sample" :key="i" class="grid grid-cols-1 gap-0.5">
+                  <span class="flex min-w-0 items-baseline gap-1.5">
+                    <span class="shrink-0" :class="r.state === 'ok' ? 'text-ink' : 'text-danger'">
+                      {{ r.state === 'ok' ? '✓' : '✗' }}
+                    </span>
+                    <span class="min-w-0 flex-1 truncate text-body">
+                      {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
+                    </span>
+                    <span class="shrink-0 ah-text-muted">{{ CHECK_LABEL[r.state] }}</span>
+                  </span>
+                  <span class="break-all ah-text-muted">{{ r.url || '（空）' }}</span>
+                </li>
+              </ul>
+            </div>
               </template>
             </div>
           </el-collapse-item>
         </el-collapse>
 >>>>
-### public/shared/image-dict.js
 <<<<
-    "安娜丝塔夏": { name: "安娜丝塔夏", key: "Anastasya", star: 5, order: 125, card: { key: "Anastasya" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/167554/16cbeb6a788155e26248cc71c1439d65_2326570089414433540.png" } }
->>>>
-<<<<
-    "安娜丝塔夏": { name: "安娜丝塔夏", key: "Anastasya", star: 5, order: 125, card: { key: "Anastasya" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/167554/16cbeb6a788155e26248cc71c1439d65_2326570089414433540.png" } },
-    "青枰": { name: "青枰", key: "Qingping", star: 4, order: 126, card: { key: "Qingping" } },
-    "萍末": { name: "萍末", key: "Pingmo", star: 5, order: 127, card: { key: "Pingmo" } }
->>>>
-### public/shared/image-dict.js
-<<<<
-    "13517": { name: "灾悔", key: "Pole_Carbine", star: 5, order: 13517, art: { key: "Pole_Carbine" } },
->>>>
-<<<<
-    "13517": { name: "灾悔", key: "Pole_Carbine", star: 5, order: 13517, art: { key: "Pole_Carbine" } },
-    "13518": { name: "武器-长柄", key: "Pole_Carpio", star: 5, order: 13518, art: { key: "Pole_Carpio" } },
-    "13519": { name: "武器-长柄", key: "Pole_Jiegui", star: 5, order: 13519, art: { key: "Pole_Jiegui" } },
->>>>
-### src/composables/useImageDict.js
-<<<<
-    const next = v === '' ? 0 : parseInt(v, 10) || 0
+        <section class="min-w-0 overflow-hidden rounded-panel border border-line bg-surface">
+          <button
+            type="button"
+            class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 text-left"
+            :aria-expanded="checkOpen"
+            @click="toggleCheck"
+          >
+            <el-icon
+              class="shrink-0 text-muted transition-transform"
+              :class="checkOpen ? 'rotate-90' : ''"
+            >
+              <ArrowRight />
+            </el-icon>
+            <span class="shrink-0 text-xs font-medium text-ink">图源自检</span>
+            <span class="min-w-0 flex-1 truncate text-xs text-muted">{{ checkHint }}</span>
+          </button>
 
+          <div v-if="checkOpen" class="grid min-w-0 grid-cols-1 gap-3 border-t border-line px-3 py-3">
+            <p v-if="check" class="min-w-0 break-words text-xs leading-relaxed text-ink">
+              {{ check.verdict }}
+            </p>
+            <p v-else class="min-w-0 break-words text-xs leading-relaxed text-muted">
+              查三件事：三个图源通不通、有没有生成不出地址的格子、当前页签的地址能不能加载。
+            </p>
 
-    if (isSeq(tab.value)) {
->>>>
-<<<<
-    const next = v === '' ? 0 : parseInt(v, 10) || 0
+            <div class="flex justify-end">
+              <el-button size="small" :loading="checking" @click="runCheck">重新检测</el-button>
+            </div>
 
-    if (isSeq(tab.value)) {
->>>>
-### src/composables/useImageDict.js
-<<<<
-          return
-        }
+            <template v-if="check">
+              <section class="grid min-w-0 grid-cols-1 gap-1.5">
+                <p class="text-xs text-body">三个图源</p>
+                <ul class="grid min-w-0 grid-cols-1 gap-2">
+                  <li v-for="s in check.sources" :key="s.name" class="grid min-w-0 grid-cols-1 gap-0.5">
+                    <span class="flex min-w-0 items-baseline gap-1.5 text-xs">
+                      <span class="shrink-0" :class="s.state === 'ok' ? 'text-ink' : 'text-danger'">
+                        {{ s.state === 'ok' ? '✓' : '✗' }}
+                      </span>
+                      <span class="shrink-0 text-body">{{ s.name }}</span>
+                      <span class="min-w-0 flex-1 truncate text-muted">{{ CHECK_LABEL[s.state] }}</span>
+                    </span>
+                    <span class="break-all pl-4 text-xs text-muted">{{ s.url }}</span>
+                  </li>
+                </ul>
+              </section>
 
-      } else if (type === 'weapons') {
->>>>
-<<<<
-          return
-        }
-      } else if (type === 'weapons') {
->>>>
-### AGENTS.md
-<<<<
-3. **自检**：清单里写 CHECKS，Actions 构建通过才算完成
->>>>
-<<<<
-3. **自检**：清单里写 CHECKS，Actions 构建通过才算完成
-4. **严禁多余步骤**：能一步做完的不要拆成三步；不重复读同一段、不为小改动反复全量验证、不跑几百步。先想清楚再动手，工具调用只花在必要处；每多一步都要有理由
->>>>
-### AGENTS.md
-<<<<
-- **最后合并**：`weekly-dict` —— 周刷 Boss 15 条补齐立绘、13 条接上副本背景（`art` / `bg` 只写文件名，文件夹在 `config.weekly.folder`；副本归属与 wiki 逐张对过）；字典编辑器补两道护栏（空草稿自动 `loadDict()`、导出前查 0 条与「没有识别码」的行）。
->>>>
-<<<<
-- **最后合并**：`css-order` —— 按需引入后 EP 的 `.el-text` 样式晚于 `app.css` 加载，给自定义文字类加 `.el-text` 前缀提权；清掉 0 使用的类与 `BASE64_IMAGE`；AGENTS 补「每次改动必须同步三份文档」。
->>>>
-### AGENTS.md
-<<<<
-- **字典编辑器的约定**：地址框里显示的**就是这一格已保存的值**（手填地址原样；只有代号就按源拼出完整地址），所以刷新后框里照样有内容；缩略图永远按**已保存的值**算（`slotSrc`），不跟正在输入的草稿走 —— 打字时图不会乱跳。代号 / 序号一变必须 `reselect(row)` 把选中挪过去，否则详情栏的 `v-if` 会把正在编辑的界面关掉（表现就是「改着改着弹回列表」）。列表行仍是原生 `<button>`（EP 没有「可选中行」这种组件），其余全部 EP。
-- **字典约定**：`public/shared/image-dict.js` 里，武器 / 圣遗物的键是**编号**（只用于内部防重与排序），真实代号在条目的 `key` 字段；角色恰好键就是代号。拼图地址、匹配都按 `name` 与 `key` 走，绝不能拿键当代号。
-- **编辑器打开就该有内容**：`init()` 读不到本地草稿时会自动 `loadDict()`（以前只读本地，打开是「全部 0 · 当前分类还没有条目」，看着像字典坏了）；`exportDict()` 有两道拦截 —— 0 条不导、有「没有识别码」的行点名报错。`serializeDict` 里 `.filter(it => it.key)` 会把这些行**整条丢掉**，护栏别删。
->>>>
-<<<<
-- **字典编辑器的约定**：地址框里显示的**就是这一格已保存的值**（手填地址原样；只有代号就按源拼出完整地址），所以刷新后框里照样有内容；缩略图永远按**已保存的值**算（`slotSrc`），不跟正在输入的草稿走 —— 打字时图不会乱跳。**选中存的是行对象引用（`activeRef`），不是识别码**；名字 / 编号边打边改也不会关掉详情栏。列表行仍是原生 `<button>`（EP 没有「可选中行」这种组件），其余全部 EP。
-- **字典约定**：`public/shared/image-dict.js` 里，武器 / 圣遗物的键是**编号**（只用于内部防重与排序），真实代号在条目的 `key` 字段；**角色的键是中文名**（空着才退 `en`、最后退头像代号）。拼图地址、匹配都按 `name` 与 `key` 走，绝不能拿键当代号。
-- **编辑器打开就该有内容**：`init()` 读不到本地草稿时会自动 `loadDict()`（以前只读本地，打开是「全部 0 · 当前分类还没有条目」，看着像字典坏了）；`exportDict()` 有两道拦截 —— 0 条不导、有「没有识别码」的行点名报错。`serializeDict` 里 `.filter(identOf)` 会把这些行**整条丢掉**，护栏别删。
->>>>
-### AGENTS.md
-<<<<
-- **改编号必须连身份一起挪（只对武器 / 圣遗物）**：`identOf` 对武器 / 圣遗物就是**编号**（角色是中文名、怪物是代号，都不受影响），改编号等于改行的身份；凡是「按身份找行」的 computed（`activeRow`）都会因此找不到行，详情栏被 `v-if` 关掉，看着像「跳回列表」。修法：`setOrder` 里改之前先记 `oldIdent`，改完 `if (activeKey.value === oldIdent) activeKey.value = identOf(tab.value, row)`。
->>>>
-<<<<
-- **选中不按识别码找**：`activeRow` 存的是行对象引用（`activeRef`），`activeKey` 只是展示值。角色改名字 / 武器改编号时识别码会变，按识别码找会找不到行、详情栏被 `v-if` 关掉（表现就是「删一个字弹回列表」）。
-- **从源匹配会新增角色**：官方旅行者（`UI_AvatarIcon_PlayerBoy/Girl`）和拆包占位角色「奇偶」跳过；其余源里有的角色，本地没有就直接新增，**新角色排到最末尾**（`order = max + 1`），不插入已有顺序。
-- **旧角色差异先确认**：已有角色的 `name` / 头像 `key` / 名片 `card.key` / `star` 和源不一样时，先保留本地值并记一条 `conflicts`，由界面弹窗勾选后才改；**角色 `order` 永远不跟源走**。新角色、空字段（没名字 / 没代号 / 没名片 / 没星级）直接补，不弹窗。`en` 是元数据，直接跟源。
-- **武器立绘跟头像同一个代号**：`ensureArt()` 在所有建行路径（新增 / 粘贴 / 同步）和头像换代号时调用；只在立绘没有手填 `url` / `file`、且记的是旧头像代号时才跟着换。同步新建武器必须带 `art`，否则只有头像、没有立绘。
-- **日志 diff 按识别码**：`diffTypes` 用 `identOf` 做主键（武器 / 圣遗物 = 编号），角色改名再按 `row.key` 唯一匹配；**不要拿 `row.key` 当 Map 键** —— 武器图标代号不唯一（11419 / 11421 都是 `Sword_YoutouEnchanted`），会把同图标的第二条误报成新增。
-- **图源自检默认收起**：`#check` 包在 `el-collapse` 里，点开才 `runCheck()`；关日志时复位。别在 `watch(reportOpen)` 里自动探测，一开日志就铺一屏。
+              <section
+                v-if="check.noSrc.length"
+                class="grid min-w-0 grid-cols-1 gap-1.5 border-t border-line pt-3"
+              >
+                <p class="text-xs text-body">
+                  地址为空 {{ check.noSrc.length }} 格（缩略图整块空白，不是「无图」）
+                </p>
+                <ul class="grid min-w-0 grid-cols-1 gap-0.5 pl-3">
+                  <li v-for="(r, i) in check.noSrc.slice(0, 6)" :key="i" class="break-words text-xs text-muted">
+                    {{ LABELS[r.type] }} · {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
+                  </li>
+                </ul>
+                <p v-if="check.noSrc.length > 6" class="text-xs text-muted">
+                  …还有 {{ check.noSrc.length - 6 }} 格
+                </p>
+              </section>
+
+              <section class="grid min-w-0 grid-cols-1 gap-1.5 border-t border-line pt-3">
+                <p class="text-xs text-body">
+                  抽样 {{ check.sample.length }} 条（{{ LABELS[tab] }}{{ isCharTab ? ' · 头像与立绘' : ' · 头像' }}）
+                </p>
+                <ul class="grid min-w-0 grid-cols-1 gap-2 pl-3">
+                  <li v-for="(r, i) in check.sample" :key="i" class="grid min-w-0 grid-cols-1 gap-0.5">
+                    <span class="flex min-w-0 items-baseline gap-1.5 text-xs">
+                      <span class="shrink-0" :class="r.state === 'ok' ? 'text-ink' : 'text-danger'">
+                        {{ r.state === 'ok' ? '✓' : '✗' }}
+                      </span>
+                      <span class="min-w-0 flex-1 truncate text-body">
+                        {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
+                      </span>
+                      <span class="shrink-0 text-muted">{{ CHECK_LABEL[r.state] }}</span>
+                    </span>
+                    <span class="break-all pl-4 text-xs text-muted">{{ r.url || '（空）' }}</span>
+                  </li>
+                </ul>
+              </section>
+            </template>
+          </div>
+        </section>
 >>>>
 ### README.md
 <<<<
-- **一键同步**：从 Amber 拉最新数据，合并进本地字典。
-- **硬规则**（武器非五位数 / 28 开头怪物 / 官方旅行者图）会跳过并记进「跳过」，同时清掉本地同 key 的条目；**软规则只加不删**。
-- **粘贴 URL** 会自动补名字、星级、序号。
+- **日志里的图源自检默认收起**，点开才检测，不会一开日志就铺一屏。
 >>>>
 <<<<
-- **一键同步**：从 Amber 拉最新数据，合并进本地字典；**会新增源里的新角色**（官方旅行者与「奇偶」占位除外），新角色自动排到最末尾。
-- **旧角色不硬改**：名字 / 头像代号 / 名片代号 / 星级和源不一样时弹窗让你勾选，**手动排的序号永远不动**。
-- **硬规则**（武器非五位数 / 28 开头怪物 / 官方旅行者图）会跳过并记进「跳过」，同时清掉本地同 key 的条目；**软规则只加不删**。
-- **粘贴 URL** 会自动补名字、星级、序号；武器立绘会自动跟头像同一个代号。
-- **改名字不会跳回列表**：选中按行对象记，不按识别码。
-- **日志里的图源自检默认收起**，点开才检测，不会一开日志就铺一屏。
+- **日志里的图源自检默认收起**，标题只显示一句短状态，点开才检测；长结论在正文里正常换行，不会把弹窗撑破。
 >>>>
 ### CHANGELOG.md
 <<<<
-## 2026 年 12 月
->>>>
-<<<<
-## 2026 年 12 月
-
-### 2026-12-13 · 字典同步会新增角色；改名不再弹回列表；日志不再假新增
-
 - **起因**：源匹配只更新已有角色、新角色进不来；武器新条目只有头像没有立绘；角色改名删一个字就退回列表；详情栏「代号」显示头像代号；日志把同图标的两把武器误报成新增，图源自检一开日志就铺一屏。
 - **经过**：同步改为「新角色直接加、旧角色 name / key / card / star 差异弹窗确认、order 永不动」；武器 `ensureArt` 覆盖新增 / 粘贴 / 同步；选中改存行对象引用，补回 `findOrderByName`；详情栏显示字典键 + 头像代号；`diffTypes` 改按识别码，自检收进默认折叠；AGENTS 加「严禁多余步骤」。
 - **结果**：字典能跟着源长新角色且不动手排顺序；改名字边打边看不会跳走；同图标武器不再假新增；日志默认只显示变化，自检点开才跑。字典补 `青枰` / `萍末` 与 `13518` / `13519` 两把武器。
+>>>>
+<<<<
+- **起因**：源匹配只更新已有角色、新角色进不来；武器新条目只有头像没有立绘；角色改名删一个字就退回列表；详情栏「代号」显示头像代号；日志把同图标的两把武器误报成新增，图源自检一开日志就铺一屏；自检还把整句结论塞进折叠标题，长句撑破弹窗、正文贴边。
+- **经过**：同步改为「新角色直接加、旧角色 name / key / card / star 差异弹窗确认、order 永不动」；武器 `ensureArt` 覆盖新增 / 粘贴 / 同步；选中改存行对象引用，补回 `findOrderByName`；详情栏显示字典键 + 头像代号；`diffTypes` 改按识别码，自检收进默认折叠；AGENTS 加「严禁多余步骤」；自检面板改成自写折叠（标题只留短状态、长结论只在正文），补 `px-3` 与 `min-w-0` / `break-words`。
+- **结果**：字典能跟着源长新角色且不动手排顺序；改名字边打边看不会跳走；同图标武器不再假新增；日志默认只显示变化，自检点开才跑，手机上标题一行、正文正常换行，不再横向溢出。字典补 `青枰` / `萍末` 与 `13518` / `13519` 两把武器。
+>>>>
+### AGENTS.md
+<<<<
+- **站点图标用相对路径**：`public/` 下的引用写 `./icons/…`，写 `/favicon.ico` 在 `base: '/adventurer-handbook/'` 这种子路径部署下会跑到域名根、必然 404。
+>>>>
+<<<<
+- **站点图标用相对路径**：`public/` 下的引用写 `./icons/…`，写 `/favicon.ico` 在 `base: '/adventurer-handbook/'` 这种子路径部署下会跑到域名根、必然 404。
+- **el-collapse 的标题不能放长句**：EP 会把标题槽包进 `.el-collapse-item__title`（`min-width: auto`），长句不会省略，而是把弹窗横向撑破。标题只放短状态，长结论放内容区；内容区自己给 `px-3`，并全程 `min-w-0` / `break-words`。
 >>>>
 
 == NEWS ==
@@ -1004,31 +242,12 @@ watch(reportOpen, (v) => {
 == DELETES ==
 
 == CHECKS ==
-node --check src/composables/useImageDict.js
-node --check public/shared/image-dict.js
-grep -q 'const activeRef = shallowRef(null)' src/composables/useImageDict.js
-grep -q 'function ensureArt(type, row, oldKey' src/composables/useImageDict.js
-grep -q 'PLACEHOLDER_RE' src/composables/useImageDict.js
-grep -q 'nextCharOrder' src/composables/useImageDict.js
-grep -q "pushDiff('name'" src/composables/useImageDict.js
-grep -q 'rowIdent' src/composables/useImageDict.js
-grep -q 'function findOrderByName' src/composables/useImageDict.js
-grep -q 'function diffTypes' src/composables/useImageDict.js
-! grep -q 'new Map(before.map' src/composables/useImageDict.js
-! grep -q 'activeKey.value =' src/composables/useImageDict.js
-! grep -q 'if (!nameToOrder[item.name]) return' src/composables/useImageDict.js
-grep -q 'clearActive' src/views/ImageDict.vue
-grep -q 'checkOpen = ref(false)' src/views/ImageDict.vue
-grep -q 'el-collapse v-model="checkOpen"' src/views/ImageDict.vue
-grep -q '字典键：' src/views/ImageDict.vue
-grep -q 'FIELD_LABEL' src/views/ImageDict.vue
-grep -q '青枰' public/shared/image-dict.js
-grep -q '"13518"' public/shared/image-dict.js
-node -e "global.window={};require('./public/shared/image-dict.js');const d=window.IMAGE_DICT;const c=Object.keys(d.characters).length,w=Object.keys(d.weapons).length;if(c!==128||w!==262)process.exit(1);if(!d.weapons['13518'].art||!d.weapons['13519'].art)process.exit(1);console.log(c,w)"
-grep -q '严禁多余步骤' AGENTS.md
-grep -q '2026-12-13 · 字典同步会新增角色' CHANGELOG.md
-node -e "const fs=require('fs');const c=fs.readFileSync('CHANGELOG.md','utf8');const n=(c.match(/### 2026-12-13/g)||[]).length;if(n!==1)process.exit(1);console.log('当天只有一条')"
-grep -q '从源匹配会新增角色' AGENTS.md
-grep -q '改名字不会跳回列表' README.md
-
-# 跑法：整份覆盖到仓库根的 reorg-list.txt，清单名填 dict-sync → compare → Merge。
+test "$(grep -c 'check.verdict' src/views/ImageDict.vue)" -eq 1
+grep -q '检测完成 ·' src/views/ImageDict.vue
+grep -q 'px-3 py-3' src/views/ImageDict.vue
+grep -q 'toggleCheck' src/views/ImageDict.vue
+! grep -q 'el-collapse' src/views/ImageDict.vue
+grep -q '标题只显示一句短状态' README.md
+grep -q '自检还把整句结论' CHANGELOG.md
+grep -q 'el-collapse 的标题不能放长句' AGENTS.md
+test "$(grep -c '图源通、地址也能加载' src/composables/useImageDict.js)" -eq 2
