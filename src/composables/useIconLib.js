@@ -1,4 +1,4 @@
-import { loadGlobalScript } from './useData.js'
+import { loadGlobalScript, loadImageDict } from './useData.js'
 
 /* =========================================================================
  * 共享脚本 · 取图入口
@@ -25,7 +25,7 @@ function sharedGlobal(path, name) {
 function imageLib() {
   if (!dictTask) {
     dictTask = (async () => {
-      await sharedGlobal('shared/image-dict.js', 'IMAGE_DICT')
+      await loadImageDict()
       await sharedGlobal('shared/image-loader.js', 'IMAGE_LIB')
       return window.IMAGE_LIB
     })().catch((err) => {
