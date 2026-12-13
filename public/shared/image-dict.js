@@ -134,7 +134,9 @@ window.IMAGE_DICT = {
     "瓦列里": { name: "瓦列里", key: "Valeriy", star: 4, order: 122, card: { key: "Valeriy" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/167099/8c6c7e6ecf5a42e13fd63523f5910100_3482945650514640705.png" } },
     "米提亚": { name: "米提亚", key: "Mitya", star: 5, order: 123, card: { key: "Mitya" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/167060/7634882dae5f51a9c8c20881eec25c30_5749592554917751632.png" } },
     "达妮卡": { name: "达妮卡", key: "Danica", star: 5, order: 124, card: { key: "Danica" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/167565/ea1e90d411d6433fbc65f232e8c6b9f3_5895308278535479249.png" } },
-    "安娜丝塔夏": { name: "安娜丝塔夏", key: "Anastasya", star: 5, order: 125, card: { key: "Anastasya" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/167554/16cbeb6a788155e26248cc71c1439d65_2326570089414433540.png" } }
+    "安娜丝塔夏": { name: "安娜丝塔夏", key: "Anastasya", star: 5, order: 125, card: { key: "Anastasya" }, art: { url: "https://fastcdn.hoyoverse.com/content-v2/hk4e/167554/16cbeb6a788155e26248cc71c1439d65_2326570089414433540.png" } },
+    "青枰": { name: "青枰", key: "Qingping", star: 4, order: 126, card: { key: "Qingping" } },
+    "萍末": { name: "萍末", key: "Pingmo", star: 5, order: 127, card: { key: "Pingmo" } }
   },
 
   /* ============ 圣遗物 ============ */
@@ -363,6 +365,8 @@ window.IMAGE_DICT = {
     "13515": { name: "支离轮光", key: "Pole_Perdix", star: 5, order: 13515, art: { key: "Pole_Perdix" } },
     "13516": { name: "血染荒城", key: "Pole_TummaLyhty", star: 5, order: 13516, art: { key: "Pole_TummaLyhty" } },
     "13517": { name: "灾悔", key: "Pole_Carbine", star: 5, order: 13517, art: { key: "Pole_Carbine" } },
+    "13518": { name: "武器-长柄", key: "Pole_Carpio", star: 5, order: 13518, art: { key: "Pole_Carpio" } },
+    "13519": { name: "武器-长柄", key: "Pole_Jiegui", star: 5, order: 13519, art: { key: "Pole_Jiegui" } },
     "14101": { name: "学徒笔记", key: "Catalyst_Apprentice", star: 1, order: 14101, art: { key: "Catalyst_Apprentice" } },
     "14201": { name: "口袋魔导书", key: "Catalyst_Pocket", star: 2, order: 14201, art: { key: "Catalyst_Pocket" } },
     "14301": { name: "魔导绪论", key: "Catalyst_Intro", star: 3, order: 14301, art: { key: "Catalyst_Intro" } },

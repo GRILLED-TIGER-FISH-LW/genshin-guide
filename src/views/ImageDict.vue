@@ -55,6 +55,7 @@ const {
   counts,
   activeRow,
   activeKey,
+  clearActive,
   missingCard,
   missingArt,
   needFill,
@@ -105,6 +106,8 @@ const TABS = [
   { value: 'weekly', label: '周刷 Boss' },
 ]
 const SLOT_LABEL = { '': '头像', card: '名片', art: '立绘', bg: '背景' }
+/* 同步冲突弹窗的字段名：角色会拿 name / key / card / star 来问 */
+const FIELD_LABEL = { name: '中文名', key: '头像代号', card: '名片代号', star: '星级' }
 /* 地址框的提示按槽位给：立绘 / 背景都没有源可拼，只能粘仓库里的路径（背景连代号都没有） */
 const SLOT_HINT = {
   '': '粘链接，或直接填代号',
@@ -114,9 +117,14 @@ const SLOT_HINT = {
 }
 
 const reportOpen = ref(false)
-/* 每次打开「日志」都重跑一次图源自检：数据可能刚载入 / 刚同步过，旧结果会误导 */
-watch(reportOpen, (v) => {
+/* 图源自检默认收起：点开才跑检测，关日志时复位。
+   以前一打开日志就自动探测（3 个源 + 每个页签 4 条 × 槽位），一屏全是结果。 */
+const checkOpen = ref(false)
+watch(checkOpen, (v) => {
   if (v && !checking.value) runCheck()
+})
+watch(reportOpen, (v) => {
+  if (!v) checkOpen.value = false
 })
 const addOpen = ref(false)
 const addText = ref('')
@@ -136,7 +144,7 @@ const draft = ref({ key: '', value: '' })
 watch(tab, () => {
   search.value = ''
   filter.value = 'all'
-  activeKey.value = ''
+  clearActive()
   draft.value = { key: '', value: '' }
 })
 
@@ -350,7 +358,7 @@ onMounted(init)
           type="button"
           class="flex w-full min-w-0 items-center gap-2 rounded-panel border p-2 text-left"
           :class="
-            identOf(tab, row) === activeKey
+            row === activeRow
               ? 'border-line-2 bg-surface-2'
               : 'border-line bg-surface hover:bg-hover'
           "
@@ -408,12 +416,15 @@ onMounted(init)
       >
         <template v-if="activeRow">
           <div class="flex min-w-0 items-center gap-2">
-            <el-button class="md:hidden" size="small" @click="activeKey = ''">
+            <el-button class="md:hidden" size="small" @click="clearActive">
               <template #icon><el-icon><ArrowLeft /></el-icon></template>
               返回
             </el-button>
             <el-text size="small" truncated class="min-w-0 flex-1 ah-text-muted">
-              代号：{{ activeRow.key || '（空）' }}
+              字典键：{{ identOf(tab, activeRow) || '（空）' }}
+              <template v-if="activeRow.key && activeRow.key !== identOf(tab, activeRow)">
+                · 代号：{{ activeRow.key }}
+              </template>
             </el-text>
           </div>
 
@@ -635,10 +646,10 @@ onMounted(init)
       </template>
     </el-dialog>
 
-    <el-dialog v-model="conflictOpen" title="有代号和源对不上" width="92%" align-center>
+    <el-dialog v-model="conflictOpen" title="有和源不一样的地方" width="92%" align-center>
       <div class="grid grid-cols-1 gap-2">
         <el-text size="small" class="ah-text-muted">
-          共 {{ conflicts.length }} 项。勾选 = 用源里的代号，不勾 = 保留你手填的。
+          共 {{ conflicts.length }} 项。勾选 = 用源里的值，不勾 = 保留你的；序号不会动。
         </el-text>
 
         <div
@@ -648,7 +659,7 @@ onMounted(init)
         >
           <el-checkbox v-model="useSource[i]" />
           <span class="grid min-w-0 flex-1 grid-cols-1 gap-0.5">
-            <el-text size="small" class="text-ink">{{ c.name || c.rowKey }} · {{ SLOT_LABEL[c.slot] }}</el-text>
+            <el-text size="small" class="text-ink">{{ c.name || c.rowKey }} · {{ FIELD_LABEL[c.field] || SLOT_LABEL[c.slot] }}</el-text>
             <el-text size="small" truncated class="ah-text-muted">我的：{{ c.mine }}</el-text>
             <el-text size="small" truncated class="ah-text-muted">源的：{{ c.theirs }}</el-text>
           </span>
@@ -664,17 +675,25 @@ onMounted(init)
     </el-dialog>
 
     <SyncReport v-model="reportOpen" :log="log">
-      <!-- 图源自检：数据坏 / 代号错 / 取不到，三种「无图」各打一枪 -->
+      <!-- 图源自检：默认收起，点开才跑；数据坏 / 代号错 / 取不到，三种「无图」各打一枪 -->
       <template #check>
-        <section class="grid grid-cols-1 gap-2 rounded-panel border border-line bg-surface p-3">
-          <div class="flex min-w-0 items-center gap-2">
-            <el-text class="min-w-0 flex-1 font-medium text-ink">图源自检</el-text>
-            <el-button size="small" :loading="checking" @click="runCheck">重新检测</el-button>
-          </div>
+        <el-collapse v-model="checkOpen" class="rounded-panel border border-line bg-surface">
+          <el-collapse-item name="check">
+            <template #title>
+              <span class="text-xs font-medium text-ink">图源自检</span>
+              <span v-if="checking" class="ml-2 text-xs text-muted">检测中…</span>
+              <span v-else-if="check" class="ml-2 min-w-0 truncate text-xs text-muted">{{ check.verdict }}</span>
+              <span v-else class="ml-2 text-xs text-muted">点开才检测</span>
+            </template>
 
-          <el-text v-if="!check" size="small" class="ah-text-muted">
-            查三件事：三个图源通不通、有没有生成不出地址的格子、当前页签的地址能不能加载。
-          </el-text>
+            <div class="grid grid-cols-1 gap-2">
+              <div class="flex justify-end">
+                <el-button size="small" :loading="checking" @click="runCheck">重新检测</el-button>
+              </div>
+
+              <el-text v-if="!check" size="small" class="ah-text-muted">
+                查三件事：三个图源通不通、有没有生成不出地址的格子、当前页签的地址能不能加载。
+              </el-text>
 
           <template v-else>
             <el-text size="small" class="text-ink">{{ check.verdict }}</el-text>
@@ -725,8 +744,10 @@ onMounted(init)
                 </li>
               </ul>
             </div>
-          </template>
-        </section>
+              </template>
+            </div>
+          </el-collapse-item>
+        </el-collapse>
       </template>
     </SyncReport>
   </div>
