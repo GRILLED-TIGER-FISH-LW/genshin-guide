@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   ArrowLeft,
+  ArrowRight,
   Delete,
   Document,
   Download,
@@ -120,8 +121,20 @@ const reportOpen = ref(false)
 /* 图源自检默认收起：点开才跑检测，关日志时复位。
    以前一打开日志就自动探测（3 个源 + 每个页签 4 条 × 槽位），一屏全是结果。 */
 const checkOpen = ref(false)
+/* 收起时只显示一句短状态 —— 把整整一句结论塞进标题，会把弹窗撑破 */
+const checkHint = computed(() => {
+  if (checking.value) return '检测中…'
+  if (!check.value) return '点开才检测'
+  const bad = check.value.sample.filter((r) => r.state !== 'ok').length
+  if (bad) return `检测完成 · ${bad} 条取样失败`
+  if (check.value.noSrc.length) return `检测完成 · ${check.value.noSrc.length} 格地址为空`
+  return '检测完成 · 没发现问题'
+})
+function toggleCheck() {
+  checkOpen.value = !checkOpen.value
+}
 watch(checkOpen, (v) => {
-  if (v && !checking.value) runCheck()
+  if (v && !check.value && !checking.value) runCheck()
 })
 watch(reportOpen, (v) => {
   if (!v) checkOpen.value = false
@@ -677,77 +690,91 @@ onMounted(init)
     <SyncReport v-model="reportOpen" :log="log">
       <!-- 图源自检：默认收起，点开才跑；数据坏 / 代号错 / 取不到，三种「无图」各打一枪 -->
       <template #check>
-        <el-collapse v-model="checkOpen" class="rounded-panel border border-line bg-surface">
-          <el-collapse-item name="check">
-            <template #title>
-              <span class="text-xs font-medium text-ink">图源自检</span>
-              <span v-if="checking" class="ml-2 text-xs text-muted">检测中…</span>
-              <span v-else-if="check" class="ml-2 min-w-0 truncate text-xs text-muted">{{ check.verdict }}</span>
-              <span v-else class="ml-2 text-xs text-muted">点开才检测</span>
+        <section class="min-w-0 overflow-hidden rounded-panel border border-line bg-surface">
+          <button
+            type="button"
+            class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 text-left"
+            :aria-expanded="checkOpen"
+            @click="toggleCheck"
+          >
+            <el-icon
+              class="shrink-0 text-muted transition-transform"
+              :class="checkOpen ? 'rotate-90' : ''"
+            >
+              <ArrowRight />
+            </el-icon>
+            <span class="shrink-0 text-xs font-medium text-ink">图源自检</span>
+            <span class="min-w-0 flex-1 truncate text-xs text-muted">{{ checkHint }}</span>
+          </button>
+
+          <div v-if="checkOpen" class="grid min-w-0 grid-cols-1 gap-3 border-t border-line px-3 py-3">
+            <p v-if="check" class="min-w-0 break-words text-xs leading-relaxed text-ink">
+              {{ check.verdict }}
+            </p>
+            <p v-else class="min-w-0 break-words text-xs leading-relaxed text-muted">
+              查三件事：三个图源通不通、有没有生成不出地址的格子、当前页签的地址能不能加载。
+            </p>
+
+            <div class="flex justify-end">
+              <el-button size="small" :loading="checking" @click="runCheck">重新检测</el-button>
+            </div>
+
+            <template v-if="check">
+              <section class="grid min-w-0 grid-cols-1 gap-1.5">
+                <p class="text-xs text-body">三个图源</p>
+                <ul class="grid min-w-0 grid-cols-1 gap-2">
+                  <li v-for="s in check.sources" :key="s.name" class="grid min-w-0 grid-cols-1 gap-0.5">
+                    <span class="flex min-w-0 items-baseline gap-1.5 text-xs">
+                      <span class="shrink-0" :class="s.state === 'ok' ? 'text-ink' : 'text-danger'">
+                        {{ s.state === 'ok' ? '✓' : '✗' }}
+                      </span>
+                      <span class="shrink-0 text-body">{{ s.name }}</span>
+                      <span class="min-w-0 flex-1 truncate text-muted">{{ CHECK_LABEL[s.state] }}</span>
+                    </span>
+                    <span class="break-all pl-4 text-xs text-muted">{{ s.url }}</span>
+                  </li>
+                </ul>
+              </section>
+
+              <section
+                v-if="check.noSrc.length"
+                class="grid min-w-0 grid-cols-1 gap-1.5 border-t border-line pt-3"
+              >
+                <p class="text-xs text-body">
+                  地址为空 {{ check.noSrc.length }} 格（缩略图整块空白，不是「无图」）
+                </p>
+                <ul class="grid min-w-0 grid-cols-1 gap-0.5 pl-3">
+                  <li v-for="(r, i) in check.noSrc.slice(0, 6)" :key="i" class="break-words text-xs text-muted">
+                    {{ LABELS[r.type] }} · {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
+                  </li>
+                </ul>
+                <p v-if="check.noSrc.length > 6" class="text-xs text-muted">
+                  …还有 {{ check.noSrc.length - 6 }} 格
+                </p>
+              </section>
+
+              <section class="grid min-w-0 grid-cols-1 gap-1.5 border-t border-line pt-3">
+                <p class="text-xs text-body">
+                  抽样 {{ check.sample.length }} 条（{{ LABELS[tab] }}{{ isCharTab ? ' · 头像与立绘' : ' · 头像' }}）
+                </p>
+                <ul class="grid min-w-0 grid-cols-1 gap-2 pl-3">
+                  <li v-for="(r, i) in check.sample" :key="i" class="grid min-w-0 grid-cols-1 gap-0.5">
+                    <span class="flex min-w-0 items-baseline gap-1.5 text-xs">
+                      <span class="shrink-0" :class="r.state === 'ok' ? 'text-ink' : 'text-danger'">
+                        {{ r.state === 'ok' ? '✓' : '✗' }}
+                      </span>
+                      <span class="min-w-0 flex-1 truncate text-body">
+                        {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
+                      </span>
+                      <span class="shrink-0 text-muted">{{ CHECK_LABEL[r.state] }}</span>
+                    </span>
+                    <span class="break-all pl-4 text-xs text-muted">{{ r.url || '（空）' }}</span>
+                  </li>
+                </ul>
+              </section>
             </template>
-
-            <div class="grid grid-cols-1 gap-2">
-              <div class="flex justify-end">
-                <el-button size="small" :loading="checking" @click="runCheck">重新检测</el-button>
-              </div>
-
-              <el-text v-if="!check" size="small" class="ah-text-muted">
-                查三件事：三个图源通不通、有没有生成不出地址的格子、当前页签的地址能不能加载。
-              </el-text>
-
-          <template v-else>
-            <el-text size="small" class="text-ink">{{ check.verdict }}</el-text>
-
-            <ul class="grid grid-cols-1 gap-1.5 border-t border-line pt-2">
-              <li v-for="s in check.sources" :key="s.name" class="grid grid-cols-1 gap-0.5">
-                <span class="flex min-w-0 items-baseline gap-1.5">
-                  <span class="shrink-0" :class="s.state === 'ok' ? 'text-ink' : 'text-danger'">
-                    {{ s.state === 'ok' ? '✓' : '✗' }}
-                  </span>
-                  <span class="shrink-0 text-body">{{ s.name }}</span>
-                  <span class="min-w-0 flex-1 truncate ah-text-muted">{{ CHECK_LABEL[s.state] }}</span>
-                </span>
-                <span class="break-all pl-4 ah-text-muted">{{ s.url }}</span>
-              </li>
-            </ul>
-
-            <div v-if="check.noSrc.length" class="grid grid-cols-1 gap-1 border-t border-line pt-2">
-              <el-text size="small" class="text-body">
-                地址为空 {{ check.noSrc.length }} 格（缩略图整块空白，不是「无图」）
-              </el-text>
-              <ul class="grid grid-cols-1 gap-0.5 pl-3">
-                <li v-for="(r, i) in check.noSrc.slice(0, 6)" :key="i" class="ah-text-muted">
-                  {{ LABELS[r.type] }} · {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
-                </li>
-              </ul>
-              <el-text v-if="check.noSrc.length > 6" size="small" class="ah-text-muted">
-                …还有 {{ check.noSrc.length - 6 }} 格
-              </el-text>
-            </div>
-
-            <div class="grid grid-cols-1 gap-1 border-t border-line pt-2">
-              <el-text size="small" class="text-body">
-                抽样 {{ check.sample.length }} 条（{{ LABELS[tab] }}{{ isCharTab ? ' · 头像与立绘' : ' · 头像' }}）
-              </el-text>
-              <ul class="grid grid-cols-1 gap-1.5 pl-3">
-                <li v-for="(r, i) in check.sample" :key="i" class="grid grid-cols-1 gap-0.5">
-                  <span class="flex min-w-0 items-baseline gap-1.5">
-                    <span class="shrink-0" :class="r.state === 'ok' ? 'text-ink' : 'text-danger'">
-                      {{ r.state === 'ok' ? '✓' : '✗' }}
-                    </span>
-                    <span class="min-w-0 flex-1 truncate text-body">
-                      {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
-                    </span>
-                    <span class="shrink-0 ah-text-muted">{{ CHECK_LABEL[r.state] }}</span>
-                  </span>
-                  <span class="break-all ah-text-muted">{{ r.url || '（空）' }}</span>
-                </li>
-              </ul>
-            </div>
-              </template>
-            </div>
-          </el-collapse-item>
-        </el-collapse>
+          </div>
+        </section>
       </template>
     </SyncReport>
   </div>

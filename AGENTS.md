@@ -452,6 +452,7 @@
 - **切后台回来预览变白**：移动端会丢 canvas 的后备存储、丢 SVG 里 `<image>` 的解码结果。`onActivated` 只管路由切换，**切后台不触发**。三个工具页都补了 `visibilitychange` → 回前台重绘 canvas / 换 `<svg>` 的 key 重建。
 - **字体 URL 不要挂时间戳**：字体十几兆，`?t=` 等于每次进页面都绕缓存重下。只在「用户点一下重试」时加 `bust`。
 - **站点图标用相对路径**：`public/` 下的引用写 `./icons/…`，写 `/favicon.ico` 在 `base: '/adventurer-handbook/'` 这种子路径部署下会跑到域名根、必然 404。
+- **el-collapse 的标题不能放长句**：EP 会把标题槽包进 `.el-collapse-item__title`（`min-width: auto`），长句不会省略，而是把弹窗横向撑破。标题只放短状态，长结论放内容区；内容区自己给 `px-3`，并全程 `min-w-0` / `break-words`。
 
 ### 清单与工作区（死规定）
 
