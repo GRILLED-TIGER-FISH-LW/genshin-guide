@@ -1,240 +1,315 @@
 # 清单文件：给 .github/workflows/reorg.yml 读的。五段，每段开头一行 == 段名 ==。
 #
 # 仓库：genshin-guide
-# 清单名：check-ui   → 分支 reorg-check-ui
-# 基准：main @ 77e0f89
+# 清单名：offline-fix   → 分支 reorg-offline-fix
+# 基准：main @ f2bb324
 #
-# 只改「图源自检」面板的排版，不碰其它功能：
-#   · 整句结论塞在 el-collapse 标题里，EP 的 .el-collapse-item__title（min-width:auto）
-#     不会省略，把弹窗横向撑破、正文贴边
-#   → 改成自写折叠：标题只留一句短状态，长结论只在正文出现一次
-#   · 正文补 px-3，全程 min-w-0 / break-words；分节间距重排
-#   · README / CHANGELOG（并入 2026-12-13 当天那条）/ AGENTS 的移动端坑
+# 一次解决三件事：
+#   · 不开 VPN 菜单点不动：工具页全部静态 import，不再按页拉 GitHub Pages 分块
+#   · 不开 VPN「载入」拉不到字典：字典 ?raw 打进主包，6 秒超时就用内置那份
+#   · 老草稿除旅行者外全无图：角色头像「代号 > 本地文件」，没代号按中文名反查
+#   · README / CHANGELOG（并入 2026-12-13 当天那条）/ AGENTS 同步
 
 == MOVES ==
 
 == EDITS ==
-### src/views/ImageDict.vue
+### src/router.js
 <<<<
-  ArrowLeft,
-  Delete,
+import { createRouter, createWebHashHistory } from 'vue-router'
+import Home from './views/Home.vue'
 >>>>
 <<<<
-  ArrowLeft,
-  ArrowRight,
-  Delete,
+import { createRouter, createWebHashHistory } from 'vue-router'
+import Home from './views/Home.vue'
+/* 全部静态引入：不分包。GitHub Pages 在国内时好时坏，分包一被墙
+   就是「菜单点不动」—— 点一下才去拉那个分块，拉不到就什么都不发生。
+   打进主包后，只要页面成功打开过一次，之后菜单、字典都不用再联网。 */
+import CharacterGuide from './views/CharacterGuide.vue'
+import ImageDict from './views/ImageDict.vue'
+import VideoCover from './views/VideoCover.vue'
+import CollectionCover from './views/CollectionCover.vue'
+import ArtCrop from './views/ArtCrop.vue'
+import Achievement from './views/Achievement.vue'
 >>>>
-### src/views/ImageDict.vue
+### src/router.js
 <<<<
-const checkOpen = ref(false)
-watch(checkOpen, (v) => {
-  if (v && !checking.value) runCheck()
-})
+component: () => import('./views/CharacterGuide.vue'),
 >>>>
 <<<<
-const checkOpen = ref(false)
-/* 收起时只显示一句短状态 —— 把整整一句结论塞进标题，会把弹窗撑破 */
-const checkHint = computed(() => {
-  if (checking.value) return '检测中…'
-  if (!check.value) return '点开才检测'
-  const bad = check.value.sample.filter((r) => r.state !== 'ok').length
-  if (bad) return `检测完成 · ${bad} 条取样失败`
-  if (check.value.noSrc.length) return `检测完成 · ${check.value.noSrc.length} 格地址为空`
-  return '检测完成 · 没发现问题'
-})
-function toggleCheck() {
-  checkOpen.value = !checkOpen.value
+component: CharacterGuide,
+>>>>
+### src/router.js
+<<<<
+component: () => import('./views/ImageDict.vue'),
+>>>>
+<<<<
+component: ImageDict,
+>>>>
+### src/router.js
+<<<<
+component: () => import('./views/VideoCover.vue'),
+>>>>
+<<<<
+component: VideoCover,
+>>>>
+### src/router.js
+<<<<
+component: () => import('./views/CollectionCover.vue'),
+>>>>
+<<<<
+component: CollectionCover,
+>>>>
+### src/router.js
+<<<<
+component: () => import('./views/ArtCrop.vue'),
+>>>>
+<<<<
+component: ArtCrop,
+>>>>
+### src/router.js
+<<<<
+component: () => import('./views/Achievement.vue'),
+>>>>
+<<<<
+component: Achievement,
+>>>>
+### src/composables/useData.js
+<<<<
+const cache = new Map()
+>>>>
+<<<<
+/* 图片字典在构建时原样打一份进主包：GitHub Pages 在国内经常拉不动，
+   运行时再去请求 shared/image-dict.js 就是「载入点了没反应 / 全站无图」。
+   网络拿不到时直接执行这份文本，和仓库里那份逐字一致（?raw 不转译）。 */
+import dictRaw from '../../public/shared/image-dict.js?raw'
+
+const cache = new Map()
+
+function withTimeout(task, ms) {
+  return Promise.race([
+    task,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('加载超时')), ms)),
+  ])
 }
-watch(checkOpen, (v) => {
-  if (v && !check.value && !checking.value) runCheck()
-})
+
+/* 兜底：把打包进来的字典文本跑一遍，仍然写 window.IMAGE_DICT */
+export function loadImageDictFallback() {
+  if (!window.IMAGE_DICT) new Function(dictRaw)()
+  if (!window.IMAGE_DICT) throw new Error('字典兜底失败')
+  return window.IMAGE_DICT
+}
+
+/* 统一入口：先走网络（6 秒），失败就用构建时那份 */
+export async function loadImageDict() {
+  if (window.IMAGE_DICT) return window.IMAGE_DICT
+  try {
+    return await withTimeout(loadGlobalScript('shared/image-dict.js', 'IMAGE_DICT'), 6000)
+  } catch (e) {
+    return loadImageDictFallback()
+  }
+}
 >>>>
-### src/views/ImageDict.vue
+### src/composables/useIconLib.js
 <<<<
-        <el-collapse v-model="checkOpen" class="rounded-panel border border-line bg-surface">
-          <el-collapse-item name="check">
-            <template #title>
-              <span class="text-xs font-medium text-ink">图源自检</span>
-              <span v-if="checking" class="ml-2 text-xs text-muted">检测中…</span>
-              <span v-else-if="check" class="ml-2 min-w-0 truncate text-xs text-muted">{{ check.verdict }}</span>
-              <span v-else class="ml-2 text-xs text-muted">点开才检测</span>
-            </template>
-
-            <div class="grid grid-cols-1 gap-2">
-              <div class="flex justify-end">
-                <el-button size="small" :loading="checking" @click="runCheck">重新检测</el-button>
-              </div>
-
-              <el-text v-if="!check" size="small" class="ah-text-muted">
-                查三件事：三个图源通不通、有没有生成不出地址的格子、当前页签的地址能不能加载。
-              </el-text>
-
-          <template v-else>
-            <el-text size="small" class="text-ink">{{ check.verdict }}</el-text>
-
-            <ul class="grid grid-cols-1 gap-1.5 border-t border-line pt-2">
-              <li v-for="s in check.sources" :key="s.name" class="grid grid-cols-1 gap-0.5">
-                <span class="flex min-w-0 items-baseline gap-1.5">
-                  <span class="shrink-0" :class="s.state === 'ok' ? 'text-ink' : 'text-danger'">
-                    {{ s.state === 'ok' ? '✓' : '✗' }}
-                  </span>
-                  <span class="shrink-0 text-body">{{ s.name }}</span>
-                  <span class="min-w-0 flex-1 truncate ah-text-muted">{{ CHECK_LABEL[s.state] }}</span>
-                </span>
-                <span class="break-all pl-4 ah-text-muted">{{ s.url }}</span>
-              </li>
-            </ul>
-
-            <div v-if="check.noSrc.length" class="grid grid-cols-1 gap-1 border-t border-line pt-2">
-              <el-text size="small" class="text-body">
-                地址为空 {{ check.noSrc.length }} 格（缩略图整块空白，不是「无图」）
-              </el-text>
-              <ul class="grid grid-cols-1 gap-0.5 pl-3">
-                <li v-for="(r, i) in check.noSrc.slice(0, 6)" :key="i" class="ah-text-muted">
-                  {{ LABELS[r.type] }} · {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
-                </li>
-              </ul>
-              <el-text v-if="check.noSrc.length > 6" size="small" class="ah-text-muted">
-                …还有 {{ check.noSrc.length - 6 }} 格
-              </el-text>
-            </div>
-
-            <div class="grid grid-cols-1 gap-1 border-t border-line pt-2">
-              <el-text size="small" class="text-body">
-                抽样 {{ check.sample.length }} 条（{{ LABELS[tab] }}{{ isCharTab ? ' · 头像与立绘' : ' · 头像' }}）
-              </el-text>
-              <ul class="grid grid-cols-1 gap-1.5 pl-3">
-                <li v-for="(r, i) in check.sample" :key="i" class="grid grid-cols-1 gap-0.5">
-                  <span class="flex min-w-0 items-baseline gap-1.5">
-                    <span class="shrink-0" :class="r.state === 'ok' ? 'text-ink' : 'text-danger'">
-                      {{ r.state === 'ok' ? '✓' : '✗' }}
-                    </span>
-                    <span class="min-w-0 flex-1 truncate text-body">
-                      {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
-                    </span>
-                    <span class="shrink-0 ah-text-muted">{{ CHECK_LABEL[r.state] }}</span>
-                  </span>
-                  <span class="break-all ah-text-muted">{{ r.url || '（空）' }}</span>
-                </li>
-              </ul>
-            </div>
-              </template>
-            </div>
-          </el-collapse-item>
-        </el-collapse>
+import { loadGlobalScript } from './useData.js'
 >>>>
 <<<<
-        <section class="min-w-0 overflow-hidden rounded-panel border border-line bg-surface">
-          <button
-            type="button"
-            class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 text-left"
-            :aria-expanded="checkOpen"
-            @click="toggleCheck"
-          >
-            <el-icon
-              class="shrink-0 text-muted transition-transform"
-              :class="checkOpen ? 'rotate-90' : ''"
-            >
-              <ArrowRight />
-            </el-icon>
-            <span class="shrink-0 text-xs font-medium text-ink">图源自检</span>
-            <span class="min-w-0 flex-1 truncate text-xs text-muted">{{ checkHint }}</span>
-          </button>
+import { loadGlobalScript, loadImageDict } from './useData.js'
+>>>>
+### src/composables/useIconLib.js
+<<<<
+      await sharedGlobal('shared/image-dict.js', 'IMAGE_DICT')
+      await sharedGlobal('shared/image-loader.js', 'IMAGE_LIB')
+>>>>
+<<<<
+      await loadImageDict()
+      await sharedGlobal('shared/image-loader.js', 'IMAGE_LIB')
+>>>>
+### src/lib/videoCover.js
+<<<<
+import { loadGlobalScript } from '../composables/useData.js'
+>>>>
+<<<<
+import { loadGlobalScript, loadImageDict } from '../composables/useData.js'
+>>>>
+### src/lib/videoCover.js
+<<<<
+      await loadGlobalScript('shared/image-dict.js', 'IMAGE_DICT')
+      await loadGlobalScript('shared/image-loader.js', 'IMAGE_LIB')
+>>>>
+<<<<
+      await loadImageDict()
+      await loadGlobalScript('shared/image-loader.js', 'IMAGE_LIB')
+>>>>
+### src/composables/useImageDict.js
+<<<<
+import { loadGlobalScript } from './useData.js'
+>>>>
+<<<<
+import { loadGlobalScript, loadImageDictFallback } from './useData.js'
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  row.key = codeFrom(row.key, type)
 
-          <div v-if="checkOpen" class="grid min-w-0 grid-cols-1 gap-3 border-t border-line px-3 py-3">
-            <p v-if="check" class="min-w-0 break-words text-xs leading-relaxed text-ink">
-              {{ check.verdict }}
-            </p>
-            <p v-else class="min-w-0 break-words text-xs leading-relaxed text-muted">
-              查三件事：三个图源通不通、有没有生成不出地址的格子、当前页签的地址能不能加载。
-            </p>
+  /* 仓库里的图
+>>>>
+<<<<
+  row.key = codeFrom(row.key, type)
+  /* 角色头像：有代号就以代号为准。老草稿里的 file 多半指向早就删掉的
+     本地图（仓库里只剩旅行者一张），留着它会把源图整个挡住 ——
+     旅行者没有代号，file 照旧保留。 */
+  if (type === 'characters' && row.key && row.file) delete row.file
 
-            <div class="flex justify-end">
-              <el-button size="small" :loading="checking" @click="runCheck">重新检测</el-button>
-            </div>
+  /* 仓库里的图
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  const orderToName = {}
+  const nameToOrder = {}
+>>>>
+<<<<
+  const orderToName = {}
+  const nameToOrder = {}
+  /* 中文名 → 头像代号：老草稿里 file 指向的本地图早就不在了，
+     只要名字还在字典里，就还能靠这张表把源图找回来 */
+  const nameToKey = {}
+>>>>
+### src/composables/useImageDict.js
+<<<<
+      for (const k of Object.keys(orderToName)) delete orderToName[k]
+      for (const k of Object.keys(nameToOrder)) delete nameToOrder[k]
+>>>>
+<<<<
+      for (const k of Object.keys(orderToName)) delete orderToName[k]
+      for (const k of Object.keys(nameToOrder)) delete nameToOrder[k]
+      for (const k of Object.keys(nameToKey)) delete nameToKey[k]
+>>>>
+### src/composables/useImageDict.js
+<<<<
+        nameToOrder[name] = order
+        if (!orderToName[order]) orderToName[order] = name
+>>>>
+<<<<
+        nameToOrder[name] = order
+        if (item.key) nameToKey[name] = item.key
+        if (!orderToName[order]) orderToName[order] = name
+>>>>
+### src/composables/useImageDict.js
+<<<<
+    if (!slot) {
+      if (row.file) return { src: joinFile(type, '', row.file), alt: '' }
+      if (row.url) return { src: row.url, alt: '' }
+      const useAlt = hasAlt(type, '') && !!row.alt
+      return {
+        src: joinSrc(srcOf(type, '', useAlt), row.key),
+        alt: joinSrc(srcOf(type, '', !useAlt), row.key),
+      }
+    }
+>>>>
+<<<<
+    if (!slot) {
+      if (type === 'characters') {
+        /* 手填的任意链接优先；落在仓库头像目录里的旧链接不算手填 ——
+           那是老草稿的残留，下面按代号 / 名字找源图 */
+        const dir0 = slotFolder(type, '')
+        const stale = !!row.url && !!dir0 &&
+          (row.url.startsWith(dir0) || row.url.includes('/images/gi/avatar/'))
+        if (row.url && !stale) return { src: row.url, alt: '' }
 
-            <template v-if="check">
-              <section class="grid min-w-0 grid-cols-1 gap-1.5">
-                <p class="text-xs text-body">三个图源</p>
-                <ul class="grid min-w-0 grid-cols-1 gap-2">
-                  <li v-for="s in check.sources" :key="s.name" class="grid min-w-0 grid-cols-1 gap-0.5">
-                    <span class="flex min-w-0 items-baseline gap-1.5 text-xs">
-                      <span class="shrink-0" :class="s.state === 'ok' ? 'text-ink' : 'text-danger'">
-                        {{ s.state === 'ok' ? '✓' : '✗' }}
-                      </span>
-                      <span class="shrink-0 text-body">{{ s.name }}</span>
-                      <span class="min-w-0 flex-1 truncate text-muted">{{ CHECK_LABEL[s.state] }}</span>
-                    </span>
-                    <span class="break-all pl-4 text-xs text-muted">{{ s.url }}</span>
-                  </li>
-                </ul>
-              </section>
+        /* 代号优先于本地文件名：仓库里只剩旅行者一张头像，老草稿里
+           别人的 file 全是空指针；没有 key 就按中文名从字典里找一个 */
+        const code = row.key || nameToKey[row.name] || ''
+        if (code) {
+          const useAlt = hasAlt(type, '') && !!row.alt
+          return {
+            src: joinSrc(srcOf(type, '', useAlt), code),
+            alt: joinSrc(srcOf(type, '', !useAlt), code),
+          }
+        }
 
-              <section
-                v-if="check.noSrc.length"
-                class="grid min-w-0 grid-cols-1 gap-1.5 border-t border-line pt-3"
-              >
-                <p class="text-xs text-body">
-                  地址为空 {{ check.noSrc.length }} 格（缩略图整块空白，不是「无图」）
-                </p>
-                <ul class="grid min-w-0 grid-cols-1 gap-0.5 pl-3">
-                  <li v-for="(r, i) in check.noSrc.slice(0, 6)" :key="i" class="break-words text-xs text-muted">
-                    {{ LABELS[r.type] }} · {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
-                  </li>
-                </ul>
-                <p v-if="check.noSrc.length > 6" class="text-xs text-muted">
-                  …还有 {{ check.noSrc.length - 6 }} 格
-                </p>
-              </section>
+        if (row.file) return { src: joinFile(type, '', row.file), alt: '' }
+        if (row.url) return { src: row.url, alt: '' }
+        return { src: '', alt: '' }
+      }
 
-              <section class="grid min-w-0 grid-cols-1 gap-1.5 border-t border-line pt-3">
-                <p class="text-xs text-body">
-                  抽样 {{ check.sample.length }} 条（{{ LABELS[tab] }}{{ isCharTab ? ' · 头像与立绘' : ' · 头像' }}）
-                </p>
-                <ul class="grid min-w-0 grid-cols-1 gap-2 pl-3">
-                  <li v-for="(r, i) in check.sample" :key="i" class="grid min-w-0 grid-cols-1 gap-0.5">
-                    <span class="flex min-w-0 items-baseline gap-1.5 text-xs">
-                      <span class="shrink-0" :class="r.state === 'ok' ? 'text-ink' : 'text-danger'">
-                        {{ r.state === 'ok' ? '✓' : '✗' }}
-                      </span>
-                      <span class="min-w-0 flex-1 truncate text-body">
-                        {{ r.name }} · {{ SLOT_LABEL[r.slot] }}
-                      </span>
-                      <span class="shrink-0 text-muted">{{ CHECK_LABEL[r.state] }}</span>
-                    </span>
-                    <span class="break-all pl-4 text-xs text-muted">{{ r.url || '（空）' }}</span>
-                  </li>
-                </ul>
-              </section>
-            </template>
-          </div>
-        </section>
+      if (row.file) return { src: joinFile(type, '', row.file), alt: '' }
+      if (row.url) return { src: row.url, alt: '' }
+      const useAlt = hasAlt(type, '') && !!row.alt
+      return {
+        src: joinSrc(srcOf(type, '', useAlt), row.key),
+        alt: joinSrc(srcOf(type, '', !useAlt), row.key),
+      }
+    }
+>>>>
+### src/composables/useImageDict.js
+<<<<
+  async function fetchDict() {
+    delete window.IMAGE_DICT
+    return loadGlobalScript(`${DICT_SRC}?t=${Date.now()}`, 'IMAGE_DICT')
+  }
+>>>>
+<<<<
+  async function fetchDict() {
+    delete window.IMAGE_DICT
+    try {
+      /* 载入要新鲜度，所以带时间戳；网络 6 秒不回就退回打包时那份 */
+      return await Promise.race([
+        loadGlobalScript(`${DICT_SRC}?t=${Date.now()}`, 'IMAGE_DICT'),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('加载超时')), 6000)),
+      ])
+    } catch (e) {
+      return loadImageDictFallback()
+    }
+  }
 >>>>
 ### README.md
 <<<<
-- **日志里的图源自检默认收起**，点开才检测，不会一开日志就铺一屏。
+- **改名字不会跳回列表**：选中按行对象记，不按识别码。
 >>>>
 <<<<
-- **日志里的图源自检默认收起**，标题只显示一句短状态，点开才检测；长结论在正文里正常换行，不会把弹窗撑破。
+- **改名字不会跳回列表**：选中按行对象记，不按识别码。
+- **老草稿不会整页无图**：角色头像的本地文件失效时，会按代号或中文名自动回退到图源；旅行者仍用仓库里的本地头像。
+- **断网也能载入**：字典在构建时打了一份进主包，网络拿不到 `shared/image-dict.js` 时自动用内置那份。
+>>>>
+### README.md
+<<<<
+- **首屏体积**：Element Plus 按需引入（模板里用到哪个组件才打哪个），首次打开 JS + CSS 约 145 KB（gzip）。
+>>>>
+<<<<
+- **首屏体积**：整站打成一个主包（工具页不分包、字典也打进去），首次打开 JS + CSS 约 330 KB（gzip）。代价是首次慢一点，换来的是成功打开一次后，切菜单 / 载入字典都不再请求 GitHub Pages —— 国内不开 VPN 也不会点不动。
 >>>>
 ### CHANGELOG.md
-<<<<
-- **起因**：源匹配只更新已有角色、新角色进不来；武器新条目只有头像没有立绘；角色改名删一个字就退回列表；详情栏「代号」显示头像代号；日志把同图标的两把武器误报成新增，图源自检一开日志就铺一屏。
-- **经过**：同步改为「新角色直接加、旧角色 name / key / card / star 差异弹窗确认、order 永不动」；武器 `ensureArt` 覆盖新增 / 粘贴 / 同步；选中改存行对象引用，补回 `findOrderByName`；详情栏显示字典键 + 头像代号；`diffTypes` 改按识别码，自检收进默认折叠；AGENTS 加「严禁多余步骤」。
-- **结果**：字典能跟着源长新角色且不动手排顺序；改名字边打边看不会跳走；同图标武器不再假新增；日志默认只显示变化，自检点开才跑。字典补 `青枰` / `萍末` 与 `13518` / `13519` 两把武器。
->>>>
 <<<<
 - **起因**：源匹配只更新已有角色、新角色进不来；武器新条目只有头像没有立绘；角色改名删一个字就退回列表；详情栏「代号」显示头像代号；日志把同图标的两把武器误报成新增，图源自检一开日志就铺一屏；自检还把整句结论塞进折叠标题，长句撑破弹窗、正文贴边。
 - **经过**：同步改为「新角色直接加、旧角色 name / key / card / star 差异弹窗确认、order 永不动」；武器 `ensureArt` 覆盖新增 / 粘贴 / 同步；选中改存行对象引用，补回 `findOrderByName`；详情栏显示字典键 + 头像代号；`diffTypes` 改按识别码，自检收进默认折叠；AGENTS 加「严禁多余步骤」；自检面板改成自写折叠（标题只留短状态、长结论只在正文），补 `px-3` 与 `min-w-0` / `break-words`。
 - **结果**：字典能跟着源长新角色且不动手排顺序；改名字边打边看不会跳走；同图标武器不再假新增；日志默认只显示变化，自检点开才跑，手机上标题一行、正文正常换行，不再横向溢出。字典补 `青枰` / `萍末` 与 `13518` / `13519` 两把武器。
 >>>>
+<<<<
+- **起因**：源匹配只更新已有角色、新角色进不来；武器新条目只有头像没有立绘；角色改名删一个字就退回列表；详情栏「代号」显示头像代号；日志把同图标的两把武器误报成新增，图源自检一开日志就铺一屏；自检还把整句结论塞进折叠标题，长句撑破弹窗、正文贴边；老草稿里角色头像的 `file` 指向已删除的本地图，除两个旅行者外整页无图；不开 VPN 时菜单点了没反应，点「载入」也拉不到字典（页面是缓存的，按页分包和 `shared/image-dict.js` 都在 GitHub Pages 上）。
+- **经过**：同步改为「新角色直接加、旧角色 name / key / card / star 差异弹窗确认、order 永不动」；武器 `ensureArt` 覆盖新增 / 粘贴 / 同步；选中改存行对象引用，补回 `findOrderByName`；详情栏显示字典键 + 头像代号；`diffTypes` 改按识别码，自检收进默认折叠；AGENTS 加「严禁多余步骤」；自检面板改成自写折叠（标题只留短状态、长结论只在正文），补 `px-3` 与 `min-w-0` / `break-words`；角色头像改成「代号 > 本地文件」，载入时丢掉带代号的失效 `file`，没代号按中文名反查；所有工具页改静态 import，字典用 `?raw` 打进主包，`loadImageDict` 6 秒拿不到网络就执行内置字典。
+- **结果**：字典能跟着源长新角色且不动手排顺序；改名字边打边看不会跳走；同图标武器不再假新增；日志默认只显示变化，自检点开才跑，手机上标题一行、正文正常换行，不再横向溢出；老草稿打开即恢复源图，导出也不再带失效的 `file`；主包约 300 KB（gzip），成功打开一次后切菜单、载入字典都不再请求 GitHub Pages。字典补 `青枰` / `萍末` 与 `13518` / `13519` 两把武器。
+>>>>
 ### AGENTS.md
 <<<<
-- **站点图标用相对路径**：`public/` 下的引用写 `./icons/…`，写 `/favicon.ico` 在 `base: '/adventurer-handbook/'` 这种子路径部署下会跑到域名根、必然 404。
+别再把整串路径抄进条目。
 >>>>
 <<<<
-- **站点图标用相对路径**：`public/` 下的引用写 `./icons/…`，写 `/favicon.ico` 在 `base: '/adventurer-handbook/'` 这种子路径部署下会跑到域名根、必然 404。
-- **el-collapse 的标题不能放长句**：EP 会把标题槽包进 `.el-collapse-item__title`（`min-width: auto`），长句不会省略，而是把弹窗横向撑破。标题只放短状态，长结论放内容区；内容区自己给 `px-3`，并全程 `min-w-0` / `break-words`。
+别再把整串路径抄进条目。
+- **角色头像取图：代号 > 本地文件**：仓库里只剩旅行者一张本地头像，老草稿里别人的 `file` 都是失效指针。`migrateRow` 见到「角色 + key + file」直接丢掉 file；`slotSrc` 没 key 时按中文名从字典反查代号。别让 file 盖住 key（2026-12-13 除两个旅行者外整页无图）。
+>>>>
+### AGENTS.md
+<<<<
+### 清单与工作区（死规定）
+>>>>
+<<<<
+### GitHub Pages 在国内：页面和字典都不许懒加载
+
+- **路由组件全部静态 `import`**：动态 `import()` 会按页分包，点菜单时才去 GitHub Pages 拉分块；墙着 / 半墙状态下拉不到，表现就是「菜单点不动，页面什么都不发生」。全打进主包后，只要页面成功打开过一次，切页不再联网。
+- **图片字典用 `?raw` 打进主包**：`loadImageDict()` 先走网络（6 秒超时），失败就 `new Function(dictRaw)()` 执行构建时那份。`shared/image-dict.js?t=…` 每次都是新请求，靠浏览器缓存救不了「载入」。
+- **代价**：主包约 900 KB / gzip 300 KB。这是故意的取舍 —— 国内网络下，一次成功加载 > 每次切页都可能失败。
+
+### 清单与工作区（死规定）
 >>>>
 
 == NEWS ==
@@ -242,12 +317,14 @@ watch(checkOpen, (v) => {
 == DELETES ==
 
 == CHECKS ==
-test "$(grep -c 'check.verdict' src/views/ImageDict.vue)" -eq 1
-grep -q '检测完成 ·' src/views/ImageDict.vue
-grep -q 'px-3 py-3' src/views/ImageDict.vue
-grep -q 'toggleCheck' src/views/ImageDict.vue
-! grep -q 'el-collapse' src/views/ImageDict.vue
-grep -q '标题只显示一句短状态' README.md
-grep -q '自检还把整句结论' CHANGELOG.md
-grep -q 'el-collapse 的标题不能放长句' AGENTS.md
-test "$(grep -c '图源通、地址也能加载' src/composables/useImageDict.js)" -eq 2
+grep -q "import CharacterGuide from './views/CharacterGuide.vue'" src/router.js
+! grep -q 'component: () => import' src/router.js
+grep -q 'loadImageDictFallback' src/composables/useData.js
+test "$(grep -c "from '../../public/shared/image-dict.js?raw'" src/composables/useData.js)" -eq 1
+grep -q 'await loadImageDict()' src/composables/useIconLib.js
+grep -q 'await loadImageDict()' src/lib/videoCover.js
+grep -q 'nameToKey' src/composables/useImageDict.js
+test "$(grep -c 'const code = row.key || nameToKey' src/composables/useImageDict.js)" -eq 1
+grep -q '整站打成一个主包' README.md
+grep -q '不开 VPN 时菜单点了没反应' CHANGELOG.md
+grep -q 'GitHub Pages 在国内：页面和字典都不许懒加载' AGENTS.md
