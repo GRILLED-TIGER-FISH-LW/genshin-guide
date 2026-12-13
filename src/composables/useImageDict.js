@@ -233,6 +233,11 @@ function codeFrom(input, type = '', slot = '') {
   return s
 }
 
+/* 真正的图标代号：ASCII（Ambor / Sword_Blunt / 10001_4）。
+   角色的字典键是中文名，别再拿它当头像代号去拼源地址 —— 旅行者没有 key，
+   拼出来就是 UI_AvatarIcon_旅行者.webp，必然无图。 */
+const isCode = (s) => /^[A-Za-z0-9_]+$/.test(String(s || ''))
+
 /* 英文名：头像表是 'Amber'，名片表是 'Amber: Bunny' / 'Kirara: Neko Box' —— 取冒号前那段 */
 const routeKey = (s) => String(s || '').split(':')[0].trim().toLowerCase()
 
@@ -515,10 +520,6 @@ function migrateRow(row, type) {
     if (r) row.url = r
   }
   row.key = codeFrom(row.key, type)
-  /* 角色头像：有代号就以代号为准。老草稿里的 file 多半指向早就删掉的
-     本地图（仓库里只剩旅行者一张），留着它会把源图整个挡住 ——
-     旅行者没有代号，file 照旧保留。 */
-  if (type === 'characters' && row.key && row.file) delete row.file
 
   /* 仓库里的图：地址正好落在本分类这一格的文件夹里 → 只留文件名 */
   const dir0 = slotFolder(type, '')
@@ -553,8 +554,8 @@ function dictToRows(dict, type) {
   const rows = Object.keys(obj).map((k) => {
     const item = obj[k] || {}
     /* 代号一律存在条目里的 key（老字典没这个字段 → 退回用键当代号）。
-       只有武器 / 圣遗物的键是编号，可以拿键推 order。 */
-    const key = item.key || k
+       角色的键是中文名，不能当代号；只有武器 / 圣遗物的键是编号，可以拿键推 order。 */
+    const key = item.key || (isCode(k) ? k : '')
     const order = item.order || (keyed ? parseInt(k, 10) || 0 : 0)
     const row = { key, name: item.name || '', order }
     if (item.en) row.en = item.en
@@ -693,7 +694,7 @@ export function useImageDict() {
         const order = parseInt(item.order, 10)
         if (!order || !name) continue
         nameToOrder[name] = order
-        if (item.key) nameToKey[name] = item.key
+        if (isCode(item.key)) nameToKey[name] = item.key
         if (!orderToName[order]) orderToName[order] = name
       }
     } catch (e) {
@@ -883,36 +884,20 @@ export function useImageDict() {
   function slotSrc(type, row, slot = '') {
     if (!row) return { src: '', alt: '' }
     if (!slot) {
-      if (type === 'characters') {
-        /* 手填的任意链接优先；落在仓库头像目录里的旧链接不算手填 ——
-           那是老草稿的残留，下面按代号 / 名字找源图 */
-        const dir0 = slotFolder(type, '')
-        const stale = !!row.url && !!dir0 &&
-          (row.url.startsWith(dir0) || row.url.includes('/images/gi/avatar/'))
-        if (row.url && !stale) return { src: row.url, alt: '' }
-
-        /* 代号优先于本地文件名：仓库里只剩旅行者一张头像，老草稿里
-           别人的 file 全是空指针；没有 key 就按中文名从字典里找一个 */
-        const code = row.key || nameToKey[row.name] || ''
-        if (code) {
-          const useAlt = hasAlt(type, '') && !!row.alt
-          return {
-            src: joinSrc(srcOf(type, '', useAlt), code),
-            alt: joinSrc(srcOf(type, '', !useAlt), code),
-          }
-        }
-
-        if (row.file) return { src: joinFile(type, '', row.file), alt: '' }
-        if (row.url) return { src: row.url, alt: '' }
-        return { src: '', alt: '' }
-      }
-
+      /* 仓库图优先：file 只存文件名，文件夹由分类 + 槽位定死（头像走
+         images/gi/avatar/，立绘走 images/gi/art/），和周刷 Boss 同一套。
+         旅行者没有代号，就是靠这一条出图。 */
       if (row.file) return { src: joinFile(type, '', row.file), alt: '' }
       if (row.url) return { src: row.url, alt: '' }
+
+      /* 没有仓库图才按代号拼源。角色的字典键是中文名，不是代号；
+         真没有 key 时按中文名从字典里反查一个 */
+      const code = (isCode(row.key) ? row.key : '') || nameToKey[row.name] || ''
+      if (!code) return { src: '', alt: '' }
       const useAlt = hasAlt(type, '') && !!row.alt
       return {
-        src: joinSrc(srcOf(type, '', useAlt), row.key),
-        alt: joinSrc(srcOf(type, '', !useAlt), row.key),
+        src: joinSrc(srcOf(type, '', useAlt), code),
+        alt: joinSrc(srcOf(type, '', !useAlt), code),
       }
     }
 
