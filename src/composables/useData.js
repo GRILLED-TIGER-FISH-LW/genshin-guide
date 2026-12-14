@@ -2,6 +2,13 @@
    运行时再去请求 shared/image-dict.js 就是「载入点了没反应 / 全站无图」。
    网络拿不到时直接执行这份文本，和仓库里那份逐字一致（?raw 不转译）。 */
 import dictRaw from '../../public/shared/image-dict.js?raw'
+import loaderRaw from '../../public/shared/image-loader.js?raw'
+import iconsRaw from '../../public/shared/ui-icons.js?raw'
+
+const RAW_SHARED = {
+  'shared/image-loader.js': { name: 'IMAGE_LIB', raw: loaderRaw },
+  'shared/ui-icons.js': { name: 'ICONS', raw: iconsRaw },
+}
 
 const cache = new Map()
 
@@ -26,6 +33,21 @@ export async function loadImageDict() {
     return await withTimeout(loadGlobalScript('shared/image-dict.js', 'IMAGE_DICT'), 6000)
   } catch (e) {
     return loadImageDictFallback()
+  }
+}
+
+/* image-loader.js / ui-icons.js 同样：构建时各打一份进主包，
+   网络拿不到就执行内置文本 —— 不开 VPN 也能画图、也不缺图标 */
+export async function loadSharedScript(src) {
+  const meta = RAW_SHARED[src]
+  if (!meta) throw new Error('未知共享脚本：' + src)
+  if (window[meta.name]) return window[meta.name]
+  try {
+    return await withTimeout(loadGlobalScript(src, meta.name), 6000)
+  } catch (e) {
+    if (!window[meta.name]) new Function(meta.raw)()
+    if (!window[meta.name]) throw new Error('共享脚本兜底失败：' + src)
+    return window[meta.name]
   }
 }
 

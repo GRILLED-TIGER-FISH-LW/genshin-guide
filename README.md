@@ -1,222 +1,85 @@
-<div align="center">
-
 # 原神攻略工具集
 
-> 个人自用的原神攻略图制作工具集 · 纯前端 · 本地处理 · 不收集任何数据
+纯前端的《原神》攻略图制作工具集：角色一图流、视频 / 合集封面、图片字典、立绘裁切与成就卡片。所有处理都在浏览器本地完成，不上传数据。
 
-[![在线访问](https://img.shields.io/badge/在线访问-打开网站-9E6C47?style=flat-square&logo=googlechrome&logoColor=white)](https://grilled-tiger-fish-lw.github.io/genshin-guide/)
-[![最后更新](https://img.shields.io/github/last-commit/GRILLED-TIGER-FISH-LW/genshin-guide?style=flat-square&label=最后更新&color=9E6C47&logo=github&logoColor=white)]()
-[![Tech Stack](https://img.shields.io/badge/Tech-Vue%203%20%7C%20Vite%20%7C%20Tailwind-f5f0e8?style=flat-square)]()
+## 在线地址
 
-[开始使用](#start) · [工具导航](#tools) · [数据保存](#save) · [常见问题](#faq) · [项目结构](#structure)
+<https://grilled-tiger-fish-lw.github.io/genshin-guide/>
 
-</div>
+## 功能
 
----
+- **角色一图流**：按角色生成 1280×720 的培养材料图，支持配队、武器、圣遗物、词条与立绘，导出 3 倍 PNG。
+- **封面制作**：视频封面（四种模式）与合集封面，支持自定义背景、字体、标题与副标题。
+- **图片字典**：角色 / 武器 / 圣遗物 / 怪物 / 周刷 Boss 的图片字典编辑器，支持从源匹配、仓库图、导出 `image-dict.js`。
+- **图片处理**：立绘裁切（对位裁切）与成就卡片制作。
 
-<a id="start" name="start"></a>
-## 🚀 开始使用
+## 工具说明
 
-打开站点后，首页是一张卡片网格，**点卡片进工具，左上角 ☰ 随时切换**。
+- **首页** `#/`：功能卡片入口与主题切换。
+- **角色一图流** `#/character`：选择角色与配队、武器、圣遗物、词条，预览后导出 PNG 或配置 JSON，也可读写在线存档。
+- **图片字典** `#/image-dict`：维护五个分类的图片条目，支持源匹配、仓库图、图源自检与导出 `image-dict.js`。
+- **封面制作** `#/video-cover/video`（视频封面）、`#/video-cover/collection`（合集封面）：自选背景与字体，导出 PNG 或配置 JSON。
+- **图片处理** `#/image-tools/crop`（立绘裁切）、`#/image-tools/achievement`（成就制作）：画框对齐裁切与成就卡片排版。
 
-**不需要登录，不需要填任何个人信息，打开就能用。不会上传任何图片，全部在你手机本地处理。**
+## 技术栈
 
-| 你想要 | 怎么做 |
-|---|---|
-| 做一张角色攻略封面 | 进「封面制作 → 视频封面」，选「角色攻略」模式，第二行填角色名 |
-| 做一张世界 Boss 封面 | 同上，切到「Boss攻略」模式，第一行填 Boss 名 |
-| 做一张周本 Boss 封面 | 同上，切到「周刷 Boss」模式，第一行填周本 Boss 名 |
-| 做一张角色攻略一图流 | 进「角色一图流」，九个分区依次填；填完点底部「导出图片」 |
-| 做一张合集封面 | 进「封面制作 → 合集封面」，上传背景图 + 填标题 |
-| 维护图片字典 | 进「图片字典编辑器」，一键从 Amber 同步 |
-| 换手机、换浏览器 | 先导出配置 / 存档，到新设备导入（见[数据保存](#save)） |
-| 夜间使用 | 点右上角图标切换深浅色 |
+- Vue 3 + Vite + vue-router（hash 路由）
+- Element Plus（按需引入）
+- Tailwind CSS 4
+- 纯静态部署，无后端；草稿存 IndexedDB / localStorage
 
-首次打开会自动跟随系统主题，之后按你的选择记住。
+## 项目结构
 
----
+```text
+index.html                  入口：主题预置、加载守卫
+src/
+  main.js router.js App.vue
+  styles/                   tokens.css / base.css / app.css
+  components/               通用控件与应用外壳
+  composables/              useTheme / useToast / useData / useImageDict / useIconLib
+  lib/                      绘制、导出、存档引擎与字典纯逻辑
+  views/                    Home / CharacterGuide / ImageDict / VideoCover /
+                            CollectionCover / ArtCrop / Achievement
+public/
+  shared/                   image-dict.js / image-loader.js / ui-icons.js
+  images/ fonts/ saves/     本地素材、字体、在线存档
+  tools/                    旧工具页源码（不挂路由）
+scripts/
+  dict-audit.mjs            图片字典静态核查
+```
 
-<a id="tools" name="tools"></a>
-## 🛠️ 工具导航
+## 本地开发
 
-| 工具 | 打开 | 状态 |
-|---|---|---|
-| 首页 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/) | — |
-| 角色一图流 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/character) | ✅ 新界面 |
-| 图片字典编辑器 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/image-dict) | ✅ 新界面 |
-| 封面制作 · 视频封面 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/video-cover/video) | ✅ 新界面 |
-| 封面制作 · 合集封面 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/video-cover/collection) | ✅ 新界面 |
-| 成就制作 | [打开](https://grilled-tiger-fish-lw.github.io/genshin-guide/#/achievement) | ✅ 新界面 |
+要求 Node.js 20+。
 
-> 老书签照旧能用（`#character` 会自动变成 `#/character`）。
-> 图片处理 / 图表 / 角色梯队已从站上摘掉（源码还留在仓库里没删），`#/image-tools`、`#/chart`、`#/tier` 现在会落回首页。
+```bash
+npm install
+npm run dev
+npm run build
+npm run preview
+```
 
----
+## 部署
 
-## 🎴 角色一图流
+默认构建到 GitHub Pages 子路径 `/genshin-guide/`；换到根域名（EdgeOne / Cloudflare 等）时设置环境变量：
 
-九个分区，一次只显示一个（点上面那排按钮切换），预览常驻在上方：
+```bash
+SITE_BASE=/ npm run build
+```
 
-| 分区 | 内容 |
-|---|---|
-| 外观样式 | 角色名 / 版本 / 日期 / 作者、元素配色、字体、载入在线存档 |
-| 立绘 | 立绘、元素图、大背景，以及立绘左右偏移 |
-| 武器 | 毕业 / 可选 / 新手三组，每组最多 4 把，组内可收起展开 |
-| 圣遗物 | 整套（一个图标）与散搭（两个图标并排） |
-| 天赋 / 词条 / 面板 / 命座 | 加点、主副词条、面板数值、六个命座（点圆圈点亮） |
-| 配队 | 1 号位头像 + 最多三支队伍，每队 2/3/4 号位主角色与最多 4 个备选 |
+## 数据与共享文件
 
-- **名字要去匹配图标**：输入框**失焦（点别处）后**才会去图片字典取图，取不到就是灰底占位。
-- **草稿自动保存**：改动后停手约一秒会写进本机，下次打开接着上次。
-- **载入在线存档**：按角色名去仓库里找（编号取自图片字典）；当前仓库里有芙宁娜、爱可菲、丝柯克、瓦列里、米提亚、兹白、莉奈娅七份。载入后缺的图会自动从字典补齐。
-- **字体只作用于这张卡**，清单与视频封面共用（`public/fonts/`）。
-- 底部悬浮的「导出图片」= **3840×2160 PNG**；右上角三个浮动按钮是导出配置 / 导入配置 / 清空，**点预览空白处可以淡出**。
-- 从存档 / 配置载入时，**你手动换过的图、手动删过的图不会被自动覆盖**。
+- `public/shared/image-dict.js`：图片字典，是两个仓库共用的唯一真源；修改后导出并跑 `node scripts/dict-audit.mjs`。
+- `public/shared/image-loader.js`、`ui-icons.js`：图片加载器与图标数据，构建时会打进主包做离线兜底。
+- 角色一图流的在线存档在 `public/saves/characters/`，文件名格式为 `NNN.角色名.json`。
 
----
+## 文档
 
-## 🖼️ 封面制作 · 视频封面
+- [AGENTS.md](AGENTS.md)：维护约定、架构说明、诊断与经验。
+- [CHANGELOG.md](CHANGELOG.md)：更新记录。
 
-### 四种模式
+## 致谢
 
-| 模式 | 做什么 | 你要填 |
-|---|---|---|
-| **角色攻略** | 自动配编号 + 立绘 + 名片图 | 第二行填**角色名** |
-| **Boss攻略** | 自动配怪物图标 + 圆形底座 | 第一行填 **Boss 名** |
-| **周刷 Boss** | 自动配立绘 + 背景 + 主标题，**不铺圆形底座** | 第一行填**周本 Boss 名**（立绘 / 背景 / 主标题先在图片字典 → 周刷 Boss 里填好） |
-| **自定义** | 全部手填，可加浮动素材 | 主标题 / 副标题 / 标签文字 |
-
-切模式会弹确认框 —— 因为**会清掉背景图、立绘、Boss 头像**，别误点。
-
-### 操作
-
-- **预览框右上角**四个按钮：参考线、导出配置、导入配置、清空。
-- **点预览空白处**可以把右上角那排按钮淡出，看清整张图；再点一下回来。
-- **名字要在输入框失焦（点别处）后才会去匹配**，匹配不到会弹提示。
-- **副标题超安全区会自动缩字号**：平台会把 16:9 中心裁成 4:3 显示，越过右边那条参考线的字就白写了，所以字多了字号会自己往下掉（整数字号）。
-- 立绘位置、背景亮度、背景模糊、标签文字亮度都是滑杆，**右侧数字框可以直接输入精确值**。
-- 自定义模式可以加多张「浮动素材」，每张能调 X 位置 / 缩放 / 圆角，以及放在模糊层上方还是下方。
-
-### 导出
-
-- 底部悬浮的「导出图片」= 3840×2160 PNG。
-- **字体只作用于导出的图**，导出时字体会被内嵌进图片，换设备也不会变。
-- 导出文件名取「第二行 → 第一行 → 主标题」，后面跟当天日期。
-- 配置可以导出成 JSON（不含字体数据，体积小），换设备时用它恢复。
-
----
-
-## 🖼️ 封面制作 · 合集封面
-
-- 2560×1440，背景图会自动模糊（模糊度 / 亮度可调），并做边缘拉伸防漏底。
-- 主标题白色、副标题浅金，整块自动垂直居中；单行太长会自动缩字号。
-- 右上角一个清空按钮，点预览空白处同样会淡出。
-- 草稿自动保存，下次打开还在。
-
----
-
-## 🔤 图片字典编辑器
-
-- **一键同步**：从 Amber 拉最新数据，合并进本地字典；**会新增源里的新角色**（旅行者一家与「奇偶」占位除外），新角色自动排到最末尾。
-- **旅行者全部手动维护**：旅行者 / 旅行者·冰 / 旅行者·风 / 旅行者·岩…… 从源匹配不删、不改、不补，头像统一用仓库图。
-- **旧角色不硬改**：名字 / 头像代号 / 名片代号 / 星级和源不一样时弹窗让你勾选，**手动排的序号永远不动**。
-- **硬规则**（武器非五位数 / 28 开头怪物）会跳过并记进「跳过」；旅行者按名字锁定，不参与清理；**软规则只加不删**。
-- **粘贴 URL** 会自动补名字、星级、序号；仓库直链自动存文件名，带 `UI_…` 前缀的存代号，其他存链接；粘错槽位会按路径自动归位。
-- **自动核查**：`scripts/dict-audit.mjs` 每次 Reorg 都跑，查条目数、file 是否存在、代号是否合法、旅行者是否完整。
-- **改名字不会跳回列表**：选中按行对象记，不按识别码。
-- **仓库图只存文件名**：头像、立绘分别走固定文件夹，条目里只写 `file`（如 `旅行者.webp` / `121.沃雅妮莎.webp`），和周刷 Boss 同一套；旅行者没有代号，就靠这一条出图。
-- **断网也能载入**：字典在构建时打了一份进主包，网络拿不到 `shared/image-dict.js` 时自动用内置那份。
-- **日志里的图源自检默认收起**，标题只显示一句短状态，点开才检测；长结论在正文里正常换行，不会把弹窗撑破。
-- **导出 `image-dict.js`**：格式被两个仓库读取，改动前想清楚。
-- 有未导出的改动时，导出按钮会变红提醒。
-
-> 字典里现在存着角色的**头像 / 名片 / 立绘**三样，以及圣遗物 / 武器 / 怪物图标，是全站图片的唯一真源 —— 角色一图流与封面工具都从这里取图，序号也从这里取。
-
----
-
-<a id="save" name="save"></a>
-## 💾 数据保存
-
-**全部存在你这台设备的浏览器里，不会上传到任何服务器，也不会跨设备同步。**
-
-| 内容 | 存在哪 |
-|---|---|
-| 图片字典编辑器的编辑内容 | 浏览器本地存储（`icon_dict_editor_v4`） |
-| 角色一图流草稿 | 浏览器 IndexedDB（`genshin_card_db_v5` → `card_store`） |
-| 视频封面配置 | 浏览器 IndexedDB（`video_cover_db` → `video_state`） |
-| 合集封面配置 | 浏览器 IndexedDB（`video_cover_db` → `collection_state`） |
-| 深浅色选择 | 浏览器本地存储 |
-
-> ⚠️ 封面的「清空」与一图流的「清空全部数据」都是**立即生效且不可撤销**的，里面有二次确认；清空前建议先「导出配置」备份。
-> 换手机时：封面与一图流用**导出配置 JSON** 搬，图片字典用**导出 `image-dict.js`** 搬。
-
----
-
-<a id="faq" name="faq"></a>
-## ❓ 常见问题
-
-**换了大字体，导出的图里还是默认字体？**
-字体要等下载完（下拉旁会显示「正在加载…」）。如果显示「字体加载失败」，重新选一次即可；也可能是那个字体文件本身有问题。
-
-**导出的图能和预览一模一样吗？**
-能。预览和导出用的是同一份画面结构，不存在「预览好导出坏」。
-
-**封面导出的图很大？**
-视频封面是 3840×2160、角色一图流也是 3840×2160，几千 KB 是正常的。合集封面是 2560×1440。
-
-**我选的图片会上传吗？**
-不会。图片只在你的浏览器里用 Canvas 处理，不经过任何服务器。
-
-**一图流的「载入在线存档」怎么只有几个角色？**
-存档放在仓库的 `public/saves/characters/`，按角色名找（文件名里的编号取自图片字典），目前只有七份；没有的那些自己填一次，草稿会自动留着。
-
-**为什么有几个工具长得不一样？**
-那几个还没搬到新界面（见上面的🟡）。功能都是好的。
-
-**清空缓存后草稿没了？**
-会没。清空浏览器数据 = 删掉本机草稿；重要配置建议导出成 JSON 存别处。
-
----
-
-<a id="structure" name="structure"></a>
-## 📁 项目结构
-
-    genshin-guide/
-    ├── index.html                入口（主题预置 + 加载守卫 + 旧链接归一）
-    ├── src/                      页面与控件
-    │   ├── styles/               设计令牌 + 全局基线
-    │   ├── components/           通用控件（按钮 / 输入 / 下拉 / 弹窗 / 预览框 / 底部主操作…）
-    │   ├── composables/          主题 / 提示队列 / 数据加载 / 图片字典
-    │   ├── lib/                  纯引擎：绘制导出 / 草稿存档 / 字体 / 资源
-    │   └── views/                页面（首页 / 角色一图流 / 图片字典 / 两个封面）
-    └── public/                   整个目录原样搬到网站根
-        ├── icons/                站点图标（favicon.ico 网页用；icon-512.png 原图）
-        ├── shared/               真共享的两样：UI 图标库 + 图片字典与加载器
-        ├── tools/                还没搬进新界面的 3 个旧工具页
-        ├── fonts/                字体库（丢进文件就出现在下拉里）
-        ├── images/
-        │   ├── gi/               原神专属素材
-        │   │   ├── art/          立绘（001.旅行者.webp）
-        │   │   ├── avatar/       头像（旅行者.webp）
-        │   │   ├── elements/     元素图标（火.png）
-        │   │   └── templates/    封面底图模板
-        │   └── logos/            游戏 logo（跨游戏；文件名就是下拉里的显示名）
-        └── saves/characters/     角色一图流的存档
-
-> 想改代码的话，先看 [AGENTS.md](./AGENTS.md)（协作流程、实现约定、诊断套路）和 [CHANGELOG](./CHANGELOG.md)（里程碑）。
-
----
-
-## 📌 备注与致谢
-
-- **首屏体积**：整站打成一个主包（工具页不分包、字典也打进去），首次打开 JS + CSS 约 330 KB（gzip）。代价是首次慢一点，换来的是成功打开一次后，切菜单 / 载入字典都不再请求 GitHub Pages —— 国内不开 VPN 也不会点不动。
-- **中文名查询**：[Project Amber](https://gi.yatta.moe)
-- **UI 图标**：[Fluent UI System Icons](https://yesicon.app/zh-Hans/fluent)
-- **元素 / 圣遗物图标**：[iconfont · 原神图标库](https://www.iconfont.cn/collections/detail?cid=34264)（作者：SwordMasterJS）
-- **favicon**：AI 生成（豆包），工具箱 + 游戏手柄图标
-
----
-
-<div align="center">
-  <p>个人自用，随意参考。</p>
-</div>
+- 中文名与图鉴数据：[Project Amber](https://gi.yatta.moe)、[lunaris](https://lunar.is)
+- UI 图标：[Fluent UI System Icons](https://yesicon.app/zh-Hans/fluent)
+- 元素 / 圣遗物图标：iconfont 原神图标库（作者：SwordMasterJS）

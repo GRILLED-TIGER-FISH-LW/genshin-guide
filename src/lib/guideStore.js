@@ -9,6 +9,7 @@
 import { toRaw } from 'vue'
 import { dictConfig, dictEntry, matchIcon } from '../composables/useIconLib.js'
 import { loadImageMeta } from './assets.js'
+import { safeFileName } from './fileName.js'
 import { DEFAULTS } from './guideChart.js'
 import { PANEL_PRIMARY_KEYS, themeToElementName, WEAPON_ORDER } from './guideConsts.js'
 
@@ -172,9 +173,10 @@ export async function fetchRepoSave(name, theme) {
   const entry = await dictEntry('characters', await dictNameWithElement(query, theme))
   if (!entry?.order) return { error: `字典里没有「${query}」，不确定存档编号` }
 
-  const file = `${String(entry.order).padStart(3, '0')}.${entry.name || query}.json`
+  const safe = safeFileName(entry.name || query)
+  const file = `${String(entry.order).padStart(3, '0')}.${safe}.json`
   try {
-    const res = await fetch(`${SAVE_DIR}${file}?t=${Date.now()}`)
+    const res = await fetch(`${SAVE_DIR}${encodeURIComponent(file)}?t=${Date.now()}`)
     if (!res.ok) return { error: `没找到存档「${file}」` }
     return { data: await res.json(), file }
   } catch {

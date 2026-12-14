@@ -1,4 +1,4 @@
-import { loadGlobalScript, loadImageDict } from './useData.js'
+import { loadImageDict, loadSharedScript } from './useData.js'
 
 /* =========================================================================
  * 共享脚本 · 取图入口
@@ -15,18 +15,11 @@ import { loadGlobalScript, loadImageDict } from './useData.js'
 let dictTask = null
 let uiTask = null
 
-function sharedGlobal(path, name) {
-  return (async () => {
-    await loadGlobalScript(path, name)
-    return window[name]
-  })()
-}
-
 function imageLib() {
   if (!dictTask) {
     dictTask = (async () => {
       await loadImageDict()
-      await sharedGlobal('shared/image-loader.js', 'IMAGE_LIB')
+      await loadSharedScript('shared/image-loader.js')
       return window.IMAGE_LIB
     })().catch((err) => {
       dictTask = null /* 失败不缓存，下次还能重试 */
@@ -103,7 +96,7 @@ export async function dictConfig(type) {
    取不到就给空对象，卡片少画几个小图标，其余照画 */
 export function loadUiIcons() {
   if (!uiTask) {
-    uiTask = sharedGlobal('shared/ui-icons.js', 'ICONS').catch((err) => {
+    uiTask = loadSharedScript('shared/ui-icons.js').catch((err) => {
       uiTask = null
       throw err
     })
