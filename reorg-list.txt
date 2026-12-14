@@ -1,868 +1,736 @@
 # 清单文件：给 .github/workflows/reorg.yml 读的。五段，每段开头一行 == 段名 ==。
 #
 # 仓库：genshin-guide
-# 清单名：dict-core   → 分支 reorg-dict-core
-# 基准：main @ af18760
+# 清单名：dict-review   → 分支 reorg-dict-review
+# 基准：main @ 2185292
 #
-# 图片字典整体收口：
-#   · 构建期扫仓库图清单；file 只认清单里真有的，失效自动回退 key
-#   · dict-core 统一链接分类：UI_… 前缀 → key，仓库路径 → file，其他 → url
-#   · 粘贴仓库直链只存文件名，粘错槽位自动归位
-#   · 旅行者一家（旅行者 / 旅行者·冰 / 旅行者·风 / 旅行者·岩…）按名字整体锁定
-#   · 新增 scripts/dict-audit.mjs，每次 Reorg 自动核查
+# 本轮：
+#   · 共享脚本（image-loader / ui-icons）与字典一起内置主包，6 秒网络兜底
+#   · 导出 / 仓库存档文件名消毒；FrameLayer 同源校验；image-loader 文本转义
+#   · README / AGENTS / CHANGELOG 按统一规则重写
 
 == MOVES ==
+AGENTS.md -> AGENTS.md.reorg-old
+README.md -> README.md.reorg-old
 
 == EDITS ==
-### src/composables/useImageDict.js
-<<<<
-import { loadGlobalScript, loadImageDictFallback } from './useData.js'
->>>>
-<<<<
-import { loadGlobalScript, loadImageDictFallback } from './useData.js'
-import { isCode, isTravelerName, classifyLink, pickSlot } from '../lib/dict-core.js'
-import repoImages from 'virtual:gg-repo-images'
->>>>
-### src/composables/useImageDict.js
-<<<<
-/* 不被源影响、必须存在的条目。本地已有同 key 的行就完全不动它。
-   旅行者·冰 和旅行者共用头像和名片，只有立绘不同 ——
-   字典的 key 不能重复（那是个对象），所以给它一个自己的 key（中文名），
-   头像用 url 指回旅行者那张图（仓库里的图，走站点绝对路径）。 */
-const TRAVELER_ICON = `${BASE}images/gi/avatar/旅行者.webp`
-const TRAVELER_CARD = 'Ysxf6'
-const FORCED_LOCAL = {
-  characters: [
-    {
-      key: '旅行者',
-      name: '旅行者',
-      order: 1,
-      star: 5,
-      url: TRAVELER_ICON,
-      card: { key: TRAVELER_CARD, url: '' },
-    },
-    {
-      key: '旅行者·冰',
-      name: '旅行者·冰',
-      order: 1,
-      star: 5,
-      url: TRAVELER_ICON,
-      card: { key: TRAVELER_CARD, url: '' },
-    },
-  ],
-}
-
-
->>>>
-<<<<
-/* 旅行者一家（旅行者 / 旅行者·冰 / 旅行者·风 / 旅行者·岩……）
-   全部手动维护：源匹配不新增、不删除、不改任何字段。
-   头像统一用仓库里的 旅行者.webp，名片 key 由各条目自己写。 */
-
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-/* 真正的图标代号：ASCII（Ambor / Sword_Blunt / 10001_4）。
-   角色的字典键是中文名，别再拿它当头像代号去拼源地址 —— 旅行者没有 key，
-   拼出来就是 UI_AvatarIcon_旅行者.webp，必然无图。 */
-const isCode = (s) => /^[A-Za-z0-9_]+$/.test(String(s || ''))
-
-/* 英文名：头像表是 'Amber'，名片表是 'Amber: Bunny' / 'Kirara: Neko Box' —— 取冒号前那段 */
->>>>
-<<<<
-/* 英文名：头像表是 'Amber'，名片表是 'Amber: Bunny' / 'Kirara: Neko Box' —— 取冒号前那段 */
->>>>
-### src/composables/useImageDict.js
-<<<<
-const joinFile = (type, slot, file) => (file ? slotFolder(type, slot) + file : '')
->>>>
-<<<<
-const joinFile = (type, slot, file) => (file ? slotFolder(type, slot) + file : '')
-
-/* 构建期扫出来的仓库图清单：只有清单里真有的文件才算「有图」 */
-const REPO_FILES = Object.fromEntries(
-  Object.entries(repoImages || {}).map(([k, v]) => [k, new Set(v || [])]),
-)
-const FOLDER_NAME_RE = /images\/gi\/(avatar|art|backgrounds|weekly)\/$/
-
-function folderOf(type, slot) {
-  const m = String(slotFolder(type, slot)).match(FOLDER_NAME_RE)
-  return m ? m[1] : ''
-}
-
-function fileOk(type, slot, file) {
-  const folder = folderOf(type, slot)
-  return !!folder && !!file && REPO_FILES[folder]?.has(file)
-}
-
-/* 链接里的文件夹 → 这个分类的槽位（找不到就 null） */
-function slotForFolder(type, folder) {
-  for (const s of ['', 'card', 'art', 'bg']) {
-    if (folderOf(type, s) === folder) return s
-  }
-  return null
-}
-
-/* 迁移 / 校验用：仓库图目标槽位的中文名 */
-const SLOT_NAMES = { '': '头像', card: '名片', art: '立绘', bg: '背景' }
->>>>
-### src/composables/useImageDict.js
-<<<<
-  function slotSrc(type, row, slot = '') {
-    if (!row) return { src: '', alt: '' }
-    if (!slot) {
-      /* 仓库图优先：file 只存文件名，文件夹由分类 + 槽位定死（头像走
-         images/gi/avatar/，立绘走 images/gi/art/），和周刷 Boss 同一套。
-         旅行者没有代号，就是靠这一条出图。 */
-      if (row.file) return { src: joinFile(type, '', row.file), alt: '' }
-      if (row.url) return { src: row.url, alt: '' }
-
-      /* 没有仓库图才按代号拼源。角色的字典键是中文名，不是代号；
-         真没有 key 时按中文名从字典里反查一个 */
-      const code = (isCode(row.key) ? row.key : '') || nameToKey[row.name] || ''
-      if (!code) return { src: '', alt: '' }
-      const useAlt = hasAlt(type, '') && !!row.alt
-      return {
-        src: joinSrc(srcOf(type, '', useAlt), code),
-        alt: joinSrc(srcOf(type, '', !useAlt), code),
-      }
-    }
-
-    const o = row[slot]
-    if (!o) return { src: '', alt: '' }
-    if (o.file) return { src: joinFile(type, slot, o.file), alt: '' }
-    if (o.url) return { src: o.url, alt: '' } /* 兜底链接 */
-    const useAlt = hasAlt(type, slot) && !!o.alt
-    return {
-      src: joinSrc(srcOf(type, slot, useAlt), o.key),
-      alt: joinSrc(srcOf(type, slot, !useAlt), o.key),
-    }
-  }
-
-
->>>>
-<<<<
-  function slotSrc(type, row, slot = '') {
-    if (!row) return { src: '', alt: '' }
-
-    if (!slot) {
-      const p = pickSlot(row, (f) => fileOk(type, '', f))
-      if (p.kind === 'file') return { src: joinFile(type, '', p.file), alt: '' }
-      if (p.kind === 'url') return { src: p.url, alt: '' }
-
-      /* 没有仓库图才按代号拼源。角色的字典键是中文名，不是代号；
-         真没有 key 时按中文名从字典里反查一个 */
-      const code = p.kind === 'key' ? p.key : isCode(row.key) ? row.key : nameToKey[row.name] || ''
-      if (!code) return { src: '', alt: '' }
-      const useAlt = hasAlt(type, '') && !!row.alt
-      return {
-        src: joinSrc(srcOf(type, '', useAlt), code),
-        alt: joinSrc(srcOf(type, '', !useAlt), code),
-      }
-    }
-
-    const o = row[slot]
-    if (!o) return { src: '', alt: '' }
-    const p = pickSlot(o, (f) => fileOk(type, slot, f))
-    if (p.kind === 'file') return { src: joinFile(type, slot, p.file), alt: '' }
-    if (p.kind === 'url') return { src: p.url, alt: '' } /* 兜底链接 */
-    if (p.kind !== 'key') return { src: '', alt: '' }
-    const useAlt = hasAlt(type, slot) && !!o.alt
-    return {
-      src: joinSrc(srcOf(type, slot, useAlt), p.key),
-      alt: joinSrc(srcOf(type, slot, !useAlt), p.key),
-    }
-  }
-
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-  function tidySrc(o, type, slot) {
-    if (!o.url || !/^https?:\/\//i.test(o.url)) return
-    const kind = urlKind(type, slot, o.url, codeFrom(o.key, type, slot))
-    if (kind === 'url') return
-    /* 代号必须写回去：只清 url 不记代号，一条「有链接、没代号」的老行会变成两头空 ——
-       缩略图整块空白（连「无图」两个字都没有），切备用源也没用 */
-    o.key = codeFrom(o.key, type, slot) || codeFrom(o.url, type, slot)
-    o.url = ''
-    if (kind === 'alt') o.alt = true
-    else delete o.alt
-  }
-
-
->>>>
-<<<<
-  function tidySrc(o, type, slot) {
-    /* 仓库图必须在清单里；不在就当它不存在，让下面的 key 接手 ——
-       老草稿里指向已删文件的 file 不会再挡住源图 */
-    if (o.file && !fileOk(type, slot, o.file)) delete o.file
-
-    if (o.url) {
-      const cls = classifyLink(o.url, { type, slot, codeFrom, slotForFolder, fileOk })
-      if (cls.kind === 'key') {
-        o.key = cls.key
-        o.url = ''
-        delete o.file
-        if (cls.alt) o.alt = true
-        else delete o.alt
-      } else if (cls.kind === 'file' && cls.slot === slot) {
-        o.file = cls.file
-        o.url = ''
-        o.key = ''
-        delete o.alt
-      }
-      /* 链接指向另一个槽位：留给 applyUrl 的自动归位；认不出来就原样保留 */
-    }
-
-    /* 中文名 / 空串不是代号 */
-    if (o.key && !isCode(o.key)) delete o.key
-  }
-
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-  /* 只存文件名（file）也算「有图」，别让筛选标成「缺立绘」 */
-  const missingCard = (row) => !row.card?.key && !row.card?.url && !row.card?.file
-  const missingArt = (row) => !row.art?.key && !row.art?.url && !row.art?.file
-
-  /* 这一条还有没有该补的东西。名片最常见 ——
-     以前只有「名字框失焦」那一条路会去补它，所以缺名片的行得人工踢一脚 */
-  const needFill = (row) =>
-    !!row && (!row.key || !row.name || row.star == null || missingCard(row))
-
-
->>>>
-<<<<
-  /* 只存文件名（file）也算「有图」，但文件必须在仓库清单里 */
-  const missingCard = (row) =>
-    pickSlot(row?.card, (f) => fileOk('characters', 'card', f)).kind === 'empty'
-  const missingArt = (row) =>
-    pickSlot(row?.art, (f) => fileOk('characters', 'art', f)).kind === 'empty'
-
-  /* 这一条还有没有该补的东西。名片最常见 ——
-     以前只有「名字框失焦」那一条路会去补它，所以缺名片的行得人工踢一脚 */
-  const needFill = (row) =>
-    !!row && ((!row.key && !row.file) || !row.name || row.star == null || missingCard(row))
-
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-  function applyUrl(row, slot, raw) {
-    const url = String(raw || '').trim()
-    if (!url) return ''
-
-    const type = tab.value
-
-    const repo = repoUrl(url)
-    if (repo) {
-      /* 落在这个分类这一格的文件夹里 → 只存文件名，路径不抄进字典 */
-      const dir = slotFolder(type, slot)
-      const file = dir && repo.startsWith(dir) ? repo.slice(dir.length) : ''
-      if (slot) {
-        const o = ensureSlot(row, slot)
-        o.key = ''
-        o.url = file ? '' : repo
-        if (file) o.file = file
-        else delete o.file
-        delete o.alt
-      } else {
-        row.url = file ? '' : repo
-        if (file) row.file = file
-        else delete row.file
-        delete row.alt
-      }
-      markDirty()
-      return ''
-    }
-
-    const code = codeFrom(url, type, slot)
-
-    /* 只要能提出代号就只存代号 —— 出图默认走主源 lunaris，
-       勾了「备用源」才走 yatta（你粘的链接来自哪个源都不影响）；
-       提不出代号才原样留 URL。仓库链接在上面已经单独处理过 */
-    const put = (o) => {
-      delete o.file
-      if (code) {
-        o.key = code
-        o.url = ''
-      } else {
-        o.key = ''
-        o.url = url
-      }
-    }
-
-    if (slot) {
-      const o = ensureSlot(row, slot)
-      put(o)
-      markDirty()
-      return code
-    }
-
-    /* 头像：代号就是这一行的身份 —— 以你粘的为准 */
-    const oldKey = row.key
-    /* 角色：头像代号不能重复；三个分类：身份是 ID，同一张图可以被好几条共用 */
-    if (type === 'characters' && code && data[type].some((r) => r !== row && r.key === code)) {
-      toast.error('这个代号已经被另一条占用了')
-      row.url = url
-    } else if (code) {
-      row.key = code
-      put(row)
-      /* 武器立绘跟头像同一个代号；角色名片同名时一起换 */
-      ensureArt(type, row, oldKey)
-      if (type === 'characters') syncCardKey(row, oldKey)
-    } else {
-      row.url = url
-    }
-    markDirty()
-    return code
-  }
-
-
->>>>
-<<<<
-  function applyUrl(row, slot, raw) {
-    const url = String(raw || '').trim()
-    if (!url) return ''
-
-    const type = tab.value
-    const cls = classifyLink(url, { type, slot, codeFrom, slotForFolder, fileOk })
-    if (cls.kind === 'none') {
-      toast.error('认不出这个链接：仓库图请粘 images/gi/… 的完整地址，源图请粘带 UI_… 代号的地址')
-      return ''
-    }
-    if (cls.kind === 'invalid') {
-      toast.error(cls.reason)
-      return ''
-    }
-
-    /* 仓库图：只存文件名，文件夹由链接里的路径决定 ——
-       粘错槽位会自动归位，不再把整串链接写进字典 */
-    if (cls.kind === 'file') {
-      const target = cls.slot
-      const o = target ? ensureSlot(row, target) : row
-      o.file = cls.file
-      o.url = ''
-      o.key = ''
-      delete o.alt
-      if (target && target !== slot) {
-        toast.success(`这是${SLOT_NAMES[target] || target}文件夹的图，已放到「${SLOT_NAMES[target] || target}」`)
-      }
-      markDirty()
-      return ''
-    }
-
-    /* 既不是源也不是仓库：只留这一条死链 */
-    if (cls.kind === 'url') {
-      const o = slot ? ensureSlot(row, slot) : row
-      o.url = url
-      o.key = ''
-      delete o.file
-      delete o.alt
-      markDirty()
-      return ''
-    }
-
-    /* 源代号：数据里只存代号，地址靠 config 拼 */
-    const code = cls.key
-    const put = (o) => {
-      o.key = code
-      o.url = ''
-      delete o.file
-      if (cls.alt) o.alt = true
-      else delete o.alt
-    }
-
-    if (slot) {
-      const o = ensureSlot(row, slot)
-      put(o)
-      markDirty()
-      return code
-    }
-
-    /* 头像：代号就是这一行的身份 —— 以你粘的为准 */
-    const oldKey = row.key
-    /* 角色：头像代号不能重复；三个分类：身份是 ID，同一张图可以被好几条共用 */
-    if (type === 'characters' && code && data[type].some((r) => r !== row && r.key === code)) {
-      toast.error('这个代号已经被另一条占用了')
-      return ''
-    }
-    row.key = code
-    put(row)
-    /* 武器立绘跟头像同一个代号；角色名片同名时一起换 */
-    ensureArt(type, row, oldKey)
-    if (type === 'characters') syncCardKey(row, oldKey)
-    markDirty()
-    return code
-  }
-
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-  function probeImg(url) {
-    return new Promise((done) => {
-      if (!url) {
-        done('empty')
-        return
-      }
-      let settled = false
-      const finish = (v) => {
-        if (settled) return
-        settled = true
-        done(v)
-      }
-      const timer = setTimeout(() => finish('net'), 8000)
-      const img = new Image()
-      img.onload = () => {
-        clearTimeout(timer)
-        finish('ok')
-      }
-      img.onerror = async () => {
-        clearTimeout(timer)
-        try {
-          await fetch(url, { mode: 'no-cors', cache: 'no-store' })
-          finish('http')
-        } catch {
-          finish('net')
-        }
-      }
-      img.src = url
-    })
-  }
-
-
->>>>
-<<<<
-  function probeImg(url) {
-    return new Promise((done) => {
-      if (!url) {
-        done('empty')
-        return
-      }
-      let settled = false
-      const finish = (v) => {
-        if (settled) return
-        settled = true
-        done(v)
-      }
-      const timer = setTimeout(() => finish('net'), 8000)
-      /* 统一转成绝对 URL：中文文件名 / 相对路径不会在 fetch 里直接抛错 */
-      const abs = new URL(url, location.href).href
-      const img = new Image()
-      img.onload = () => {
-        clearTimeout(timer)
-        finish('ok')
-      }
-      img.onerror = async () => {
-        clearTimeout(timer)
-        try {
-          await fetch(abs, { mode: 'no-cors', cache: 'no-store' })
-          finish('http')
-        } catch {
-          finish('net')
-        }
-      }
-      img.src = abs
-    })
-  }
-
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-  function verdictOf(sources, noSrc, sample, noData) {
-
->>>>
-<<<<
-  function verdictOf(sources, noSrc, sample, noData, localOk = true) {
-    if (!localOk) {
-      return '连本站自己的图标都取不到：这台设备整体没网 / 代理没开，先恢复网络再跑自检。'
-    }
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-      )
-
-      check.value = {
->>>>
-<<<<
-      )
-
-      /* 同源样张：区分「整台设备没网」和「只有图源域名被拦」 */
-      const localOk = (await probeImg(`${BASE}icons/icon-512.png`)) === 'ok'
-
-      check.value = {
->>>>
-### src/composables/useImageDict.js
-<<<<
-      check.value = {
-        at: Date.now(),
-        sources,
-        noSrc,
-        sample,
-        verdict: verdictOf(sources, noSrc, sample, TYPES.every((t) => !data[t].length)),
-      }
-
->>>>
-<<<<
-      check.value = {
-        at: Date.now(),
-        sources,
-        noSrc,
-        sample,
-        localOk,
-        verdict: verdictOf(sources, noSrc, sample, TYPES.every((t) => !data[t].length), localOk),
-      }
-
->>>>
-### src/composables/useImageDict.js
-<<<<
-        if (OFFICIAL_TRAVELER_RE.test(item.icon) || PLACEHOLDER_RE.test(item.name)) {
->>>>
-<<<<
-        if (isTravelerName(item.name) || OFFICIAL_TRAVELER_RE.test(item.icon) || PLACEHOLDER_RE.test(item.name)) {
->>>>
-### src/composables/useImageDict.js
-<<<<
-      /* 强制存在的条目（旅行者那两行）：本地已经有同 key 的行就完全不动 */
-      ;(FORCED_LOCAL[type] || []).forEach((row) => {
-        const id = identOf(type, row)
-        if (!id || byIdent[id]) return
-        byIdent[id] = row
-        if (row.name && !byName[row.name]) byName[row.name] = row
-      })
-
-      /* 新角色排到末尾，不插入、不重编已有手排顺序 */
->>>>
-<<<<
-      /* 新角色排到末尾，不插入、不重编已有手排顺序 */
->>>>
-### src/composables/useImageDict.js
-<<<<
-        const item = amber[type][idKey]
-        const prev =
->>>>
-<<<<
-        const item = amber[type][idKey]
-        /* 旅行者一家手动维护：源里出现同名条目也一律跳过 */
-        if (type === 'characters' && isTravelerName(item.name)) return
-        const prev =
->>>>
-### src/composables/useImageDict.js
-<<<<
-      Object.keys(byIdent).forEach((k) => {
-        if (merged[k]) return
-        /* excluded 里存的是图标代号（比如 '28' 开头的动物），识别码是 ID → 两个都查 */
-        if (excluded[type].has(k) || excluded[type].has(byIdent[k].key)) return
-        merged[k] = cloneRow(byIdent[k])
-      })
->>>>
-<<<<
-      Object.keys(byIdent).forEach((k) => {
-        if (merged[k]) return
-        const local = byIdent[k]
-        /* 旅行者一家：手动维护，永远保留、永远不改 */
-        if (type === 'characters' && isTravelerName(local.name)) {
-          merged[k] = cloneRow(local)
-          return
-        }
-        /* excluded 里存的是图标代号（比如 '28' 开头的动物），识别码是 ID → 两个都查 */
-        if (excluded[type].has(k) || excluded[type].has(local.key)) return
-        merged[k] = cloneRow(local)
-      })
->>>>
-### vite.config.js
-<<<<
-export default defineConfig({
->>>>
-<<<<
-/* -------------------------------------------------------------------------
- * 插件 4：仓库图片清单（virtual:gg-repo-images）
- * -------------------------------------------------------------------------
- *   public/images/gi/{avatar,art,backgrounds,weekly}/ → 文件名数组
- *
- * 字典里只存文件名，取图时用这份清单判断「这个文件到底在不在」：
- * 在 → 用仓库图；不在 → 回退到 key。老草稿里指向已删文件的 file
- * 因此不会再挡住源图。路径必须保持相对（不能哈希），和 assets 插件同理。
- * ---------------------------------------------------------------------- */
-const REPO_IMAGES_ID = 'virtual:gg-repo-images'
-const REPO_IMAGES_RESOLVED = '\0' + REPO_IMAGES_ID
-
-function repoImageList() {
-  const abs = (rel) => fileURLToPath(new URL(rel, import.meta.url))
-  const exts = ['.png', '.webp', '.jpg', '.jpeg', '.gif', '.avif']
-  const scan = (rel) => {
-    const dir = abs(rel)
-    if (!existsSync(dir) || !statSync(dir).isDirectory()) return []
-    return readdirSync(dir)
-      .filter((f) => exts.some((e) => f.toLowerCase().endsWith(e)))
-      .sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))
-  }
-  return {
-    name: 'gg-repo-images',
-    resolveId(id) {
-      if (id === REPO_IMAGES_ID) return REPO_IMAGES_RESOLVED
-      return null
-    },
-    load(id) {
-      if (id !== REPO_IMAGES_RESOLVED) return null
-      const out = {
-        avatar: scan('public/images/gi/avatar'),
-        art: scan('public/images/gi/art'),
-        backgrounds: scan('public/images/gi/backgrounds'),
-        weekly: scan('public/images/gi/weekly'),
-      }
-      return `export default ${JSON.stringify(out)}`
-    },
-  }
-}
-
-export default defineConfig({
->>>>
-### vite.config.js
-<<<<
-    assetList(),
->>>>
-<<<<
-    assetList(),
-    repoImageList(),
->>>>
-### README.md
-<<<<
-- **一键同步**：从 Amber 拉最新数据，合并进本地字典；**会新增源里的新角色**（官方旅行者与「奇偶」占位除外），新角色自动排到最末尾。
-- **旧角色不硬改**：名字 / 头像代号 / 名片代号 / 星级和源不一样时弹窗让你勾选，**手动排的序号永远不动**。
-- **硬规则**（武器非五位数 / 28 开头怪物 / 官方旅行者图）会跳过并记进「跳过」，同时清掉本地同 key 的条目；**软规则只加不删**。
-- **粘贴 URL** 会自动补名字、星级、序号；武器立绘会自动跟头像同一个代号。
-
->>>>
-<<<<
-- **一键同步**：从 Amber 拉最新数据，合并进本地字典；**会新增源里的新角色**（旅行者一家与「奇偶」占位除外），新角色自动排到最末尾。
-- **旅行者全部手动维护**：旅行者 / 旅行者·冰 / 旅行者·风 / 旅行者·岩…… 从源匹配不删、不改、不补，头像统一用仓库图。
-- **旧角色不硬改**：名字 / 头像代号 / 名片代号 / 星级和源不一样时弹窗让你勾选，**手动排的序号永远不动**。
-- **硬规则**（武器非五位数 / 28 开头怪物）会跳过并记进「跳过」；旅行者按名字锁定，不参与清理；**软规则只加不删**。
-- **粘贴 URL** 会自动补名字、星级、序号；仓库直链自动存文件名，带 `UI_…` 前缀的存代号，其他存链接；粘错槽位会按路径自动归位。
-- **自动核查**：`scripts/dict-audit.mjs` 每次 Reorg 都跑，查条目数、file 是否存在、代号是否合法、旅行者是否完整。
-
->>>>
 ### CHANGELOG.md
 <<<<
-- **起因**：源匹配只更新已有角色、新角色进不来；武器新条目只有头像没有立绘；角色改名删一个字就退回列表；详情栏「代号」显示头像代号；日志把同图标的两把武器误报成新增，图源自检一开日志就铺一屏；自检还把整句结论塞进折叠标题，长句撑破弹窗、正文贴边；旅行者被当成有代号的角色，仓库图被源图顶掉，两个旅行者变成无图；不开 VPN 时菜单点了没反应，点「载入」也拉不到字典（页面是缓存的，按页分包和 `shared/image-dict.js` 都在 GitHub Pages 上）。
-- **经过**：同步改为「新角色直接加、旧角色 name / key / card / star 差异弹窗确认、order 永不动」；武器 `ensureArt` 覆盖新增 / 粘贴 / 同步；选中改存行对象引用，补回 `findOrderByName`；详情栏显示字典键 + 头像代号；`diffTypes` 改按识别码，自检收进默认折叠；AGENTS 加「严禁多余步骤」；自检面板改成自写折叠（标题只留短状态、长结论只在正文），补 `px-3` 与 `min-w-0` / `break-words`；角色头像回归「仓库图优先」：`file` 只存文件名，头像 / 立绘各走固定文件夹；只有没 `file` 才按代号拼源，中文名字典键不再当代号，旅行者靠 `file` 出图；所有工具页改静态 import，字典用 `?raw` 打进主包，`loadImageDict` 6 秒拿不到网络就执行内置字典。
-- **结果**：字典能跟着源长新角色且不动手排顺序；改名字边打边看不会跳走；同图标武器不再假新增；日志默认只显示变化，自检点开才跑，手机上标题一行、正文正常换行，不再横向溢出；旅行者头像恢复，仓库图条目只存文件名；主包约 300 KB（gzip），成功打开一次后切菜单、载入字典都不再请求 GitHub Pages。字典补 `青枰` / `萍末` 与 `13518` / `13519` 两把武器。
+## 2026 年 12 月
+
+### 2026-12-13 · 字典同步会新增角色；改名不再弹回列表；日志不再假新增
+
 >>>>
 <<<<
-- **起因**：源匹配只更新已有角色、新角色进不来；武器新条目只有头像没有立绘；角色改名删一个字就退回列表；详情栏「代号」显示头像代号；日志把同图标的两把武器误报成新增，图源自检一开日志就铺一屏；自检还把整句结论塞进折叠标题，长句撑破弹窗、正文贴边；旅行者被当成有代号的角色，仓库图被源图顶掉，两个旅行者变成无图；不开 VPN 时菜单点了没反应，点「载入」也拉不到字典（页面是缓存的，按页分包和 `shared/image-dict.js` 都在 GitHub Pages 上）；旅行者被按 key 清理、仓库直链被当成 key 去拼源、旧 `file` 失效把 `key` 挡住导致无图。
-- **经过**：同步改为「新角色直接加、旧角色 name / key / card / star 差异弹窗确认、order 永不动」；武器 `ensureArt` 覆盖新增 / 粘贴 / 同步；选中改存行对象引用，补回 `findOrderByName`；详情栏显示字典键 + 头像代号；`diffTypes` 改按识别码，自检收进默认折叠；AGENTS 加「严禁多余步骤」；自检面板改成自写折叠（标题只留短状态、长结论只在正文），补 `px-3` 与 `min-w-0` / `break-words`；角色头像回归「仓库图优先」：`file` 只存文件名，头像 / 立绘各走固定文件夹；只有没 `file` 才按代号拼源，中文名字典键不再当代号，旅行者靠 `file` 出图；所有工具页改静态 import，字典用 `?raw` 打进主包，`loadImageDict` 6 秒拿不到网络就执行内置字典；构建期扫仓库图清单（`virtual:gg-repo-images`），`src/lib/dict-core.js` 统一链接分类（`UI_…` 前缀 → key、仓库路径 → file、其他 → url）和取图；旅行者按名字整体锁定；自检加同源样张；新增 `scripts/dict-audit.mjs`。
-- **结果**：字典能跟着源长新角色且不动手排顺序；改名字边打边看不会跳走；同图标武器不再假新增；日志默认只显示变化，自检点开才跑，手机上标题一行、正文正常换行，不再横向溢出；旅行者头像恢复，仓库图条目只存文件名；主包约 300 KB（gzip），成功打开一次后切菜单、载入字典都不再请求 GitHub Pages；旅行者从源匹配原样保留，粘仓库直链只存文件名，失效 `file` 自动回退 `key`；每次 Reorg 自动跑字典核查。字典补 `青枰` / `萍末` 与 `13518` / `13519` 两把武器。
+## 2026 年 12 月
+
+### 2026-12-15 · 离线兜底补齐；导出与存档消毒；文档统一
+
+- **起因**：不开 VPN 时界面图标、立绘与封面仍会去 GitHub Pages 拉共享脚本；仓库存档与导出文件名未消毒；README / CHANGELOG / AGENTS 格式不统一、AGENTS 堆积流水账。
+- **经过**：`useData` 把 `image-loader.js` / `ui-icons.js` 与字典一起用 `?raw` 打进主包并 6 秒超时兜底，图标库与视频封面统一走 `loadSharedScript`；新增 `fileName.js` 消毒导出与仓库存档名，存档路径用 `encodeURIComponent`；`FrameLayer` 的 `postMessage` 限定同源并校验 `event.origin`；`image-loader.js` 拼接字典文本统一 HTML 转义；README 改为统一主流结构，AGENTS 压缩为规则与经验，CHANGELOG 统一三行格式。
+- **结果**：成功打开一次后，工具图标、字典、立绘与封面不再依赖 GitHub Pages；导出与在线存档不会因非法字符失败或串目录；文档结构一致、易读。
+
+### 2026-12-13 · 字典同步会新增角色；改名不再弹回列表；日志不再假新增
+
 >>>>
-### AGENTS.md
+
+### public/shared/image-loader.js
 <<<<
-- **角色头像：仓库图优先，`file` 只存文件名**：和周刷 Boss 同一套 —— 头像走 `images/gi/avatar/`、立绘走 `images/gi/art/`，条目里只写 `file`（`旅行者.webp` / `121.沃雅妮莎.webp`）。旅行者没有代号，就是靠这一条出图。只有**没有 file** 时才按代号拼源；角色的字典键是中文名，不是代号（拿它拼就是 `UI_AvatarIcon_旅行者.webp`，2026-12-13 两个旅行者又无图）。
+
+  /* ============ 解析最终 URL ============ */
+  function getPath(type, key) {
+    var dict = window.IMAGE_DICT;
 >>>>
 <<<<
-- **角色头像：仓库图优先，`file` 只存文件名**：和周刷 Boss 同一套 —— 头像走 `images/gi/avatar/`、立绘走 `images/gi/art/`，条目里只写 `file`（`旅行者.webp` / `121.沃雅妮莎.webp`）。
-- **仓库图必须有构建期清单**：`vite.config.js` 的 `virtual:gg-repo-images` 扫 `public/images/gi/{avatar,art,backgrounds,weekly}`；`fileOk()` 只认清单里真有的文件，失效的 `file` 自动回退 `key`，旧草稿不会再挡住源图。
-- **链接只存 key / file / url 三选一**：`src/lib/dict-core.js` 的 `classifyLink()` 统一判断 —— 带 `UI_…` 前缀或裸代号 → key；路径含 `images/gi/{avatar,art,backgrounds,weekly}/` → 文件名（按文件夹自动归位）；其他 → url。字典里永远不存完整链接。
-- **旅行者按名字整体锁定**：`isTravelerName()` 匹配「旅行者」及「旅行者·…」全部元素变体；源匹配跳过同名条目、合并第 2 步永不删除、不改任何字段。头像统一 `file: "旅行者.webp"`，名片 key 各条目自己维护。
-- **每次 Reorg 跑 `scripts/dict-audit.mjs`**：查条目数、`file` 是否在仓库清单、`key` 是否 ASCII、旅行者是否完整；新增 / 改字典后先跑它。
+
+  /* ============ 解析最终 URL ============ */
+  function escHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function getPath(type, key) {
+    var dict = window.IMAGE_DICT;
+>>>>
+
+### public/shared/image-loader.js
+<<<<
+    picker.className = "icon-picker";
+    picker.innerHTML =
+      '<div class="icon-picker-header"><div class="icon-picker-title">' + (opts.title || "选择图标") + '</div><button type="button" class="icon-picker-close">×</button></div>' +
+      '<div class="icon-picker-search"><input type="text" placeholder="搜索名称..." /></div>' +
+      '<div class="icon-picker-grid"></div>';
+>>>>
+<<<<
+    picker.className = "icon-picker";
+    picker.innerHTML =
+      '<div class="icon-picker-header"><div class="icon-picker-title">' + escHtml(opts.title || "选择图标") + '</div><button type="button" class="icon-picker-close">×</button></div>' +
+      '<div class="icon-picker-search"><input type="text" placeholder="搜索名称..." /></div>' +
+      '<div class="icon-picker-grid"></div>';
+>>>>
+
+### public/shared/image-loader.js
+<<<<
+      if (!list.length) { gridEl.innerHTML = '<div class="icon-picker-empty">没有匹配</div>'; return; }
+      gridEl.innerHTML = list.map(function (it) {
+        return '<div class="icon-picker-item" data-key="' + it.key.replace(/"/g, "&quot;") + '">' +
+          '<img src="' + getPath(type, it.key) + '" loading="lazy" onerror="this.style.opacity=.2" />' +
+          '<div class="icon-picker-item-name">' + (it.name || "") + '</div></div>';
+      }).join("");
+      gridEl.querySelectorAll(".icon-picker-item").forEach(function (el) {
+>>>>
+<<<<
+      if (!list.length) { gridEl.innerHTML = '<div class="icon-picker-empty">没有匹配</div>'; return; }
+      gridEl.innerHTML = list.map(function (it) {
+        return '<div class="icon-picker-item" data-key="' + escHtml(it.key) + '">' +
+          '<img src="' + escHtml(getPath(type, it.key)) + '" loading="lazy" onerror="this.style.opacity=.2" />' +
+          '<div class="icon-picker-item-name">' + escHtml(it.name || "") + '</div></div>';
+      }).join("");
+      gridEl.querySelectorAll(".icon-picker-item").forEach(function (el) {
+>>>>
+
+### src/components/FrameLayer.vue
+<<<<
+  const el = els.get(f.frame)
+  try {
+    el?.contentWindow?.postMessage(data, '*')
+  } catch (e) {}
+}
+>>>>
+<<<<
+  const el = els.get(f.frame)
+  try {
+    el?.contentWindow?.postMessage(data, location.origin)
+  } catch (e) {}
+}
+>>>>
+
+### src/components/FrameLayer.vue
+<<<<
+/* 工具页内部自己切了子工具 → 把路由同步过去，菜单和顶栏跟着走 */
+function onMessage(e) {
+  const d = e.data
+  if (!d || typeof d !== 'object') return
+>>>>
+<<<<
+/* 工具页内部自己切了子工具 → 把路由同步过去，菜单和顶栏跟着走 */
+function onMessage(e) {
+  if (e.origin !== location.origin) return
+  const d = e.data
+  if (!d || typeof d !== 'object') return
+>>>>
+
+### src/composables/useData.js
+<<<<
+   网络拿不到时直接执行这份文本，和仓库里那份逐字一致（?raw 不转译）。 */
+import dictRaw from '../../public/shared/image-dict.js?raw'
+
+const cache = new Map()
+>>>>
+<<<<
+   网络拿不到时直接执行这份文本，和仓库里那份逐字一致（?raw 不转译）。 */
+import dictRaw from '../../public/shared/image-dict.js?raw'
+import loaderRaw from '../../public/shared/image-loader.js?raw'
+import iconsRaw from '../../public/shared/ui-icons.js?raw'
+
+const RAW_SHARED = {
+  'shared/image-loader.js': { name: 'IMAGE_LIB', raw: loaderRaw },
+  'shared/ui-icons.js': { name: 'ICONS', raw: iconsRaw },
+}
+
+const cache = new Map()
+>>>>
+
+### src/composables/useData.js
+<<<<
+}
+
+/**
+ * 从 public/ 加载「挂全局变量」的数据脚本，同一 src 只请求一次。
+>>>>
+<<<<
+}
+
+/* image-loader.js / ui-icons.js 同样：构建时各打一份进主包，
+   网络拿不到就执行内置文本 —— 不开 VPN 也能画图、也不缺图标 */
+export async function loadSharedScript(src) {
+  const meta = RAW_SHARED[src]
+  if (!meta) throw new Error('未知共享脚本：' + src)
+  if (window[meta.name]) return window[meta.name]
+  try {
+    return await withTimeout(loadGlobalScript(src, meta.name), 6000)
+  } catch (e) {
+    if (!window[meta.name]) new Function(meta.raw)()
+    if (!window[meta.name]) throw new Error('共享脚本兜底失败：' + src)
+    return window[meta.name]
+  }
+}
+
+/**
+ * 从 public/ 加载「挂全局变量」的数据脚本，同一 src 只请求一次。
+>>>>
+
+### src/composables/useIconLib.js
+<<<<
+import { loadGlobalScript, loadImageDict } from './useData.js'
+
+/* =========================================================================
+>>>>
+<<<<
+import { loadImageDict, loadSharedScript } from './useData.js'
+
+/* =========================================================================
+>>>>
+
+### src/composables/useIconLib.js
+<<<<
+let uiTask = null
+
+function sharedGlobal(path, name) {
+  return (async () => {
+    await loadGlobalScript(path, name)
+    return window[name]
+  })()
+}
+
+function imageLib() {
+  if (!dictTask) {
+    dictTask = (async () => {
+      await loadImageDict()
+      await sharedGlobal('shared/image-loader.js', 'IMAGE_LIB')
+      return window.IMAGE_LIB
+    })().catch((err) => {
+>>>>
+<<<<
+let uiTask = null
+
+function imageLib() {
+  if (!dictTask) {
+    dictTask = (async () => {
+      await loadImageDict()
+      await loadSharedScript('shared/image-loader.js')
+      return window.IMAGE_LIB
+    })().catch((err) => {
+>>>>
+
+### src/composables/useIconLib.js
+<<<<
+export function loadUiIcons() {
+  if (!uiTask) {
+    uiTask = sharedGlobal('shared/ui-icons.js', 'ICONS').catch((err) => {
+      uiTask = null
+      throw err
+>>>>
+<<<<
+export function loadUiIcons() {
+  if (!uiTask) {
+    uiTask = loadSharedScript('shared/ui-icons.js').catch((err) => {
+      uiTask = null
+      throw err
+>>>>
+
+### src/lib/assets.js
+<<<<
+ * ========================================================================= */
+
+/* 图片自然尺寸；加载失败回 null —— 调用方靠 null 判断「这张图能不能用」 */
+export function loadImageMeta(src) {
+>>>>
+<<<<
+ * ========================================================================= */
+
+import { safeFileName } from './fileName.js'
+
+/* 图片自然尺寸；加载失败回 null —— 调用方靠 null 判断「这张图能不能用」 */
+export function loadImageMeta(src) {
+>>>>
+
+### src/lib/assets.js
+<<<<
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+>>>>
+<<<<
+  const a = document.createElement('a')
+  a.href = url
+  a.download = safeFileName(filename)
+  document.body.appendChild(a)
+  a.click()
+>>>>
+
+### src/lib/guideStore.js
+<<<<
+import { dictConfig, dictEntry, matchIcon } from '../composables/useIconLib.js'
+import { loadImageMeta } from './assets.js'
+import { DEFAULTS } from './guideChart.js'
+import { PANEL_PRIMARY_KEYS, themeToElementName, WEAPON_ORDER } from './guideConsts.js'
+>>>>
+<<<<
+import { dictConfig, dictEntry, matchIcon } from '../composables/useIconLib.js'
+import { loadImageMeta } from './assets.js'
+import { safeFileName } from './fileName.js'
+import { DEFAULTS } from './guideChart.js'
+import { PANEL_PRIMARY_KEYS, themeToElementName, WEAPON_ORDER } from './guideConsts.js'
+>>>>
+
+### src/lib/guideStore.js
+<<<<
+  if (!entry?.order) return { error: `字典里没有「${query}」，不确定存档编号` }
+
+  const file = `${String(entry.order).padStart(3, '0')}.${entry.name || query}.json`
+  try {
+    const res = await fetch(`${SAVE_DIR}${file}?t=${Date.now()}`)
+    if (!res.ok) return { error: `没找到存档「${file}」` }
+    return { data: await res.json(), file }
+>>>>
+<<<<
+  if (!entry?.order) return { error: `字典里没有「${query}」，不确定存档编号` }
+
+  const safe = safeFileName(entry.name || query)
+  const file = `${String(entry.order).padStart(3, '0')}.${safe}.json`
+  try {
+    const res = await fetch(`${SAVE_DIR}${encodeURIComponent(file)}?t=${Date.now()}`)
+    if (!res.ok) return { error: `没找到存档「${file}」` }
+    return { data: await res.json(), file }
+>>>>
+
+### src/lib/videoCover.js
+<<<<
+
+import assets from 'virtual:gg-assets'
+import { loadGlobalScript, loadImageDict } from '../composables/useData.js'
+import { inkBox, inkDy } from './ink.js'
+
+>>>>
+<<<<
+
+import assets from 'virtual:gg-assets'
+import { loadImageDict, loadSharedScript } from '../composables/useData.js'
+import { inkBox, inkDy } from './ink.js'
+
+>>>>
+
+### src/lib/videoCover.js
+<<<<
+    imageLibTask = (async () => {
+      await loadImageDict()
+      await loadGlobalScript('shared/image-loader.js', 'IMAGE_LIB')
+      return window.IMAGE_LIB
+    })().catch((err) => {
+>>>>
+<<<<
+    imageLibTask = (async () => {
+      await loadImageDict()
+      await loadSharedScript('shared/image-loader.js')
+      return window.IMAGE_LIB
+    })().catch((err) => {
+>>>>
+
+### src/views/CharacterGuide.vue
+<<<<
+import { useToast } from '../composables/useToast.js'
+import { download, loadImageMeta, svgToPng, urlToDataURL } from '../lib/assets.js'
+import * as fonts from '../lib/fonts.js'
+import {
+>>>>
+<<<<
+import { useToast } from '../composables/useToast.js'
+import { download, loadImageMeta, svgToPng, urlToDataURL } from '../lib/assets.js'
+import { safeFileName } from '../lib/fileName.js'
+import * as fonts from '../lib/fonts.js'
+import {
+>>>>
+
+### src/views/CharacterGuide.vue
+<<<<
+   查不到编号的角色就只用名字 —— 不编一个假编号出来。 */
+async function exportName() {
+  const name = s.charName.trim() || '角色'
+  const entry = await dictEntry('characters', name)
+  return entry?.order ? `${String(entry.order).padStart(3, '0')}.${name}.json` : `${name}.json`
+}
+>>>>
+<<<<
+   查不到编号的角色就只用名字 —— 不编一个假编号出来。 */
+async function exportName() {
+  const raw = s.charName.trim() || '角色'
+  const name = safeFileName(raw)
+  const entry = await dictEntry('characters', raw)
+  return entry?.order ? `${String(entry.order).padStart(3, '0')}.${name}.json` : `${name}.json`
+}
 >>>>
 
 == NEWS ==
-### src/lib/dict-core.js
+### AGENTS.md
 <<<<
-/* 图片字典的纯逻辑：不依赖 Vue / window，编辑器、迁移、核查脚本共用。
- * -------------------------------------------------------------------------
- * 三个约定，改之前先看这里：
- *   ① 条目里只存 key（源代号）或 file（仓库文件名），**不存完整链接**。
- *   ② 仓库图必须能在构建期清单里找到；找不到就当它不存在，回退到 key。
- *   ③ 名字以「旅行者」开头的行全部手动维护，源匹配不删、不改。
- */
+# 给 AI 助手的维护手册
 
-/* 真正的图标代号：ASCII（Ambor / Sword_Blunt / 10001_4）。
-   角色的字典键是中文名，别再拿它当头像代号去拼源地址。 */
-export const isCode = (s) => /^[A-Za-z0-9_]+$/.test(String(s || ''))
+> 读完本文件，简单确认即可，**等我下指令**。不要主动给方案或改代码。
+> 只记规则、约定、诊断与踩坑结论；过程和历史留在 `CHANGELOG.md`。
 
-/* 旅行者一家：旅行者 / 旅行者·冰 / 旅行者·风 / 旅行者·岩…… 全部锁定 */
-export const isTravelerName = (s) => /^旅行者(?:·|$)/.test(String(s || ''))
+## 〇、每次改动的铁律
 
-/* 从任意链接里认出仓库图：GitHub Pages / raw / blob / 相对路径都行。
-   返回 { folder: 'avatar'|'art'|'backgrounds'|'weekly', file } 或 null。 */
-export function repoFileOf(input) {
-  const raw = String(input || '').trim().replace(/\\/g, '/')
-  if (!raw) return null
-  const path = raw.split(/[?#]/)[0]
-  const m = path.match(/(?:^|\/)(?:public\/)?images\/gi\/(avatar|art|backgrounds|weekly)\/([^/]+)$/)
-  if (!m) return null
-  let file = m[2]
-  try {
-    file = decodeURIComponent(file)
-  } catch {
-    /* 坏的 % 编码就按原样用 */
-  }
-  if (!/\.[a-z0-9]+$/i.test(file)) return null
-  return { folder: m[1], file }
-}
+0. **顺序固定**：同步 GitHub → 过 skill → 读 `铁律.md` / 本文件 / `CHANGELOG.md` / `README.md` → 给方案等确认 → 一次改完 → 一次构建 / 核查 → 一份清单。
+1. **先对齐 GitHub**：`git fetch` 以远端 `main` 为基准并记下 SHA。
+2. **过一遍 skill**：读相关 `SKILL.md`；需要新能力再用 find-skills 查，不盲目安装。
+3. **一批做完**：不截图、不做图片处理；不重复读同一段；不为小改动反复全量验证。先想清楚再动手。
+4. **同步文档**：`README.md`（用户可见行为变了）、`CHANGELOG.md`（每天记）、`AGENTS.md`（约定变了）。
+5. **自检写进清单 `CHECKS`**，Actions 构建通过才算完成。
+6. **一次只改一个仓库**；跨仓库等前一个合并后再做，除非用户要求一起。
+7. **文档不是可选项**；但不写流水账。
 
-/* 某一格最终该用哪一类：
-   file（仓库图，且清单里真有这个文件） > url（手填死链） > key（源代号）。
-   传进来的 fileOk(type, slot, file) 由编辑器按「类型 + 槽位 + 清单」判断。 */
-export function pickSlot(o, fileOk) {
-  if (!o) return { kind: 'empty' }
-  if (o.file && fileOk(o.file)) return { kind: 'file', file: o.file }
-  if (o.url) return { kind: 'url', url: o.url }
-  if (isCode(o.key)) return { kind: 'key', key: o.key, alt: !!o.alt }
-  return { kind: 'empty' }
-}
+### 文档硬要求
 
-/* 链接分类：
-   · key   —— 带 UI_… 前缀 / 裸代号（yatta 域名顺手记 alt）
-   · file  —— 仓库图，slot 由链接里的文件夹决定
-   · url   —— 既不是源、也不是仓库
-   · invalid —— 认出了仓库文件夹，但当前分类没有这个槽位 / 清单里没这个文件
-   codeFrom / slotForFolder / fileOk 由编辑器传进来，避免这里再抄一套规则。 */
-export function classifyLink(input, { type, slot, codeFrom, slotForFolder, fileOk } = {}) {
-  const s = String(input || '').trim()
-  if (!s) return { kind: 'none' }
+- **README**：统一主流结构 —— 标题 + 简介 / 在线地址 / 功能 / 工具说明 / 技术栈 / 项目结构 / 本地开发 / 部署 / 数据与共享文件 / 文档 / 致谢。不用旧版 emoji 大段落。
+- **CHANGELOG**：时间倒序；当前月按天（一天一条，同天合并），今年之前按月「YYYY 年 M 月」，往年按年「YYYY 年」；每条只写 **起因 / 经过 / 结果** 三行（各一行），不写子条目和「补充」段；历史也按此整理。
+- **AGENTS**：只留浓缩规则、约定、诊断与经验，一条经验一行，不写日期、批次经过和故事；历史批次只留在 `CHANGELOG.md`。
 
-  /* 只有「带 UI_… 图标前缀」或「整串就是一个裸代号」才按 key；
-     普通网址哪怕最后一段是 ASCII，也不能当代号 */
-  const hasIconPrefix = /UI_[A-Za-z]+_/.test(s)
-  const bareCode = !/[/.]/.test(s) && isCode(s)
-  if (hasIconPrefix || bareCode) {
-    const code = codeFrom ? codeFrom(s, type, slot) : ''
-    if (code && isCode(code)) {
-      return { kind: 'key', key: code, alt: /gi\.yatta\.moe/i.test(s) }
-    }
-  }
+### 安全底线
 
-  const repo = repoFileOf(s)
-  if (repo) {
-    const target = slotForFolder ? slotForFolder(type, repo.folder) : null
-    if (target == null) {
-      return { kind: 'invalid', reason: `这是 ${repo.folder} 文件夹的图，当前分类没有这个槽位` }
-    }
-    if (fileOk && !fileOk(type, target, repo.file)) {
-      return { kind: 'invalid', reason: `仓库里没有 images/gi/${repo.folder}/${repo.file}` }
-    }
-    return { kind: 'file', slot: target, file: repo.file }
-  }
+- 用户输入 / 字典文本进 DOM 前必须转义（`innerHTML` / `v-html`）。
+- 不执行不可信 JS；导入 JS 数据先确认并校验文件头，后续再考虑沙箱。
+- 文件名 / URL 参数消毒：去掉 `/ \ : * ? " < > | # %`，URL 用 `encodeURIComponent`。
+- `postMessage` 用明确 origin，接收端校验 `e.origin`。
+- `new Function` 只允许用于构建期固化常量（`?raw` 内置文本）。
 
-  if (/^https?:\/\//i.test(s) || s.startsWith('//')) return { kind: 'url', url: s }
-  return { kind: 'none' }
-}
+## 一、环境约束
+
+| 约束 | 后果 |
+|---|---|
+| 我**只用手机**操作 GitHub 网页端 | 方案不能依赖命令行；改文件只能整体覆盖 |
+| 我**看不到 Console** | 出错只能靠页面现象、UI 反馈、导出结果判断 |
+| 我**没有本地构建环境** | 构建靠 GitHub Actions，改完必须等部署 |
+| 排查靠**截图 + 粘贴文本** | 报错必须能被「看到」，否则无法定位 |
+
+**推论**：所有方案要满足「手机上能贴、出错能看见、失败能回退」。
+
+## 二、协作流程
+
+1. **先给方案，我确认后再给代码。**
+2. **一次给 3 到 4 个完整文件**，每个文件必须完整、4 个反引号包裹。
+3. 改动前说清：动的是**共享层还是本地文件**、影响范围、**要不要同步另一个仓库**。
+4. **不记流水账**：只说做完了什么，不写过程。
+5. 文档里**不嵌套三反引号**（外层发我时用 4 个），内层代码块用 4 空格缩进。
+6. **定位改动**：1 处 1 行内 → 给文件名 + 完整一整行 + 共几处；2 处以上或一整块 → 给全文；机械改动 / 大删除 → 写清单。
+7. **纪律**：grep 原文**不要用 `head` 截断**；自检查**实际行为**，不要查名字（新文注释里顺手写被检查字符串会卡住自己）。
+
+## 三、当前架构
+
+单一 Vue SPA，**全部工具都在 SPA，没有 iframe 工具页**（`public/tools/` 留旧源码不挂路由；`FrameLayer` 与 `gg-shared-path-fix` 为以后搬迁保留）。
+
+    ├── index.html              主题预置 + 加载守卫 + 旧 hash 归一
+    ├── src/
+    │   ├── main.js router.js App.vue
+    │   ├── styles/             tokens.css（令牌唯一真源）· base.css · app.css
+    │   ├── components/         通用控件与外壳
+    │   ├── composables/        useTheme · useToast · useData · useImageDict · useIconLib
+    │   ├── lib/                纯引擎：videoCover · collectionCover · guideChart · guideConsts
+    │   │                       guideStore · assets · fileName · fonts · dict-core · ink
+    │   └── views/              Home · CharacterGuide · ImageDict · VideoCover · CollectionCover
+    │                           ArtCrop · Achievement
+    ├── public/                 整目录照搬进 dist（不走打包）
+    │   ├── shared/             ui-icons.js · image-dict.js · image-loader.js
+    │   ├── tools/              旧工具页源码（不挂路由）
+    │   ├── data/  fonts/  images/  saves/characters/
+    └── scripts/dict-audit.mjs  图片字典静态核查
+
+### 路由与外壳
+
+- `router.js` 的 `TOOLS` 是**唯一真源**（首页卡片、侧栏、顶栏标题、iframe 地址都从它推）。`component` = 已搬进 SPA；`frame` = 旧 iframe 页（目前没有）；`subtools` = 子工具。
+- **全部路由组件静态 `import`（单包）**：动态 `import()` 点菜单才去拉分块，国内网络下就是「菜单点不动」。
+- `FrameLayer` 根节点必须 `pointer-events-none`，只有显示的帧和遮罩是 `auto`；`postMessage` 只发同源、接收校验 `e.origin`。
+- `App.vue` 的 `RouterView` 套 `KeepAlive`，搬进来的视图必须常驻。
+- 每条 `path` / `redirect` 必须以 `/` 开头（否则 `createRouter()` 抛错白屏）。
+
+### 跨仓库依赖
+
+- **只有单向**：`adventurer-handbook` → 本仓库 `public/shared/image-dict.js` 与 `image-loader.js`（那边 4 个页面按绝对 URL 读，后续改为构建期内置）。
+- **反向禁止**：本仓库不依赖 `adventurer-handbook`；图标只来自本仓库 `ui-icons.js`。
+- 图片字典页图标键仍叫 `nav.iconEditor`（与另一仓库共用键名）。
+
+### 离线兜底
+
+- `image-dict.js` / `image-loader.js` / `ui-icons.js` 都用 `?raw` 打进主包；`useData.js` 的 `loadImageDict()` / `loadSharedScript()` 先走网络（6 秒超时），失败就 `new Function(raw)()` 执行内置文本。
+- 成功打开一次后，切菜单、载入字典、取图标都不再请求 GitHub Pages。主包约 330 KB（gzip）。
+
+## 四、实现约定
+
+### 共享层（改这些要两个仓库一起改）
+
+| 文件 | 说明 |
+|---|---|
+| `src/styles/tokens.css` | 令牌唯一真源，**与另一仓库逐字节相同** |
+| `src/components/Btn.vue` | 档位 `sm/md/lg`；变体 `primary/secondary/ghost/danger/float/float-danger`；纯图标 `square` + `#icon` 插槽 |
+| `src/components/{Field,Dropdown,Seg,Radios,Slider,Modal,Icon}` | 表单与控件 |
+| `src/components/{PreviewFrame,DockCta}` | 预览框（比例可选，默认 16:9 + 棋盘格 + 工具栏 + 点空白淡出）、底部悬浮主操作 |
+| `src/components/{AppNav,AppDrawer,FrameLayer,ToastHost,SyncReport}` | 应用外壳 |
+| `src/lib/{fonts,assets,fileName}.js` | 字体清单与安装 / 资源层与下载（文件名消毒）/ `safeFileName()` |
+| `public/shared/image-loader.js` | `getPath` / `match` / `load` / `openPicker`；写 `innerHTML` 的文本必须转义 |
+
+**先看有没有现成的**：控件一律用共享层，不新写本地样式、不用浏览器原生外观。
+
+### 页面与视觉约定
+
+- **首页卡片**：半栏 `el-col :span="12"`；`:gutter="12"`（只吃 number），垂直补 `row-gap`；卡片 132px；标题与描述各 `line-clamp: 2`；描述 ≤ 12 个汉字。
+- **滑块**：只用 `SliderRow.vue`；数字框宽度 = 最长位数 × 7px + 36px；不用 `el-slider` 的 `show-input`。
+- **预览框**：默认 16:9，非 16:9 的工具传 `W / H`；白灰棋盘格底纹；没内容必须透明，视频封面 `#1c1c22` 是设计例外。
+- **图标**：功能图标用 Element Plus，内容标识用 Solar（`src/icons/solar.js`，linear 常规、bold 强调）。
+- **EP 无对应物、故意自造**：背景图缩略图按钮、`PreviewFrame`、底部悬浮层、隐藏 `<input type="file">`。
+- **窄屏分栏**（列表 ↔ 表单）：清空选中时必须切回列表；返回按钮放最外层。
+- **令牌**：Claude 七色（Dark `#141413`、Light `#faf9f5`、Mid Gray `#b0aea5`、Light Gray `#e8e6dc`、Orange `#d97757` accent、Blue `#6a9bcc` info、Green `#788c5d` success）+ Notion 几何（控件 8px、卡片 12px、胶囊只给页签 / 徽章）。中间色只在两纯色间混并标比例；`danger` / `warning` 单独留；不写裸 hex。
+- **选中态全站一套**：`accent-soft` 垫色 + `accent-strong` 文字（抽屉加 2px `accent` 竖条）。深色靠 `[data-theme="dark"]` 变量覆盖，不用 `dark:`。
+- **凹槽表面**复用 `--color-sunken`（暗色下比 surface 亮一档）；**控件跟所在面同色**（卡片里用 `--color-surface` + 描边）；EP 变量盖在组件选择器上，不写 `:root`。列表缩略图 40px，备选 32px。
+- **高度**：工具栏 / 列表行 `sm` 36px；页内表单 / 弹窗 `md` 40px（窄屏）· 36px（宽屏）；底部主操作 `lg` 48px（仅 `DockCta`）。
+- **焦点**：`focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent`；容器裁 outline 用负 offset；程序化聚焦容器用 `focus:outline-none`。
+- **禁用**：`backdrop-filter`；颜色属性 `transition`（只允许 transform / opacity / box-shadow）；裸 `1fr`（用 `minmax(0, 1fr)` 或 `grid-cols-*`）；单独 `outline-none`；布局 `margin`（用 `gap`）；从外面 `!` 覆盖组件档位。
+- **状态类**：`.is-active` / `.is-open` / `.is-visible` / `.hidden`；业务状态用 `.is-biz-hidden`。UI 文案不写具体数字，除非来自数据。
+
+### 加载与数据
+
+- **进 IndexedDB 前必须深拷贝**：`reactive` 直接 `put()` 会 `DataCloneError`，用 `JSON.parse(JSON.stringify(toRaw(data)))`。
+- **草稿只存「怎么找回来」**：字体字节 / 大图 base64 不进草稿，只存名字 / 文件名，进页按名重取；读写字段要对上。
+- 动态资源走 `?t=`，路径用 `import.meta.env.BASE_URL + 'shared/…'`；**字体 URL 不挂时间戳**，只在手动重试时加 `bust`。
+- 图标走构建期虚拟模块：`virtual:gg-icons` ← `ui-icons.js`（只收 `<svg` 开头，键 `组.名字`）；`virtual:gg-image-lib` ← `image-loader.js`（只取 `STAR_COLORS`）。`element` / `artifact` 是 1024 视框，`Icon.vue` 装不下，用时要自己套 `viewBox`。
+- **运行时全局**：`window.IMAGE_DICT` / `window.IMAGE_LIB` 只经 `useData.js` 载入，`window` 不外溢。`useIconLib.js` 故意不带 `image` 字样。
+- **IDB 名字不能改**：`video_cover_db` / `video_state`、`collection_state`、`icon_dict_editor_v4`、`genshin_card_db_v5` / `card_store` / `current_state`。
+- **字典是角色数据唯一真源**：序号、立绘、名片、头像都从字典取。
+
+### 图片字典的数据模型
+
+- **五类**：角色 / 圣遗物 / 武器 / 怪物 / 周刷 Boss（`weekly`）。
+- **识别码**：角色 = 中文名（空退 `en`，最后退头像代号）；武器 / 圣遗物 = 编号；怪物 / 周刷 Boss = 代号。
+- **地址 = 规则 + 代号**：`config[分类]` 主源 `prefix` / `ext`，备用源 `alt`；`card` / `art` 各有规则（名片不能拿头像规则拼）。
+- **链接只存 `key` / `file` / `url`**：`dict-core.js` 的 `classifyLink()` —— `UI_…` 前缀或裸代号 → key；路径含 `images/gi/{avatar,art,backgrounds,weekly}/` → 只存文件名；其他 → url。字典里不存完整链接。
+- **字段**：`name` / `order` / `star` / `en` / `url` / `alt` / `lock` / `card` / `art` / `bg` / `sub` / `title` / `file`。`bg` 无自动源只认手填；槽位由 `slotsOf(type)` 定。`lock: true` 同步整条不碰，否则按槽位算（带 `url` / `alt` 留用户的，名字 / 星级 / 序号跟源）。`sub` / `title` 手填，`title` 多行用 `escJsLines`。
+- **仓库图**：`config[type].folder` 定文件夹，条目只写 `file`；`virtual:gg-repo-images` 扫 `public/images/gi/{avatar,art,backgrounds,weekly}`；`fileOk()` 只认清单里存在的文件，失效自动回退 `key`。
+- **旅行者一家按名字整体锁定**：`isTravelerName()` 覆盖「旅行者」及「旅行者·…」全部变体；源匹配跳过、不删不改不补；头像统一 `file: "旅行者.webp"`，名片 key 各自维护。查字典前补「名字·元素」只在一图流做（`guideStore.dictNameWithElement()`）。
+- **导出格式逐字不能变**（两仓库共读）；老格式载入自动归一；星级底色与 `applyBackground` 一致。
+- **`folder` 空键不能导出成裸键**：判定正则写 `/^[a-z]+$/`；改完跑 `node --check public/shared/image-dict.js`。
+- **每次 Reorg 跑 `scripts/dict-audit.mjs`**（条目数 / `file` 是否在清单 / `key` ASCII / 旅行者完整）。
+
+### 字典编辑器
+
+- `init()` 读不到草稿自动 `loadDict()`；`exportDict()` 拦住 0 条与无识别码行；`serializeDict` 的 `.filter(identOf)` 别删。
+- **选中存行对象引用（`activeRef`）**，不按识别码找。
+- **序号 = 位置**：新增排末尾，改成 N 插到第 N 位，上下移 ±1；怪物 / 周刷用 `placeSeq`（整列重编 1…N），角色用 `shiftSeq`（只挪中间段，旅行者共用序号 1），武器 / 圣遗物序号是编号不参与。
+- **同步**：新角色追加（`order = max + 1`）；已有角色 `name` / 头像 `key` / `card.key` / `star` 差异记 `conflicts` 弹窗确认；`order` 永远不跟源；`en` 跟源；空字段直接补；永不删除。怪物 / 周刷不同步源；武器立绘跟头像同代号，`ensureArt()` 覆盖新增 / 粘贴 / 同步 / 换代号，且同步新建武器必须带 `art`。
+- **diff 按识别码**（`identOf`），不要拿 `row.key` 当 Map 键（同图标武器代号不唯一）。
+- **图源自检默认收起**，点开才跑。**「全是无图」先跑它**：地址为空 = 整块空白；`net` = 请求没发出；`http` = 服务器到了没给图（再用 `no-cors` fetch 区分）。
+- 链接化简时 `tidySrc()` 要同时写回 `o.key`；`alt` 只由界面勾选控制；新增后选中新行。
+
+### 绘制与导出
+
+- **导出 SVG 是独立文档**：字体用内嵌 `@font-face`（克隆节点里用 `createElementNS` 塞 `<defs>`）；大字体先出 320×180 小图预热。
+- 文字度量写进 computed 的要读 `fonts.fontRev`（装 / 卸字体时自增）。**文字按墨迹不按字身框**：`ink.js` 是唯一入口（`inkBox` / `inkBlock` / `inkDy` / `baselineForTop`）；`dominant-baseline="middle"` 取 x-height 一半会偏。一图流 `guideChart.js` 内联等价实现，动它时改成引 `ink.js`。视频封面主副标题 / 签名栏故意用显式基线。换字体 `clearInk()`；多行共用 asc。
+- **成就制作坐标**：`x` = 文字左端，`y` = 墨迹顶；回车多行共用 x，第一行墨迹顶 = y，往下按 `字号 × lineH`。
+- 预览：视频 / 合集封面用真 `<svg>` 克隆导出；一图流引擎拼字符串、`v-html` 预览、导出克隆 DOM。预览防抖：`svgRaw` + 150ms 后赋 `svg`，导出前 `flushPreview()`。
+- 导出前图片洗成 `dataURL`；倍数：封面 / 一图流 3 倍（3840×2160），合集 2560×1440；模糊层半分辨率 + JPEG + 按「图 + 参数」缓存。
+- **导出名**（日期 `YYYYMMDD`，过 `safeFileName()`）：一图流 `001.兹白_20261207.png`（编号取 `order`），配置 JSON 同名；视频封面两条副标题 `_` 拼 + 日期；合集封面主标题 + 副标题 + 日期。点号只用于「编号.角色名」。
+- 视频封面状态字段名与旧版逐字一致，IDB 草稿与旧配置 JSON 要能原样读入。
+
+## 五、诊断套路
+
+### 白屏
+
+① `Settings → Pages → Source` 必须是 `GitHub Actions`；② `vite.config.js` 有 `base: '/genshin-guide/'`；③ 清缓存（Pages HTML 约 10 分钟，加 `?t=1`）。
+
+`index.html` 守卫 4 秒未渲染会把脚本路径打上屏：带 `/genshin-guide/assets/` = 产物没部署；只有 `/assets/…` = base 配错；是 `/src/main.js` = Pages 源没切。
+
+### 部署失败
+
+`Actions` → 红 workflow → `build` → 红步骤 → 拉到最底。
+
+| 关键词 | 原因 |
+|---|---|
+| `Could not resolve "../components/X.vue"` | 文件没建 / 放错 / 大小写错（Rollup 一次只报一个） |
+| `Cannot use import statement outside a module` | `package.json` 少 `"type": "module"` |
+| `Get Pages site failed` | Pages 源不是 GitHub Actions |
+
+只 `deploy` 红、`build` 绿：`in progress deployment` 等 run 结束，Pages Source 切走再切回，仍不行删 `github-pages` 环境重建；`Artifact not found` 用 `Re-run all jobs` 或手动 Run workflow。
+
+### 「改了没效果」/ 样式没生效
+
+- 先搜独特标记确认文件真更新；不带 `?t=` 可能是缓存；部分生效先看 Actions 是否绿。
+- 挂内置组件的自定义类要带组件前缀提权（`.el-text.ah-text-gap`），EP CSS 晚于 `app.css`。
+- 同元素两个同属性 utility 谁赢看生成顺序 → 让它们互斥。
+- `Dropdown` 根节点自带 `w-full` → 外定宽容器。手写 `var(--color-x)` 没 utility 用到 → Tailwind 不输出。
+- 整页横向溢出 → grid 容器加 `grid-cols-1`。`inheritAttrs: false` 的组件 `class` 会落内部元素（`Field` 已特殊处理）。
+- 危险色图标按钮补 `border border-danger/30`（两处以上抽 `DEL` 常量）；悬浮按钮用 `Btn` 的 `float-danger`。
+
+### 点了没反应 / 图标 / 字体 / 手机
+
+- 全站点不动：`FrameLayer` 根节点必须 `pointer-events-none`。
+- 图标：key 驼峰带组名（`ui.` / `nav.` / `app.`）；取不到只渲染空白；`element` / `artifact` 1024 视框。线条图标**不描边**，`inlineIcon()` 原样内嵌，外圈靠离线剪影垫片，别用 `stroke` / SVG 滤镜。`element` 键名同时是 `elementColors` 第三列来源，改名要一起改。
+- 字体：`@font-face` 家族名与 `font-family` 一致；预览靠 `document.fonts`、导出靠内嵌 `@font-face`；带空格加引号；字体字节不进草稿。
+- 手机卡住：窄屏清空选中要切回列表，返回按钮放最外层。
+
+## 六、清单式 Action
+
+机械改动交给 `.github/workflows/reorg.yml`，清单写仓库根 `reorg-list.txt`。五段（`== 段名 ==`）：
+
+| 段 | 格式 |
+|---|---|
+| `MOVES` | `旧路径 -> 新路径` |
+| `EDITS` | `### 文件路径` + `<<<<` 原文 `>>>>` + `<<<<` 新文 `>>>>`（原文逐字且唯一） |
+| `NEWS` | 新建文本文件：`### 路径` + `<<<<` 全文 `>>>>`（已存在即中止） |
+| `DELETES` | 一行一个路径 |
+| `CHECKS` | 一行一条命令，非 0 即中止并打印输出 |
+
+- 顺序：`MOVES → EDITS → NEWS → DELETES → CHECKS → 构建 → 推送`；自检在 `git add -A` 前跑。
+- 清单头写仓库、基准 SHA、`# 清单名：xxx`；名字只允许 `[A-Za-z0-9._-]`，Run workflow 时 `batch` 留空自动读。
+- 解析：多行块走 python；`###` 只在标记区外当块头；`EDITS` 段里不要写 `#` 注释行。
+- 失败即中止：找不到原文、原文出现多次、NEWS 已存在、CHECKS 非 0。
+- MOVES 不建父目录：`mkdir -p … && mv …` 放 CHECKS 第一条（用 `mv` 不用 `git mv`）。
+- 不改 `reorg-list.txt` 自己；只推 `reorg-<名字>`，永远不碰 main；`workflow_dispatch` 只能触发默认分支已有 workflow。
+- 跑法：改清单 → 提交一次 → Actions → Reorg → Run workflow（batch 留空）→ 验收 `https://github.com/GRILLED-TIGER-FISH-LW/genshin-guide/compare/main...reorg-<名字>` → PR → Merge → 删分支。
+- 只适合机械改动；省成本：抓文件只抓要改的行、一次 ≤ 60 行、不打印整文件 diff、本地验证最多一次。
+
+## 七、经验
+
+- 文字按墨迹定位；字体装 / 卸后 `clearInk()` + 自增 `fontRev`；多行共用 asc。
+- 导出前洗 dataURL、字体内嵌 `<defs>`、先小图预热；预览防抖；后台回来重绘（`visibilitychange`）。
+- 武器 / 圣遗物键是编号，真实代号在 `key`；拼地址与匹配按 `name` 和 `key`；角色键是中文名，别拿键当代号。
+- 新增后选中新行；怪物没有可查编号，用代号当身份；`sub` 只认手填。
+- 取图 6 秒超时，同地址重试一次（不自动换源）；并发同图共用 Promise；备用源只由 `alt` 决定；失败别清空已有图；区分「字典没有」与「图没取下来」。
+- 字典文本写 `innerHTML` 前必须转义。
+- 给清单前对齐 SHA；沙箱命令套 `timeout`（默认 30 秒）、输出 ≤ 90 行。
+- 清单不进回复正文；只改仓库根那一份，不在工作区建副本；工作区只留 `铁律.md`、`EP组件迁移方法论.md`、`verify.py`。
+- 改清单前 `fetch` + `reset --hard origin/main`，清单写好后别再 reset。
+- `public/images/<游戏>/<类型>/`；文件名即显示名（`原神.png`）；`virtual:gg-assets` 扫 logos 与 fonts，别用 `import.meta.glob`（URL 带哈希会断）；站点图标用相对 `./icons/…`。
+- `el-button` loading 会撑爆固定宽度按钮，别写全局 margin；`el-collapse` 标题只放短状态，长结论放正文并加 `px-3` / `min-w-0` / `break-words`。
+- `assets.js` 是资源层正本；`videoCover.js` / `collectionCover.js` 仍各留旧 `loadImage` / `urlToDataURL` / `download`，动时删掉改引。
+- 合集封面草稿仍把字体几兆 base64 写进 IDB，动 `CollectionCover.vue` 时改成只存文件名 + 重取。
+- `ToastHost` 的 `role="status"` + `aria-live="assertive"` 两仓库一致（故意保留）；`tokens.css` 必须逐字节相同；`adventurer-handbook` 的 `Btn.vue` 缺 `lg` / `float` / `float-danger`（用到再同步）。
+
+## 八、待办
+
+- **图片处理剩余**：背景修改（`background`）、图层拼接（`collage`）源码在 `public/tools/image-tools.html`；双图羽化（`blend`）决定删掉；搬哪几个待定。立绘裁切与成就制作已是 SPA 组件。
+- **旧工具页**：`public/tools/*.html` 三份故意留着（源码只此一份）；确定不要后连同 `FrameLayer`、`gg-shared-path-fix` 一起删。
+- **合集封面草稿**：字体字节进 IDB 待改。
+- **`adventurer-handbook` 后续**：`Tales.vue` 的分隔符 `·` 遇「旅行者·冰」会多一段；编辑器 JS 导入加确认 + 文件头校验；字典与 `image-loader.js` 改为构建期内置；README / AGENTS / CHANGELOG 同步重写。
+- **`videoCover.js` / `collectionCover.js`**：清掉重复资源函数，统一从 `assets.js` 引。
 >>>>
-### scripts/dict-audit.mjs
+
+### README.md
 <<<<
-#!/usr/bin/env node
-/* 图片字典静态核查：每次 Reorg 在 CHECKS 里跑，不联网、不依赖 Vue。
- * 只查「数据本身是否自洽」，不查图源通不通。
- */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { isCode, isTravelerName } from '../src/lib/dict-core.js'
+# 原神攻略工具集
 
-const ROOT = new URL('..', import.meta.url)
-const fileOf = (rel) => new URL(rel, ROOT)
-const read = (rel) => readFileSync(fileOf(rel), 'utf8')
+纯前端的《原神》攻略图制作工具集：角色一图流、视频 / 合集封面、图片字典、立绘裁切与成就卡片。所有处理都在浏览器本地完成，不上传数据。
 
-const errors = []
-const err = (m) => errors.push(m)
+## 在线地址
 
-const window = {}
-new Function('window', read('public/shared/image-dict.js'))(window)
-const dict = window.IMAGE_DICT
-if (!dict || typeof dict !== 'object') {
-  console.error('字典没解析出 window.IMAGE_DICT')
-  process.exit(1)
+<https://grilled-tiger-fish-lw.github.io/genshin-guide/>
+
+## 功能
+
+- **角色一图流**：按角色生成 1280×720 的培养材料图，支持配队、武器、圣遗物、词条与立绘，导出 3 倍 PNG。
+- **封面制作**：视频封面（四种模式）与合集封面，支持自定义背景、字体、标题与副标题。
+- **图片字典**：角色 / 武器 / 圣遗物 / 怪物 / 周刷 Boss 的图片字典编辑器，支持从源匹配、仓库图、导出 `image-dict.js`。
+- **图片处理**：立绘裁切（对位裁切）与成就卡片制作。
+
+## 工具说明
+
+- **首页** `#/`：功能卡片入口与主题切换。
+- **角色一图流** `#/character`：选择角色与配队、武器、圣遗物、词条，预览后导出 PNG 或配置 JSON，也可读写在线存档。
+- **图片字典** `#/image-dict`：维护五个分类的图片条目，支持源匹配、仓库图、图源自检与导出 `image-dict.js`。
+- **封面制作** `#/video-cover/video`（视频封面）、`#/video-cover/collection`（合集封面）：自选背景与字体，导出 PNG 或配置 JSON。
+- **图片处理** `#/image-tools/crop`（立绘裁切）、`#/image-tools/achievement`（成就制作）：画框对齐裁切与成就卡片排版。
+
+## 技术栈
+
+- Vue 3 + Vite + vue-router（hash 路由）
+- Element Plus（按需引入）
+- Tailwind CSS 4
+- 纯静态部署，无后端；草稿存 IndexedDB / localStorage
+
+## 项目结构
+
+```text
+index.html                  入口：主题预置、加载守卫
+src/
+  main.js router.js App.vue
+  styles/                   tokens.css / base.css / app.css
+  components/               通用控件与应用外壳
+  composables/              useTheme / useToast / useData / useImageDict / useIconLib
+  lib/                      绘制、导出、存档引擎与字典纯逻辑
+  views/                    Home / CharacterGuide / ImageDict / VideoCover /
+                            CollectionCover / ArtCrop / Achievement
+public/
+  shared/                   image-dict.js / image-loader.js / ui-icons.js
+  images/ fonts/ saves/     本地素材、字体、在线存档
+  tools/                    旧工具页源码（不挂路由）
+scripts/
+  dict-audit.mjs            图片字典静态核查
+```
+
+## 本地开发
+
+要求 Node.js 20+。
+
+```bash
+npm install
+npm run dev
+npm run build
+npm run preview
+```
+
+## 部署
+
+默认构建到 GitHub Pages 子路径 `/genshin-guide/`；换到根域名（EdgeOne / Cloudflare 等）时设置环境变量：
+
+```bash
+SITE_BASE=/ npm run build
+```
+
+## 数据与共享文件
+
+- `public/shared/image-dict.js`：图片字典，是两个仓库共用的唯一真源；修改后导出并跑 `node scripts/dict-audit.mjs`。
+- `public/shared/image-loader.js`、`ui-icons.js`：图片加载器与图标数据，构建时会打进主包做离线兜底。
+- 角色一图流的在线存档在 `public/saves/characters/`，文件名格式为 `NNN.角色名.json`。
+
+## 文档
+
+- [AGENTS.md](AGENTS.md)：维护约定、架构说明、诊断与经验。
+- [CHANGELOG.md](CHANGELOG.md)：更新记录。
+
+## 致谢
+
+- 中文名与图鉴数据：[Project Amber](https://gi.yatta.moe)、[lunaris](https://lunar.is)
+- UI 图标：[Fluent UI System Icons](https://yesicon.app/zh-Hans/fluent)
+- 元素 / 圣遗物图标：iconfont 原神图标库（作者：SwordMasterJS）
+>>>>
+
+### src/lib/fileName.js
+<<<<
+/* 文件名安全化：字典里的角色名可以被手动改，不能直接当文件名 / URL 路径。 */
+export function safeFileName(name, fallback = '未命名') {
+  const s = String(name ?? '')
+    .trim()
+    .replace(/[\\/:*?"<>|#%]/g, '_')
+  return s || fallback
 }
-
-const FOLDERS = ['avatar', 'art', 'backgrounds', 'weekly']
-const sets = {}
-for (const folder of FOLDERS) {
-  const dir = fileOf(`public/images/gi/${folder}`)
-  sets[folder] = new Set(
-    existsSync(dir) && statSync(dir).isDirectory() ? readdirSync(dir) : [],
-  )
-}
-
-const folderFor = (type, slot) => {
-  if (type === 'characters') return slot === '' ? 'avatar' : slot === 'art' ? 'art' : ''
-  if (type === 'weekly') return slot === 'art' ? 'weekly' : slot === 'bg' ? 'backgrounds' : ''
-  if (type === 'monsters') return slot === 'bg' ? 'backgrounds' : ''
-  return ''
-}
-
-const FILE_RE = /^[^/\\]+\.(png|webp|jpg|jpeg|gif|avif)$/i
-const types = ['characters', 'artifacts', 'weapons', 'monsters', 'weekly']
-const counts = {}
-
-for (const type of types) {
-  const items = dict[type] || {}
-  counts[type] = Object.keys(items).length
-
-  for (const [id, item] of Object.entries(items)) {
-    if (!item || typeof item !== 'object') {
-      err(`${type}/${id}: 不是对象`)
-      continue
-    }
-    const name = item.name || id
-    const label = `${type}/${name}`
-
-    for (const slot of ['', 'card', 'art', 'bg']) {
-      const o = slot ? item[slot] : item
-      if (!o || typeof o !== 'object') continue
-
-      if (o.file) {
-        if (!FILE_RE.test(o.file)) err(`${label} ${slot || '头像'}: file 只能是文件名+后缀 → ${o.file}`)
-        const folder = folderFor(type, slot)
-        if (!folder) err(`${label} ${slot || '头像'}: 这个分类/槽位没有仓库文件夹，不能写 file`)
-        else if (!sets[folder].has(o.file)) err(`${label} ${slot || '头像'}: 仓库里没有 images/gi/${folder}/${o.file}`)
-      }
-      if (o.key && !isCode(o.key)) err(`${label} ${slot || '头像'}: key 必须是 ASCII 代号 → ${o.key}`)
-      if (o.file && o.key) err(`${label} ${slot || '头像'}: file 和 key 只能留一个`)
-    }
-
-    if (isTravelerName(name)) {
-      if (!item.file) err(`${label}: 旅行者头像必须用仓库图 file`)
-      if (item.key) err(`${label}: 旅行者头像不能写 key`)
-      if (item.file && item.file !== '旅行者.webp') err(`${label}: 旅行者头像统一用 旅行者.webp，现在是 ${item.file}`)
-    }
-
-    /* 怪物 / 周刷的头像代号就是字典键（item.key 通常不写） */
-    const avatarKey = item.key || (type === 'monsters' || type === 'weekly' ? id : '')
-    if (!item.file && !avatarKey && !item.url) err(`${label}: 头像既没有 file / key，也没有 url`)
-  }
-}
-
-const MIN = { characters: 128, artifacts: 67, weapons: 262, monsters: 28, weekly: 15 }
-for (const [type, min] of Object.entries(MIN)) {
-  if (counts[type] < min) err(`${type}: 只有 ${counts[type]} 条，少于底线 ${min} 条`)
-}
-
-console.log('字典条目：', counts)
-if (errors.length) {
-  console.error(`\n发现 ${errors.length} 个问题：`)
-  for (const e of errors.slice(0, 40)) console.error(' - ' + e)
-  if (errors.length > 40) console.error(` - ……还有 ${errors.length - 40} 条`)
-  process.exit(1)
-}
-console.log('字典核查通过')
 >>>>
 
 == DELETES ==
 
 == CHECKS ==
+rm -f AGENTS.md.reorg-old README.md.reorg-old
 node scripts/dict-audit.mjs
-grep -q "virtual:gg-repo-images" vite.config.js
-grep -q "classifyLink" src/composables/useImageDict.js
-grep -q "pickSlot" src/composables/useImageDict.js
-! grep -q "FORCED_LOCAL" src/composables/useImageDict.js
-grep -q "isTravelerName(item.name)" src/composables/useImageDict.js
-grep -q "isTravelerName(local.name)" src/composables/useImageDict.js
-grep -q "仓库图必须有构建期清单" AGENTS.md
-grep -q "旅行者全部手动维护" README.md
-grep -q "构建期扫仓库图清单" CHANGELOG.md
+node --check public/shared/image-dict.js
+node --check public/shared/image-loader.js
+grep -q "loadSharedScript('shared/image-loader.js')" src/composables/useIconLib.js
+grep -q "loadSharedScript('shared/image-loader.js')" src/lib/videoCover.js
+grep -q "safeFileName" src/lib/assets.js
+grep -q "safeFileName" src/lib/guideStore.js
+grep -q "e.origin !== location.origin" src/components/FrameLayer.vue
+grep -q "escHtml" public/shared/image-loader.js
+grep -q "export async function loadSharedScript" src/composables/useData.js
+grep -q "## 在线地址" README.md
+grep -q "## 工具说明" README.md
+grep -q "2026-12-15" CHANGELOG.md
+grep -q "## 七、经验" AGENTS.md
+test ! -e AGENTS.md.reorg-old && test ! -e README.md.reorg-old
