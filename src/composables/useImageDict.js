@@ -2,6 +2,8 @@ import { computed, reactive, ref, shallowRef, toRaw } from 'vue'
 import { STAR_COLORS } from 'virtual:gg-image-lib'
 import { useToast } from './useToast.js'
 import { loadGlobalScript, loadImageDictFallback } from './useData.js'
+import { isCode, isTravelerName, classifyLink, pickSlot } from '../lib/dict-core.js'
+import repoImages from 'virtual:gg-repo-images'
 
 /* =========================================================================
  * 图片字典 · 域逻辑
@@ -179,32 +181,9 @@ const OFFICIAL_TRAVELER_RE = /^UI_AvatarIcon_Player(Boy|Girl)/i
 /* 奇偶是拆包里的占位角色（MannequinBoy / MannequinGirl），不进字典 */
 const PLACEHOLDER_RE = /^奇偶/
 
-/* 不被源影响、必须存在的条目。本地已有同 key 的行就完全不动它。
-   旅行者·冰 和旅行者共用头像和名片，只有立绘不同 ——
-   字典的 key 不能重复（那是个对象），所以给它一个自己的 key（中文名），
-   头像用 url 指回旅行者那张图（仓库里的图，走站点绝对路径）。 */
-const TRAVELER_ICON = `${BASE}images/gi/avatar/旅行者.webp`
-const TRAVELER_CARD = 'Ysxf6'
-const FORCED_LOCAL = {
-  characters: [
-    {
-      key: '旅行者',
-      name: '旅行者',
-      order: 1,
-      star: 5,
-      url: TRAVELER_ICON,
-      card: { key: TRAVELER_CARD, url: '' },
-    },
-    {
-      key: '旅行者·冰',
-      name: '旅行者·冰',
-      order: 1,
-      star: 5,
-      url: TRAVELER_ICON,
-      card: { key: TRAVELER_CARD, url: '' },
-    },
-  ],
-}
+/* 旅行者一家（旅行者 / 旅行者·冰 / 旅行者·风 / 旅行者·岩……）
+   全部手动维护：源匹配不新增、不删除、不改任何字段。
+   头像统一用仓库里的 旅行者.webp，名片 key 由各条目自己写。 */
 
 /* =========================================================================
  * 代号：全名 / 网址 / 仓库路径 → 只剩最后那一截
@@ -232,11 +211,6 @@ function codeFrom(input, type = '', slot = '') {
   if (slot === 'card') s = s.replace(/_P$/i, '')
   return s
 }
-
-/* 真正的图标代号：ASCII（Ambor / Sword_Blunt / 10001_4）。
-   角色的字典键是中文名，别再拿它当头像代号去拼源地址 —— 旅行者没有 key，
-   拼出来就是 UI_AvatarIcon_旅行者.webp，必然无图。 */
-const isCode = (s) => /^[A-Za-z0-9_]+$/.test(String(s || ''))
 
 /* 英文名：头像表是 'Amber'，名片表是 'Amber: Bunny' / 'Kirara: Neko Box' —— 取冒号前那段 */
 const routeKey = (s) => String(s || '').split(':')[0].trim().toLowerCase()
@@ -477,6 +451,33 @@ function slotFolder(type, slot = '') {
 }
 /* 文件名 → 完整地址；没配文件夹（比如武器立绘）就拼不出来 */
 const joinFile = (type, slot, file) => (file ? slotFolder(type, slot) + file : '')
+
+/* 构建期扫出来的仓库图清单：只有清单里真有的文件才算「有图」 */
+const REPO_FILES = Object.fromEntries(
+  Object.entries(repoImages || {}).map(([k, v]) => [k, new Set(v || [])]),
+)
+const FOLDER_NAME_RE = /images\/gi\/(avatar|art|backgrounds|weekly)\/$/
+
+function folderOf(type, slot) {
+  const m = String(slotFolder(type, slot)).match(FOLDER_NAME_RE)
+  return m ? m[1] : ''
+}
+
+function fileOk(type, slot, file) {
+  const folder = folderOf(type, slot)
+  return !!folder && !!file && REPO_FILES[folder]?.has(file)
+}
+
+/* 链接里的文件夹 → 这个分类的槽位（找不到就 null） */
+function slotForFolder(type, folder) {
+  for (const s of ['', 'card', 'art', 'bg']) {
+    if (folderOf(type, s) === folder) return s
+  }
+  return null
+}
+
+/* 迁移 / 校验用：仓库图目标槽位的中文名 */
+const SLOT_NAMES = { '': '头像', card: '名片', art: '立绘', bg: '背景' }
 
 function readSlot(o) {
   if (!o || typeof o !== 'object') return null
@@ -774,14 +775,16 @@ export function useImageDict() {
 
   const keyword = computed(() => search.value.trim().toLowerCase())
 
-  /* 只存文件名（file）也算「有图」，别让筛选标成「缺立绘」 */
-  const missingCard = (row) => !row.card?.key && !row.card?.url && !row.card?.file
-  const missingArt = (row) => !row.art?.key && !row.art?.url && !row.art?.file
+  /* 只存文件名（file）也算「有图」，但文件必须在仓库清单里 */
+  const missingCard = (row) =>
+    pickSlot(row?.card, (f) => fileOk('characters', 'card', f)).kind === 'empty'
+  const missingArt = (row) =>
+    pickSlot(row?.art, (f) => fileOk('characters', 'art', f)).kind === 'empty'
 
   /* 这一条还有没有该补的东西。名片最常见 ——
      以前只有「名字框失焦」那一条路会去补它，所以缺名片的行得人工踢一脚 */
   const needFill = (row) =>
-    !!row && (!row.key || !row.name || row.star == null || missingCard(row))
+    !!row && ((!row.key && !row.file) || !row.name || row.star == null || missingCard(row))
 
   const FILTERS = [
     { value: 'all', label: '全部' },
@@ -883,16 +886,15 @@ export function useImageDict() {
 
   function slotSrc(type, row, slot = '') {
     if (!row) return { src: '', alt: '' }
+
     if (!slot) {
-      /* 仓库图优先：file 只存文件名，文件夹由分类 + 槽位定死（头像走
-         images/gi/avatar/，立绘走 images/gi/art/），和周刷 Boss 同一套。
-         旅行者没有代号，就是靠这一条出图。 */
-      if (row.file) return { src: joinFile(type, '', row.file), alt: '' }
-      if (row.url) return { src: row.url, alt: '' }
+      const p = pickSlot(row, (f) => fileOk(type, '', f))
+      if (p.kind === 'file') return { src: joinFile(type, '', p.file), alt: '' }
+      if (p.kind === 'url') return { src: p.url, alt: '' }
 
       /* 没有仓库图才按代号拼源。角色的字典键是中文名，不是代号；
          真没有 key 时按中文名从字典里反查一个 */
-      const code = (isCode(row.key) ? row.key : '') || nameToKey[row.name] || ''
+      const code = p.kind === 'key' ? p.key : isCode(row.key) ? row.key : nameToKey[row.name] || ''
       if (!code) return { src: '', alt: '' }
       const useAlt = hasAlt(type, '') && !!row.alt
       return {
@@ -903,27 +905,43 @@ export function useImageDict() {
 
     const o = row[slot]
     if (!o) return { src: '', alt: '' }
-    if (o.file) return { src: joinFile(type, slot, o.file), alt: '' }
-    if (o.url) return { src: o.url, alt: '' } /* 兜底链接 */
+    const p = pickSlot(o, (f) => fileOk(type, slot, f))
+    if (p.kind === 'file') return { src: joinFile(type, slot, p.file), alt: '' }
+    if (p.kind === 'url') return { src: p.url, alt: '' } /* 兜底链接 */
+    if (p.kind !== 'key') return { src: '', alt: '' }
     const useAlt = hasAlt(type, slot) && !!o.alt
     return {
-      src: joinSrc(srcOf(type, slot, useAlt), o.key),
-      alt: joinSrc(srcOf(type, slot, !useAlt), o.key),
+      src: joinSrc(srcOf(type, slot, useAlt), p.key),
+      alt: joinSrc(srcOf(type, slot, !useAlt), p.key),
     }
   }
 
   /* 把「其实就是源拼得出来的那条链接」化简：主源的 → 干脆不存；
      备用源的 → 换成 alt 标记。存死链接只留给源拼不出来的（仓库图、官网那串）。 */
   function tidySrc(o, type, slot) {
-    if (!o.url || !/^https?:\/\//i.test(o.url)) return
-    const kind = urlKind(type, slot, o.url, codeFrom(o.key, type, slot))
-    if (kind === 'url') return
-    /* 代号必须写回去：只清 url 不记代号，一条「有链接、没代号」的老行会变成两头空 ——
-       缩略图整块空白（连「无图」两个字都没有），切备用源也没用 */
-    o.key = codeFrom(o.key, type, slot) || codeFrom(o.url, type, slot)
-    o.url = ''
-    if (kind === 'alt') o.alt = true
-    else delete o.alt
+    /* 仓库图必须在清单里；不在就当它不存在，让下面的 key 接手 ——
+       老草稿里指向已删文件的 file 不会再挡住源图 */
+    if (o.file && !fileOk(type, slot, o.file)) delete o.file
+
+    if (o.url) {
+      const cls = classifyLink(o.url, { type, slot, codeFrom, slotForFolder, fileOk })
+      if (cls.kind === 'key') {
+        o.key = cls.key
+        o.url = ''
+        delete o.file
+        if (cls.alt) o.alt = true
+        else delete o.alt
+      } else if (cls.kind === 'file' && cls.slot === slot) {
+        o.file = cls.file
+        o.url = ''
+        o.key = ''
+        delete o.alt
+      }
+      /* 链接指向另一个槽位：留给 applyUrl 的自动归位；认不出来就原样保留 */
+    }
+
+    /* 中文名 / 空串不是代号 */
+    if (o.key && !isCode(o.key)) delete o.key
   }
 
   function tidyRow(row, type) {
@@ -979,6 +997,8 @@ export function useImageDict() {
         done(v)
       }
       const timer = setTimeout(() => finish('net'), 8000)
+      /* 统一转成绝对 URL：中文文件名 / 相对路径不会在 fetch 里直接抛错 */
+      const abs = new URL(url, location.href).href
       const img = new Image()
       img.onload = () => {
         clearTimeout(timer)
@@ -987,13 +1007,13 @@ export function useImageDict() {
       img.onerror = async () => {
         clearTimeout(timer)
         try {
-          await fetch(url, { mode: 'no-cors', cache: 'no-store' })
+          await fetch(abs, { mode: 'no-cors', cache: 'no-store' })
           finish('http')
         } catch {
           finish('net')
         }
       }
-      img.src = url
+      img.src = abs
     })
   }
 
@@ -1006,7 +1026,10 @@ export function useImageDict() {
       : 'https://webstatic.hoyoverse.com/upload/uploadstatic/contentweb/20200312/2020031220001589124.png'
   }
 
-  function verdictOf(sources, noSrc, sample, noData) {
+  function verdictOf(sources, noSrc, sample, noData, localOk = true) {
+    if (!localOk) {
+      return '连本站自己的图标都取不到：这台设备整体没网 / 代理没开，先恢复网络再跑自检。'
+    }
     const okCount = sources.filter((s) => s.state === 'ok').length
     const all = (v) => sources.every((s) => s.state === v)
     if (all('net')) {
@@ -1075,12 +1098,16 @@ export function useImageDict() {
         targets.map(async (t) => ({ ...t, state: await probeImg(t.url) })),
       )
 
+      /* 同源样张：区分「整台设备没网」和「只有图源域名被拦」 */
+      const localOk = (await probeImg(`${BASE}icons/icon-512.png`)) === 'ok'
+
       check.value = {
         at: Date.now(),
         sources,
         noSrc,
         sample,
-        verdict: verdictOf(sources, noSrc, sample, TYPES.every((t) => !data[t].length)),
+        localOk,
+        verdict: verdictOf(sources, noSrc, sample, TYPES.every((t) => !data[t].length), localOk),
       }
     } finally {
       checking.value = false
@@ -1292,43 +1319,51 @@ export function useImageDict() {
     if (!url) return ''
 
     const type = tab.value
+    const cls = classifyLink(url, { type, slot, codeFrom, slotForFolder, fileOk })
+    if (cls.kind === 'none') {
+      toast.error('认不出这个链接：仓库图请粘 images/gi/… 的完整地址，源图请粘带 UI_… 代号的地址')
+      return ''
+    }
+    if (cls.kind === 'invalid') {
+      toast.error(cls.reason)
+      return ''
+    }
 
-    const repo = repoUrl(url)
-    if (repo) {
-      /* 落在这个分类这一格的文件夹里 → 只存文件名，路径不抄进字典 */
-      const dir = slotFolder(type, slot)
-      const file = dir && repo.startsWith(dir) ? repo.slice(dir.length) : ''
-      if (slot) {
-        const o = ensureSlot(row, slot)
-        o.key = ''
-        o.url = file ? '' : repo
-        if (file) o.file = file
-        else delete o.file
-        delete o.alt
-      } else {
-        row.url = file ? '' : repo
-        if (file) row.file = file
-        else delete row.file
-        delete row.alt
+    /* 仓库图：只存文件名，文件夹由链接里的路径决定 ——
+       粘错槽位会自动归位，不再把整串链接写进字典 */
+    if (cls.kind === 'file') {
+      const target = cls.slot
+      const o = target ? ensureSlot(row, target) : row
+      o.file = cls.file
+      o.url = ''
+      o.key = ''
+      delete o.alt
+      if (target && target !== slot) {
+        toast.success(`这是${SLOT_NAMES[target] || target}文件夹的图，已放到「${SLOT_NAMES[target] || target}」`)
       }
       markDirty()
       return ''
     }
 
-    const code = codeFrom(url, type, slot)
-
-    /* 只要能提出代号就只存代号 —— 出图默认走主源 lunaris，
-       勾了「备用源」才走 yatta（你粘的链接来自哪个源都不影响）；
-       提不出代号才原样留 URL。仓库链接在上面已经单独处理过 */
-    const put = (o) => {
+    /* 既不是源也不是仓库：只留这一条死链 */
+    if (cls.kind === 'url') {
+      const o = slot ? ensureSlot(row, slot) : row
+      o.url = url
+      o.key = ''
       delete o.file
-      if (code) {
-        o.key = code
-        o.url = ''
-      } else {
-        o.key = ''
-        o.url = url
-      }
+      delete o.alt
+      markDirty()
+      return ''
+    }
+
+    /* 源代号：数据里只存代号，地址靠 config 拼 */
+    const code = cls.key
+    const put = (o) => {
+      o.key = code
+      o.url = ''
+      delete o.file
+      if (cls.alt) o.alt = true
+      else delete o.alt
     }
 
     if (slot) {
@@ -1343,16 +1378,13 @@ export function useImageDict() {
     /* 角色：头像代号不能重复；三个分类：身份是 ID，同一张图可以被好几条共用 */
     if (type === 'characters' && code && data[type].some((r) => r !== row && r.key === code)) {
       toast.error('这个代号已经被另一条占用了')
-      row.url = url
-    } else if (code) {
-      row.key = code
-      put(row)
-      /* 武器立绘跟头像同一个代号；角色名片同名时一起换 */
-      ensureArt(type, row, oldKey)
-      if (type === 'characters') syncCardKey(row, oldKey)
-    } else {
-      row.url = url
+      return ''
     }
+    row.key = code
+    put(row)
+    /* 武器立绘跟头像同一个代号；角色名片同名时一起换 */
+    ensureArt(type, row, oldKey)
+    if (type === 'characters') syncCardKey(row, oldKey)
     markDirty()
     return code
   }
@@ -1563,7 +1595,7 @@ export function useImageDict() {
       if (type === 'characters') {
         /* 只排除官方旅行者（字典里是两条自制条目）和拆包占位角色；
            其余全部收下 —— 新角色直接新增，旧角色在合并阶段再确认差异 */
-        if (OFFICIAL_TRAVELER_RE.test(item.icon) || PLACEHOLDER_RE.test(item.name)) {
+        if (isTravelerName(item.name) || OFFICIAL_TRAVELER_RE.test(item.icon) || PLACEHOLDER_RE.test(item.name)) {
           skipped.add(code)
           return
         }
@@ -2061,14 +2093,6 @@ export function useImageDict() {
         if (type === 'characters' && row.en) byEn[row.en] = row
       })
 
-      /* 强制存在的条目（旅行者那两行）：本地已经有同 key 的行就完全不动 */
-      ;(FORCED_LOCAL[type] || []).forEach((row) => {
-        const id = identOf(type, row)
-        if (!id || byIdent[id]) return
-        byIdent[id] = row
-        if (row.name && !byName[row.name]) byName[row.name] = row
-      })
-
       /* 新角色排到末尾，不插入、不重编已有手排顺序 */
       let nextCharOrder = 1 + (data[type] || []).reduce((max, r) => Math.max(max, r.order || 0), 0)
 
@@ -2076,6 +2100,8 @@ export function useImageDict() {
             找不到再按名字找。找到就合并 —— 手填的槽位留着，其余按下面规则走 */
       Object.keys(amber[type] || {}).forEach((idKey) => {
         const item = amber[type][idKey]
+        /* 旅行者一家手动维护：源里出现同名条目也一律跳过 */
+        if (type === 'characters' && isTravelerName(item.name)) return
         const prev =
           byIdent[idKey] ||
           (item.name ? byName[item.name] : null) ||
@@ -2158,9 +2184,15 @@ export function useImageDict() {
             硬排除的例外 —— 连本地旧条目一起清掉 */
       Object.keys(byIdent).forEach((k) => {
         if (merged[k]) return
+        const local = byIdent[k]
+        /* 旅行者一家：手动维护，永远保留、永远不改 */
+        if (type === 'characters' && isTravelerName(local.name)) {
+          merged[k] = cloneRow(local)
+          return
+        }
         /* excluded 里存的是图标代号（比如 '28' 开头的动物），识别码是 ID → 两个都查 */
-        if (excluded[type].has(k) || excluded[type].has(byIdent[k].key)) return
-        merged[k] = cloneRow(byIdent[k])
+        if (excluded[type].has(k) || excluded[type].has(local.key)) return
+        merged[k] = cloneRow(local)
       })
 
       /* 键是识别码（角色 = 中文名、武器 / 圣遗物 = 编号、怪物 = 代号），

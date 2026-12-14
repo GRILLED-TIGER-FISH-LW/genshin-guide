@@ -356,7 +356,11 @@
 - **编辑器打开就该有内容**：`init()` 读不到本地草稿时会自动 `loadDict()`（以前只读本地，打开是「全部 0 · 当前分类还没有条目」，看着像字典坏了）；`exportDict()` 有两道拦截 —— 0 条不导、有「没有识别码」的行点名报错。`serializeDict` 里 `.filter(identOf)` 会把这些行**整条丢掉**，护栏别删。
 - **字典的 `folder` 不能有裸键**：`config[type].folder` 里头像那一格的键是空串，导出必须写 `"": "…"`；判定「能不能用裸键」的正则要写 `/^[a-z]+$/`（写 `*` 会让空串也通过，导出成 `folder: { : … }`，整份字典 parse 不动 —— 2026-12-09 栽过一次，站上所有图同时消失）。改完导出记得跑一次 `node --check public/shared/image-dict.js`。
 - **仓库图只存文件名**：`config[type].folder` 里定死每个槽位用哪个文件夹（前缀是站点绝对路径，另一个仓库读同一份字典也能拼），条目里写 `art: { file: "裂空的魔龙.webp" }` 就行。编辑器粘完整 `/genshin-guide/images/gi/…` 路径会自动折成文件名；老字典读进来也自动折。别再把整串路径抄进条目。
-- **角色头像：仓库图优先，`file` 只存文件名**：和周刷 Boss 同一套 —— 头像走 `images/gi/avatar/`、立绘走 `images/gi/art/`，条目里只写 `file`（`旅行者.webp` / `121.沃雅妮莎.webp`）。旅行者没有代号，就是靠这一条出图。只有**没有 file** 时才按代号拼源；角色的字典键是中文名，不是代号（拿它拼就是 `UI_AvatarIcon_旅行者.webp`，2026-12-13 两个旅行者又无图）。
+- **角色头像：仓库图优先，`file` 只存文件名**：和周刷 Boss 同一套 —— 头像走 `images/gi/avatar/`、立绘走 `images/gi/art/`，条目里只写 `file`（`旅行者.webp` / `121.沃雅妮莎.webp`）。
+- **仓库图必须有构建期清单**：`vite.config.js` 的 `virtual:gg-repo-images` 扫 `public/images/gi/{avatar,art,backgrounds,weekly}`；`fileOk()` 只认清单里真有的文件，失效的 `file` 自动回退 `key`，旧草稿不会再挡住源图。
+- **链接只存 key / file / url 三选一**：`src/lib/dict-core.js` 的 `classifyLink()` 统一判断 —— 带 `UI_…` 前缀或裸代号 → key；路径含 `images/gi/{avatar,art,backgrounds,weekly}/` → 文件名（按文件夹自动归位）；其他 → url。字典里永远不存完整链接。
+- **旅行者按名字整体锁定**：`isTravelerName()` 匹配「旅行者」及「旅行者·…」全部元素变体；源匹配跳过同名条目、合并第 2 步永不删除、不改任何字段。头像统一 `file: "旅行者.webp"`，名片 key 各条目自己维护。
+- **每次 Reorg 跑 `scripts/dict-audit.mjs`**：查条目数、`file` 是否在仓库清单、`key` 是否 ASCII、旅行者是否完整；新增 / 改字典后先跑它。
 - **字典里那几个「文案 / 图」字段**（源里都没有，只认手填，编辑器里逐条填、导出就写回字典）：`sub` 副名称（怪物 / 周刷，Boss 封面第二行）、`title` 主标题（周刷 Boss 专用，视频封面「周刷 Boss」模式的大标题；**多行字段**，导出走 `escJsLines` 存成 `\n` 转义，别用 `escJs` —— 那个会把换行拍平成空格）、`art` 立绘、`bg` 背景。
 - **三个 md 的更新约定**：每批 reorg 合并后按需更新 `AGENTS.md`（最后合并 / 约定）、`README.md`（用户可见的功能说明）、`CHANGELOG.md`。这里的状态只留「最后合并」一条，往前的批次压成一行批名，不按批堆段落。
   - **一天只留一条**：新的一天就新开一条 `### YYYY-MM-DD · 一句话标题`；同一天改了几次都并进这一条 —— 绝不新开第二条，也绝不往昨天那条后面续编号（12-07 那条就吃过这个亏）。

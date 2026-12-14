@@ -170,12 +170,54 @@ function assetList() {
   }
 }
 
+/* -------------------------------------------------------------------------
+ * 插件 4：仓库图片清单（virtual:gg-repo-images）
+ * -------------------------------------------------------------------------
+ *   public/images/gi/{avatar,art,backgrounds,weekly}/ → 文件名数组
+ *
+ * 字典里只存文件名，取图时用这份清单判断「这个文件到底在不在」：
+ * 在 → 用仓库图；不在 → 回退到 key。老草稿里指向已删文件的 file
+ * 因此不会再挡住源图。路径必须保持相对（不能哈希），和 assets 插件同理。
+ * ---------------------------------------------------------------------- */
+const REPO_IMAGES_ID = 'virtual:gg-repo-images'
+const REPO_IMAGES_RESOLVED = '\0' + REPO_IMAGES_ID
+
+function repoImageList() {
+  const abs = (rel) => fileURLToPath(new URL(rel, import.meta.url))
+  const exts = ['.png', '.webp', '.jpg', '.jpeg', '.gif', '.avif']
+  const scan = (rel) => {
+    const dir = abs(rel)
+    if (!existsSync(dir) || !statSync(dir).isDirectory()) return []
+    return readdirSync(dir)
+      .filter((f) => exts.some((e) => f.toLowerCase().endsWith(e)))
+      .sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))
+  }
+  return {
+    name: 'gg-repo-images',
+    resolveId(id) {
+      if (id === REPO_IMAGES_ID) return REPO_IMAGES_RESOLVED
+      return null
+    },
+    load(id) {
+      if (id !== REPO_IMAGES_RESOLVED) return null
+      const out = {
+        avatar: scan('public/images/gi/avatar'),
+        art: scan('public/images/gi/art'),
+        backgrounds: scan('public/images/gi/backgrounds'),
+        weekly: scan('public/images/gi/weekly'),
+      }
+      return `export default ${JSON.stringify(out)}`
+    },
+  }
+}
+
 export default defineConfig({
   base: BASE,
   plugins: [
     sharedPathFix(),
     sharedModules(),
     assetList(),
+    repoImageList(),
     vue(),
     /* 按需引入 Element Plus：模板里用到哪个组件就只打进哪个，样式跟着进。
        全量 app.use(ElementPlus) 会把 80 多个组件和整份 CSS 全打进来（约 1.1 MB）。 */
