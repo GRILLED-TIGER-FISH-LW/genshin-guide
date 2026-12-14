@@ -5,6 +5,8 @@
  * 这就是那条 shortcut 说的「第三个工具出现时抽 assets.js」）。
  * ========================================================================= */
 
+import { safeFileName } from './fileName.js'
+
 /* 图片自然尺寸；加载失败回 null —— 调用方靠 null 判断「这张图能不能用」 */
 export function loadImageMeta(src) {
   return new Promise((resolve) => {
@@ -41,7 +43,7 @@ export function download(blob, filename) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = filename
+  a.download = safeFileName(filename)
   document.body.appendChild(a)
   a.click()
   a.remove()

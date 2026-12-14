@@ -68,7 +68,7 @@ function register(frame, el) {
 function post(f, data) {
   const el = els.get(f.frame)
   try {
-    el?.contentWindow?.postMessage(data, '*')
+    el?.contentWindow?.postMessage(data, location.origin)
   } catch (e) {}
 }
 
@@ -114,6 +114,7 @@ watch(theme, (value) => {
 
 /* 工具页内部自己切了子工具 → 把路由同步过去，菜单和顶栏跟着走 */
 function onMessage(e) {
+  if (e.origin !== location.origin) return
   const d = e.data
   if (!d || typeof d !== 'object') return
   if (d.type !== 'active-subtool' || !d.toolKey || !d.subtoolKey) return

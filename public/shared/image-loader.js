@@ -159,6 +159,12 @@
   }
 
   /* ============ 解析最终 URL ============ */
+  function escHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
   function getPath(type, key) {
     var dict = window.IMAGE_DICT;
     var k = resolveKey(type, key);
@@ -331,7 +337,7 @@
     var picker = document.createElement("div");
     picker.className = "icon-picker";
     picker.innerHTML =
-      '<div class="icon-picker-header"><div class="icon-picker-title">' + (opts.title || "选择图标") + '</div><button type="button" class="icon-picker-close">×</button></div>' +
+      '<div class="icon-picker-header"><div class="icon-picker-title">' + escHtml(opts.title || "选择图标") + '</div><button type="button" class="icon-picker-close">×</button></div>' +
       '<div class="icon-picker-search"><input type="text" placeholder="搜索名称..." /></div>' +
       '<div class="icon-picker-grid"></div>';
     document.body.appendChild(backdrop);
@@ -348,9 +354,9 @@
       });
       if (!list.length) { gridEl.innerHTML = '<div class="icon-picker-empty">没有匹配</div>'; return; }
       gridEl.innerHTML = list.map(function (it) {
-        return '<div class="icon-picker-item" data-key="' + it.key.replace(/"/g, "&quot;") + '">' +
-          '<img src="' + getPath(type, it.key) + '" loading="lazy" onerror="this.style.opacity=.2" />' +
-          '<div class="icon-picker-item-name">' + (it.name || "") + '</div></div>';
+        return '<div class="icon-picker-item" data-key="' + escHtml(it.key) + '">' +
+          '<img src="' + escHtml(getPath(type, it.key)) + '" loading="lazy" onerror="this.style.opacity=.2" />' +
+          '<div class="icon-picker-item-name">' + escHtml(it.name || "") + '</div></div>';
       }).join("");
       gridEl.querySelectorAll(".icon-picker-item").forEach(function (el) {
         el.addEventListener("click", async function () {

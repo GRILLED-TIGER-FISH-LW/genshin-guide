@@ -9,6 +9,7 @@ import SliderRow from '../components/SliderRow.vue'
 import { dictEntry, loadUiIcons, matchIconInfo } from '../composables/useIconLib.js'
 import { useToast } from '../composables/useToast.js'
 import { download, loadImageMeta, svgToPng, urlToDataURL } from '../lib/assets.js'
+import { safeFileName } from '../lib/fileName.js'
 import * as fonts from '../lib/fonts.js'
 import {
   elementColors, PANEL_PRIMARY_KEYS, PANEL_PRIMARY_LABELS, SVG_H, SVG_W,
@@ -350,8 +351,9 @@ function textOnly(data) {
 /* 导出名与在线存档同一套：三位编号.角色名.json（编号取图片字典的 order）。
    查不到编号的角色就只用名字 —— 不编一个假编号出来。 */
 async function exportName() {
-  const name = s.charName.trim() || '角色'
-  const entry = await dictEntry('characters', name)
+  const raw = s.charName.trim() || '角色'
+  const name = safeFileName(raw)
+  const entry = await dictEntry('characters', raw)
   return entry?.order ? `${String(entry.order).padStart(3, '0')}.${name}.json` : `${name}.json`
 }
 
