@@ -590,7 +590,10 @@ function confirmClear() {
 }
 
 async function clearAll() {
-  Object.assign(s, cover.fresh())
+  const type = s.guideType
+  Object.assign(s, cover.fresh(), { guideType: type })
+  /* 清空配置只清可编辑项；当前模式与锁定文本 / 字号保留 */
+  cover.applyModeLocks(s, type)
   fonts.dropFont()
   fontFile.value = ''
   loaded.value = ''

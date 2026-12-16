@@ -120,10 +120,9 @@ export const SUB_SIZE_OPTIONS = [
   { value: '250', label: '大字号' },
 ]
 
-/* 切换模式：旧 setGuideType 里「能带走的都不带」那一段，逐条照搬 */
-export function applyMode(s, type) {
-  s.guideType = type
-
+/* 模式的锁定值（界面上不可编辑 / 不显示）：主标题、胶囊标签、副标题字号。
+   切换模式和清空配置都用它，保证锁定内容不会被清掉；自定义模式下这些照常可编辑 / 可清空。 */
+export function applyModeLocks(s, type) {
   if (type === 'character' || type === 'boss' || type === 'weekly') {
     s.mainText = MODE_MAIN_TEXTS[type]
     s.capText = MODE_CAP_TEXT[type]
@@ -132,21 +131,26 @@ export function applyMode(s, type) {
     s.capText = ''
   }
 
-  s.sub1 = ''
-  s.sub2 = ''
-
-  if (type === 'character') {
+  if (type === 'character' || type === 'custom') {
     s.sub1Size = 200
     s.sub2Size = 250
-  } else if (type === 'boss' || type === 'weekly') {
+  } else {
     s.sub1Size = 250
     s.sub2Size = 200
   }
+}
 
+/* 切换模式：清掉旧模式专属的文本与图片资源，只留新模式的锁定值 */
+export function applyMode(s, type) {
+  s.guideType = type
+  applyModeLocks(s, type)
+
+  s.sub1 = ''
+  s.sub2 = ''
   s.bg = ''
-
-  if (type !== 'character' && type !== 'weekly') s.characterArt = null
-  if (type !== 'boss') s.bossAvatar = null
+  s.characterArt = null
+  s.bossAvatar = null
+  s.floatImg = []
 }
 
 /* 切模式会连带清掉的东西，用来写确认框文案 */
@@ -155,6 +159,7 @@ export function lostOnSwitch(s) {
   if (s.bg) lost.push('背景图')
   if (s.characterArt) lost.push('角色立绘')
   if (s.bossAvatar) lost.push('Boss 头像')
+  if (s.floatImg?.length) lost.push('浮动素材')
   return lost
 }
 
