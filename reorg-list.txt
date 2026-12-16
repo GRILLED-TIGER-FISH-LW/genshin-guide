@@ -1,118 +1,396 @@
 # 清单文件：给 .github/workflows/reorg.yml 读的。五段，每段开头一行 == 段名 ==。
 #
 # 仓库：genshin-guide
-# 清单名：cache-bust   → 分支 reorg-cache-bust
-# 基准：main @ 7d5c013
+# 清单名：video-cover-blend   → 分支 reorg-video-cover-blend
+# 基准：main @ b188599
 #
-# 本轮：运行时共享脚本 / 字典 URL 统一加 ?t=时间戳，更新后刷新即可取最新。
+# 本轮：视频封面过渡条改为「背景 + 中层以下元素」合成后模糊压暗，所有模式统一为同画面虚→实过渡。
 
 == MOVES ==
 
 == EDITS ==
-### src/composables/useData.js
+
+### src/lib/videoCover.js
 <<<<
+/* =========================================================================
+ * 5. 模糊背景条
+ * ------------------------------------------------------------------------
+ * 只在半分辨率上算：3840×2160 连开三层 canvas 加高斯模糊，
+ * 手机上每动一次滑块就卡一下。结果按「图 + 模糊 + 亮度」缓存。
+ * ========================================================================= */
+let blurCacheKey = ''
+let blurCacheUrl = ''
 
-  const url = /^https?:\/\//i.test(src) ? src : import.meta.env.BASE_URL + src
+export function blurStrip(img, blur, brightness) {
+  if (!img) return ''
+  const key = `${img.src}|${blur}|${brightness}`
+  if (blurCacheKey === key) return blurCacheUrl
 
-  const task = new Promise((resolve, reject) => {
-    const el = document.createElement('script')
-    el.src = url
-    el.async = true
-    el.onload = () => {
+  const SS = BLUR_RENDER_SCALE
+  const w = Math.round(W * SS)
+  const h = Math.round(H * SS)
+  const blurNorm = Math.min(100, Math.max(0, Number(blur) || 0)) / 100
+  const blurPx = blurNorm * BLUR_MAX_PX * SS
+  const slope = 1 + Number(brightness || 0) / 100
+
+  const coverScale = Math.max(w / img.width, h / img.height)
+  const coverW = img.width * coverScale
+  const coverH = img.height * coverScale
+  const coverX = (w - coverW) / 2
+  const coverY = (h - coverH) / 2
+
+  const out = document.createElement('canvas')
+  out.width = w
+  out.height = h
+  const ctx = out.getContext('2d')
+
+  if (blurPx > 0) {
+    const base = document.createElement('canvas')
+    base.width = w
+    base.height = h
+    base.getContext('2d').drawImage(img, coverX, coverY, coverW, coverH)
+
+    /* 模糊会把边缘透空，所以先垫一圈拉伸出来的边，再看不出接缝 */
+    const pad = Math.ceil(blurPx * 3) + 10
+    const bw = w + pad * 2
+    const bh = h + pad * 2
+    const pad2 = document.createElement('canvas')
+    pad2.width = bw
+    pad2.height = bh
+    const p = pad2.getContext('2d')
+    p.drawImage(base, pad, pad)
+    p.drawImage(base, 0, 0, w, 1, pad, 0, w, pad)
+    p.drawImage(base, 0, h - 1, w, 1, pad, pad + h, w, pad)
+    p.drawImage(base, 0, 0, 1, h, 0, pad, pad, h)
+    p.drawImage(base, w - 1, 0, 1, h, pad + w, pad, pad, h)
+    p.drawImage(base, 0, 0, 1, 1, 0, 0, pad, pad)
+    p.drawImage(base, w - 1, 0, 1, 1, pad + w, 0, pad, pad)
+    p.drawImage(base, 0, h - 1, 1, 1, 0, pad + h, pad, pad)
+    p.drawImage(base, w - 1, h - 1, 1, 1, pad + w, pad + h, pad, pad)
+
+    ctx.filter = `blur(${blurPx}px)`
+    ctx.drawImage(pad2, -pad, -pad)
+    ctx.filter = 'none'
+  } else {
+    ctx.drawImage(img, coverX, coverY, coverW, coverH)
+  }
+
+  if (slope < 1) {
+    ctx.fillStyle = `rgba(0,0,0,${1 - slope})`
+    ctx.fillRect(0, 0, w, h)
+  } else if (slope > 1) {
+    ctx.fillStyle = `rgba(255,255,255,${Math.min(1, slope - 1)})`
+    ctx.fillRect(0, 0, w, h)
+  }
+
+  blurCacheUrl = out.toDataURL('image/jpeg', 0.92)
+  blurCacheKey = key
+  return blurCacheUrl
+}
+
+export function resetBlurCache() {
+  blurCacheKey = ''
+  blurCacheUrl = ''
+}
 >>>>
 <<<<
+/* =========================================================================
+ * 5. 模糊背景条
+ * ------------------------------------------------------------------------
+ * 过渡层 = 「背景 + 中层以下所有图」按真实几何合成后的模糊压暗版，
+ * 不是单张背景图：无论背景和右侧图是不是同一张、立绘透不透明，
+ * 过渡带都是同一画面从虚到实，不会出现两图叠影。
+ * 只在半分辨率上算：3840×2160 连开三层 canvas 加高斯模糊，
+ * 手机上每动一次滑块就卡一下。结果按「场景 + 模糊 + 亮度」缓存。
+ * ========================================================================= */
+let blurCacheKey = ''
+let blurCacheUrl = ''
 
-  const url = /^https?:\/\//i.test(src) ? src : import.meta.env.BASE_URL + src
-  /* 数据 / 字典 / 共享脚本都带时间戳：仓库文件更新后刷新页面即可取最新，
-     不用清浏览器缓存；已经带了 t= 的地址不重复追加 */
-  const bustUrl = /[?&]t=/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`
+const imageCache = new Map()
 
-  const task = new Promise((resolve, reject) => {
-    const el = document.createElement('script')
-    el.src = bustUrl
-    el.async = true
-    el.onload = () => {
+/* 合成过渡条要反复取同一张图：按 src 缓存解码结果，避免重复加载 */
+export function loadImageCached(src) {
+  if (!src) return Promise.resolve(null)
+  if (!imageCache.has(src)) imageCache.set(src, loadImage(src))
+  return imageCache.get(src)
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2))
+  ctx.beginPath()
+  if (radius > 0) {
+    ctx.moveTo(x + radius, y)
+    ctx.arcTo(x + w, y, x + w, y + h, radius)
+    ctx.arcTo(x + w, y + h, x, y + h, radius)
+    ctx.arcTo(x, y + h, x, y, radius)
+    ctx.arcTo(x, y, x + w, y, radius)
+  } else {
+    ctx.rect(x, y, w, h)
+  }
+  ctx.closePath()
+}
+
+export function blurScene(scene, blur, brightness) {
+  const bg = scene?.bg || null
+  const layers = (scene?.layers || []).filter((o) => o?.img)
+  if (!bg && !layers.length) return ''
+
+  const key = [
+    bg ? bg.src : '',
+    layers
+      .map((o) => `${o.img.src}|${o.x.toFixed(1)},${o.y.toFixed(1)},${o.w.toFixed(1)},${o.h.toFixed(1)},${(Number(o.radius) || 0).toFixed(1)}`)
+      .join(';'),
+    blur,
+    brightness,
+  ].join('~')
+  if (blurCacheKey === key) return blurCacheUrl
+
+  const SS = BLUR_RENDER_SCALE
+  const w = Math.round(W * SS)
+  const h = Math.round(H * SS)
+  const blurNorm = Math.min(100, Math.max(0, Number(blur) || 0)) / 100
+  const blurPx = blurNorm * BLUR_MAX_PX * SS
+  const slope = 1 + Number(brightness || 0) / 100
+
+  const base = document.createElement('canvas')
+  base.width = w
+  base.height = h
+  const bctx = base.getContext('2d')
+
+  /* 没有背景图时 SVG 兜底色是 #1c1c22，合成底也用它 */
+  bctx.fillStyle = '#1c1c22'
+  bctx.fillRect(0, 0, w, h)
+
+  if (bg) {
+    const coverScale = Math.max(w / bg.width, h / bg.height)
+    const coverW = bg.width * coverScale
+    const coverH = bg.height * coverScale
+    bctx.drawImage(bg, (w - coverW) / 2, (h - coverH) / 2, coverW, coverH)
+  }
+
+  for (const o of layers) {
+    bctx.save()
+    roundRectPath(bctx, o.x * SS, o.y * SS, o.w * SS, o.h * SS, (Number(o.radius) || 0) * SS)
+    bctx.clip()
+    bctx.drawImage(o.img, o.x * SS, o.y * SS, o.w * SS, o.h * SS)
+    bctx.restore()
+  }
+
+  const out = document.createElement('canvas')
+  out.width = w
+  out.height = h
+  const ctx = out.getContext('2d')
+
+  if (blurPx > 0) {
+    /* 模糊会把边缘透空，所以先垫一圈拉伸出来的边，再看不出接缝 */
+    const pad = Math.ceil(blurPx * 3) + 10
+    const bw = w + pad * 2
+    const bh = h + pad * 2
+    const pad2 = document.createElement('canvas')
+    pad2.width = bw
+    pad2.height = bh
+    const p = pad2.getContext('2d')
+    p.drawImage(base, pad, pad)
+    p.drawImage(base, 0, 0, w, 1, pad, 0, w, pad)
+    p.drawImage(base, 0, h - 1, w, 1, pad, pad + h, w, pad)
+    p.drawImage(base, 0, 0, 1, h, 0, pad, pad, h)
+    p.drawImage(base, w - 1, 0, 1, h, pad + w, pad, pad, h)
+    p.drawImage(base, 0, 0, 1, 1, 0, 0, pad, pad)
+    p.drawImage(base, w - 1, 0, 1, 1, pad + w, 0, pad, pad)
+    p.drawImage(base, 0, h - 1, 1, 1, 0, pad + h, pad, pad)
+    p.drawImage(base, w - 1, h - 1, 1, 1, pad + w, pad + h, pad, pad)
+
+    ctx.filter = `blur(${blurPx}px)`
+    ctx.drawImage(pad2, -pad, -pad)
+    ctx.filter = 'none'
+  } else {
+    ctx.drawImage(base, 0, 0)
+  }
+
+  if (slope < 1) {
+    ctx.fillStyle = `rgba(0,0,0,${1 - slope})`
+    ctx.fillRect(0, 0, w, h)
+  } else if (slope > 1) {
+    ctx.fillStyle = `rgba(255,255,255,${Math.min(1, slope - 1)})`
+    ctx.fillRect(0, 0, w, h)
+  }
+
+  try {
+    blurCacheUrl = out.toDataURL('image/jpeg', 0.92)
+    blurCacheKey = key
+  } catch {
+    /* 画布被跨域图污染时拿不到 data URL：返回空串，由调用方退回只模糊背景 */
+    return ''
+  }
+  return blurCacheUrl
+}
+
+export function resetBlurCache() {
+  blurCacheKey = ''
+  blurCacheUrl = ''
+}
 >>>>
 
-### src/composables/useData.js
+### src/views/VideoCover.vue
 <<<<
-    el.onerror = () => {
-      cache.delete(src)
-      reject(new Error(`加载失败：${url}`))
-    }
-    document.head.appendChild(el)
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 >>>>
 <<<<
-    el.onerror = () => {
-      cache.delete(src)
-      reject(new Error(`加载失败：${bustUrl}`))
-    }
-    document.head.appendChild(el)
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+>>>>
+
+### src/views/VideoCover.vue
+<<<<
+/* 模糊/亮度滑杆带动 3840×2160 的模糊运算，预览等 80ms 再跟 */
+const heavy = ref({ blur: s.midBlur, brightness: s.midBrightness })
+let heavyTimer = 0
+
+watch(
+  () => [s.midBlur, s.midBrightness],
+  () => {
+    clearTimeout(heavyTimer)
+    heavyTimer = setTimeout(() => {
+      heavy.value = { blur: s.midBlur, brightness: s.midBrightness }
+    }, 80)
+  },
+)
+
+const strip = computed(() =>
+  bgImg.value ? cover.blurStrip(bgImg.value, heavy.value.blur, heavy.value.brightness) : '',
+)
+
+/* 换背景图 / 换配置都要重新读一次图，几何全靠它的原始宽高 */
+async function reloadBg() {
+  cover.resetBlurCache()
+  bgImg.value = s.bg ? await cover.loadImage(s.bg) : null
+}
+>>>>
+<<<<
+/* 过渡模糊条 = 「背景 + 中层以下所有图」按真实几何合成后再模糊压暗，不是单张背景图：
+   这样无论背景和右侧图是不是同一张、立绘透不透明，过渡带都是同一画面从虚到实 */
+const strip = ref('')
+let stripTimer = 0
+let stripSeq = 0
+
+function scheduleStrip() {
+  clearTimeout(stripTimer)
+  stripTimer = setTimeout(() => {
+    buildStrip()
+  }, 80)
+}
+
+async function buildStrip() {
+  const seq = ++stripSeq
+  const bg = bgImg.value
+  const layers = lower.value
+  if (!bg && !layers.length) {
+    strip.value = ''
+    return
+  }
+
+  const imgs = await Promise.all(
+    layers.map(async (f) => ({ ...f, img: await cover.loadImageCached(f.url) })),
+  )
+  if (seq !== stripSeq) return
+
+  const drawn = imgs
+    .filter((f) => f.img)
+    .map((f) => ({
+      img: f.img,
+      x: f.geo.x,
+      y: f.geo.y,
+      w: f.geo.w,
+      h: f.geo.h,
+      radius: f.radius,
+    }))
+
+  let url = cover.blurScene({ bg, layers: drawn }, s.midBlur, s.midBrightness)
+  /* 合成失败（跨域污染等）时退回「只有背景」的老办法，保证不空白 */
+  if (!url && bg) url = cover.blurScene({ bg, layers: [] }, s.midBlur, s.midBrightness)
+  if (seq !== stripSeq) return
+  strip.value = url
+}
+
+/* 导出前把还没算完的过渡条补上，免得拿旧图 */
+async function ensureStrip() {
+  clearTimeout(stripTimer)
+  await buildStrip()
+}
+
+/* 换背景图 / 换配置都要重新读一次图，几何全靠它的原始宽高 */
+async function reloadBg() {
+  cover.resetBlurCache()
+  bgImg.value = s.bg ? await cover.loadImage(s.bg) : null
+  scheduleStrip()
+}
+>>>>
+
+### src/views/VideoCover.vue
+<<<<
+const upper = computed(() => placed.value.filter((f) => !f.underMiddle))
+>>>>
+<<<<
+const upper = computed(() => placed.value.filter((f) => !f.underMiddle))
+
+/* 场景（背景 / 下层图 / 位置尺寸）或模糊亮度变了就重算过渡条，80ms 防抖 */
+watch(
+  () => [
+    bgImg.value,
+    lower.value.map((f) => `${f.id}|${f.url}|${f.geo.x}|${f.geo.y}|${f.geo.w}|${f.geo.h}|${f.radius}`).join('||'),
+    s.midBlur,
+    s.midBrightness,
+  ],
+  scheduleStrip,
+)
+>>>>
+
+### src/views/VideoCover.vue
+<<<<
+async function exportPng() {
+  const svg = svgEl.value
+  if (!svg || exporting.value) return
+  exporting.value = true
+
+  try {
+    await document.fonts?.ready
+>>>>
+<<<<
+async function exportPng() {
+  if (!svgEl.value || exporting.value) return
+  exporting.value = true
+
+  try {
+    await ensureStrip()
+    await nextTick()
+    const svg = svgEl.value
+    await document.fonts?.ready
 >>>>
 
 ### CHANGELOG.md
 <<<<
 ## 2026 年 12 月
 
-### 2026-12-15 · 离线兜底补齐；导出与存档消毒；文档统一
-
+### 2026-12-16 · 字典与共享脚本加载加时间戳
 >>>>
 <<<<
 ## 2026 年 12 月
 
+### 2026-12-17 · 视频封面过渡改为整画面模糊
+
+- **起因**：视频封面的过渡条只把背景图模糊后叠在「背景 + 右侧图」上，背景和右侧图不是同一张或不透明时（如周刷 Boss）会出现两图叠影、过渡不自然。
+- **经过**：`videoCover.js` 把 `blurStrip` 升级为 `blurScene`，按实际几何把「背景 + 中层以下所有元素」先合成到半分辨率 canvas 再模糊压暗；`VideoCover.vue` 改为防抖异步生成过渡条，导出前等它算完，跨域 / 加载失败时退回只模糊背景。
+- **结果**：所有模式共用同一套过渡——同图、透明立绘、不透明大立绘都变成同一画面从模糊到清晰，不再有叠影或硬边；预览与导出保持一致。
+
 ### 2026-12-16 · 字典与共享脚本加载加时间戳
-
-- **起因**：更新 `image-dict.js` 等仓库文件后，页面运行时仍可能读到浏览器缓存的旧脚本，导致字典 / 图片与新数据不匹配，必须清缓存才生效。
-- **经过**：`useData.js` 的 `loadGlobalScript()` 统一给运行时脚本 URL 追加 `?t=Date.now()`（已有 `t=` 的地址不重复追加），字典、图片加载器、图标脚本都经它加载。
-- **结果**：更新字典或共享脚本后刷新页面即可拿到最新版本，不再需要清缓存。
-
-### 2026-12-15 · 离线兜底补齐；导出与存档消毒；文档统一
-
->>>>
-
-### README.md
-<<<<
-- `public/shared/image-dict.js`：图片字典，是两个仓库共用的唯一真源；修改后导出并跑 `node scripts/dict-audit.mjs`。
-- `public/shared/image-loader.js`、`ui-icons.js`：图片加载器与图标数据，构建时会打进主包做离线兜底。
-- 角色一图流的在线存档在 `public/saves/characters/`，文件名格式为 `NNN.角色名.json`。
-
->>>>
-<<<<
-- `public/shared/image-dict.js`：图片字典，是两个仓库共用的唯一真源；修改后导出并跑 `node scripts/dict-audit.mjs`。
-- `public/shared/image-loader.js`、`ui-icons.js`：图片加载器与图标数据，构建时会打进主包做离线兜底。
-- 运行时加载的共享脚本与字典 URL 统一带 `?t=时间戳`，更新文件后刷新页面即可生效，无需手动清缓存。
-- 角色一图流的在线存档在 `public/saves/characters/`，文件名格式为 `NNN.角色名.json`。
-
 >>>>
 
 ### AGENTS.md
 <<<<
-- **草稿只存「怎么找回来」**：字体字节 / 大图 base64 不进草稿，只存名字 / 文件名，进页按名重取；读写字段要对上。
-- 动态资源走 `?t=`，路径用 `import.meta.env.BASE_URL + 'shared/…'`；**字体 URL 不挂时间戳**，只在手动重试时加 `bust`。
-- 图标走构建期虚拟模块：`virtual:gg-icons` ← `ui-icons.js`（只收 `<svg` 开头，键 `组.名字`）；`virtual:gg-image-lib` ← `image-loader.js`（只取 `STAR_COLORS`）。`element` / `artifact` 是 1024 视框，`Icon.vue` 装不下，用时要自己套 `viewBox`。
-- **运行时全局**：`window.IMAGE_DICT` / `window.IMAGE_LIB` 只经 `useData.js` 载入，`window` 不外溢。`useIconLib.js` 故意不带 `image` 字样。
+- 导出前图片洗成 `dataURL`；倍数：封面 / 一图流 3 倍（3840×2160），合集 2560×1440；模糊层半分辨率 + JPEG + 按「图 + 参数」缓存。
 >>>>
 <<<<
-- **草稿只存「怎么找回来」**：字体字节 / 大图 base64 不进草稿，只存名字 / 文件名，进页按名重取；读写字段要对上。
-- 动态资源走 `?t=`，路径用 `import.meta.env.BASE_URL + 'shared/…'`；**字体 URL 不挂时间戳**，只在手动重试时加 `bust`。
-- `loadGlobalScript()` 给运行时脚本 URL 自动追加 `?t=Date.now()`（已有 `t=` 不重复）；字典 / 图片加载器 / 图标 / 共享脚本都走它，不要另建 `<script>` 绕过（否则旧缓存会和新数据不匹配）。
-- 图标走构建期虚拟模块：`virtual:gg-icons` ← `ui-icons.js`（只收 `<svg` 开头，键 `组.名字`）；`virtual:gg-image-lib` ← `image-loader.js`（只取 `STAR_COLORS`）。`element` / `artifact` 是 1024 视框，`Icon.vue` 装不下，用时要自己套 `viewBox`。
-- **运行时全局**：`window.IMAGE_DICT` / `window.IMAGE_LIB` 只经 `useData.js` 载入，`window` 不外溢。`useIconLib.js` 故意不带 `image` 字样。
->>>>
-
-### AGENTS.md
-<<<<
-## 七、经验
-
-- 文字按墨迹定位；字体装 / 卸后 `clearInk()` + 自增 `fontRev`；多行共用 asc。
-- 导出前洗 dataURL、字体内嵌 `<defs>`、先小图预热；预览防抖；后台回来重绘（`visibilitychange`）。
->>>>
-<<<<
-## 七、经验
-
-- 数据 / 字典更新后刷新页面仍是旧版，先查加载 URL 是否带 `?t=`；统一走 `loadGlobalScript()`。
-- 文字按墨迹定位；字体装 / 卸后 `clearInk()` + 自增 `fontRev`；多行共用 asc。
-- 导出前洗 dataURL、字体内嵌 `<defs>`、先小图预热；预览防抖；后台回来重绘（`visibilitychange`）。
+- 导出前图片洗成 `dataURL`；倍数：封面 / 一图流 3 倍（3840×2160），合集 2560×1440；模糊层半分辨率 + JPEG + 按「图 + 参数」缓存。
+- 视频封面的过渡模糊条 = 「背景 + 中层以下所有元素」按真实几何合成后再模糊压暗（`blurScene`），不是单张背景图；任何背景 / 立绘组合都是同一画面从虚到实，不会两图叠影；导出前先 `ensureStrip()` + `nextTick()`。
 >>>>
 
 == NEWS ==
@@ -120,11 +398,5 @@
 == DELETES ==
 
 == CHECKS ==
-node scripts/dict-audit.mjs
-grep -q "bustUrl" src/composables/useData.js
-grep -q "Date.now()" src/composables/useData.js
-grep -q "loadGlobalScript" src/composables/useData.js
-node --check src/composables/useData.js
-grep -q "2026-12-16" CHANGELOG.md
-grep -q "时间戳" README.md
-grep -q "loadGlobalScript()" AGENTS.md
+
+npm run build
