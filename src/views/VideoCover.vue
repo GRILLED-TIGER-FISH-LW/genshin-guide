@@ -54,14 +54,18 @@ async function buildStrip() {
 
   const drawn = imgs
     .filter((f) => f.img)
-    .map((f) => ({
-      img: f.img,
-      x: f.geo.x,
-      y: f.geo.y,
-      w: f.geo.w,
-      h: f.geo.h,
-      radius: f.radius,
-    }))
+    .map((f) => {
+      const fg = cover.featherFor(f.geo)
+      return {
+        img: f.img,
+        x: f.geo.x,
+        y: f.geo.y,
+        w: f.geo.w,
+        h: f.geo.h,
+        radius: f.radius,
+        feather: fg ? { left: fg.left } : null,
+      }
+    })
 
   let url = cover.blurScene({ bg, layers: drawn }, s.midBlur, s.midBrightness)
   /* 合成失败（跨域污染等）时退回「只有背景」的老办法，保证不空白 */
@@ -102,6 +106,19 @@ const placed = computed(() =>
 )
 const lower = computed(() => placed.value.filter((f) => f.underMiddle))
 const upper = computed(() => placed.value.filter((f) => !f.underMiddle))
+
+/* 立绘左边缘与背景1 的过渡：所有中层以下图层统一羽化左缘 */
+const featherLayers = computed(() =>
+  lower.value
+    .map((f) => {
+      const fg = cover.featherFor(f.geo)
+      return fg ? { id: f.id, ...fg } : null
+    })
+    .filter(Boolean),
+)
+const featherMaskById = computed(() =>
+  Object.fromEntries(featherLayers.value.map((g) => [g.id, `url(#fmasks-${g.id})`])),
+)
 
 /* 场景（背景 / 下层图 / 位置尺寸）或模糊亮度变了就重算过渡条，80ms 防抖 */
 watch(
@@ -639,13 +656,46 @@ onMounted(async () => {
           <defs>
 
             <linearGradient id="midMask" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stop-color="#fff" />
-              <stop offset="40%" stop-color="#fff" />
-              <stop offset="60%" stop-color="#000" />
-              <stop offset="100%" stop-color="#000" />
+              <stop offset="0%" stop-color="#ffffff" />
+              <stop offset="40%" stop-color="#ffffff" />
+              <stop offset="42.5%" stop-color="#f4f4f4" />
+              <stop offset="45%" stop-color="#d7d7d7" />
+              <stop offset="47.5%" stop-color="#aeaeae" />
+              <stop offset="50%" stop-color="#808080" />
+              <stop offset="52.5%" stop-color="#515151" />
+              <stop offset="55%" stop-color="#282828" />
+              <stop offset="57.5%" stop-color="#0b0b0b" />
+              <stop offset="60%" stop-color="#000000" />
+              <stop offset="100%" stop-color="#000000" />
             </linearGradient>
             <mask id="midMaskUse">
               <rect x="0" y="0" :width="W" :height="H" fill="url(#midMask)" />
+            </mask>
+
+            <!-- 立绘左缘羽化：从左缘向右渐显 -->
+            <linearGradient
+              v-for="g in featherLayers"
+              :key="`fg-${g.id}`"
+              :id="`ffeather-${g.id}`"
+              gradientUnits="userSpaceOnUse"
+              :x1="g.x1"
+              y1="0"
+              :x2="g.x2"
+              y2="0"
+            >
+              <stop v-for="(st, i) in g.stops" :key="i" :offset="st.offset" :stop-color="st.color" />
+            </linearGradient>
+            <mask
+              v-for="g in featherLayers"
+              :key="`fm-${g.id}`"
+              :id="`fmasks-${g.id}`"
+              maskUnits="userSpaceOnUse"
+              x="0"
+              y="0"
+              :width="W"
+              :height="H"
+            >
+              <rect x="0" y="0" :width="W" :height="H" :fill="`url(#ffeather-${g.id})`" />
             </mask>
 
             <clipPath v-if="s.capLogo" id="logoClip">
@@ -741,6 +791,7 @@ onMounted(async () => {
             :height="f.geo.h"
             preserveAspectRatio="xMidYMid meet"
             :clip-path="`url(#fclip-${f.id})`"
+            :mask="featherMaskById[f.id]"
           />
 
           <!-- 模糊条：右半张盖住，供文字压在上面 -->
