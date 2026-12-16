@@ -1,10 +1,10 @@
 # 清单文件：给 .github/workflows/reorg.yml 读的。五段，每段开头一行 == 段名 ==。
 #
 # 仓库：genshin-guide
-# 清单名：video-cover-feather   → 分支 reorg-video-cover-feather
-# 基准：main @ b3b6faa
+# 清单名：video-cover-mode-clean   → 分支 reorg-video-cover-mode-clean
+# 基准：main @ 59f4535
 #
-# 本轮：有立绘时先羽化立绘左边缘融进背景1，再由背景2 压暗模糊；平滑过渡遮罩；无立绘时保持原样。
+# 本轮：切换攻略模式清掉旧模式残留资源；清空配置只清可编辑项，保留当前模式与锁定文本 / 字号。
 
 == MOVES ==
 
@@ -12,253 +12,127 @@
 
 ### src/lib/videoCover.js
 <<<<
+/* 切换模式：旧 setGuideType 里「能带走的都不带」那一段，逐条照搬 */
+export function applyMode(s, type) {
+  s.guideType = type
 
-export function blurScene(scene, blur, brightness) {
->>>>
-<<<<
-
-const alphaHex = (a) => {
-  const v = Math.max(0, Math.min(255, Math.round(a * 255)))
-  const h = v.toString(16).padStart(2, '0')
-  return `#${h}${h}${h}`
-}
-
-/* 立绘左边缘与背景1 之间的过渡：只羽化立绘的左缘（左缘在画布外时不用处理）。
-   宽度 = 画布 20%，且不超过立绘宽度的 45%；smoothstep 曲线两头无折角。 */
-export function featherFor(geo) {
-  if (!geo || geo.x <= 0) return null
-  const left = Math.min(W * 0.2, geo.w * 0.45)
-  if (!left) return null
-
-  const total = Math.max(1, geo.w)
-  const steps = 6
-  const stops = []
-  for (let i = 0; i <= steps; i += 1) {
-    const t = i / steps
-    stops.push({ offset: (left * t) / total, color: alphaHex(t * t * (3 - 2 * t)) })
+  if (type === 'character' || type === 'boss' || type === 'weekly') {
+    s.mainText = MODE_MAIN_TEXTS[type]
+    s.capText = MODE_CAP_TEXT[type]
+  } else {
+    s.mainText = ''
+    s.capText = ''
   }
-  stops.push({ offset: 1, color: '#ffffff' })
-  return { left, x1: geo.x, x2: geo.x + geo.w, stops }
-}
 
-function addFeatherStops(grad, total, left) {
-  const steps = 6
-  const add = (pos, a) => grad.addColorStop(Math.max(0, Math.min(1, pos)), `rgba(0,0,0,${a})`)
-  for (let i = 0; i <= steps; i += 1) {
-    const t = i / steps
-    add((left * t) / total, t * t * (3 - 2 * t))
+  s.sub1 = ''
+  s.sub2 = ''
+
+  if (type === 'character') {
+    s.sub1Size = 200
+    s.sub2Size = 250
+  } else if (type === 'boss' || type === 'weekly') {
+    s.sub1Size = 250
+    s.sub2Size = 200
   }
-  add(1, 1)
+
+  s.bg = ''
+
+  if (type !== 'character' && type !== 'weekly') s.characterArt = null
+  if (type !== 'boss') s.bossAvatar = null
 }
 
-export function blurScene(scene, blur, brightness) {
->>>>
-
-### src/lib/videoCover.js
-<<<<
-      .map((o) => `${o.img.src}|${o.x.toFixed(1)},${o.y.toFixed(1)},${o.w.toFixed(1)},${o.h.toFixed(1)},${(Number(o.radius) || 0).toFixed(1)}`)
->>>>
-<<<<
-      .map((o) => {
-        const fl = o.feather ? (Number(o.feather.left) || 0).toFixed(1) : '-'
-        return `${o.img.src}|${o.x.toFixed(1)},${o.y.toFixed(1)},${o.w.toFixed(1)},${o.h.toFixed(1)},${(Number(o.radius) || 0).toFixed(1)}|${fl}`
-      })
->>>>
-
-### src/lib/videoCover.js
-<<<<
-    bctx.save()
-    roundRectPath(bctx, o.x * SS, o.y * SS, o.w * SS, o.h * SS, (Number(o.radius) || 0) * SS)
-    bctx.clip()
-    bctx.drawImage(o.img, o.x * SS, o.y * SS, o.w * SS, o.h * SS)
-    bctx.restore()
+/* 切模式会连带清掉的东西，用来写确认框文案 */
+export function lostOnSwitch(s) {
+  const lost = []
+  if (s.bg) lost.push('背景图')
+  if (s.characterArt) lost.push('角色立绘')
+  if (s.bossAvatar) lost.push('Boss 头像')
+  return lost
+}
 >>>>
 <<<<
-    const lx = o.x * SS
-    const ly = o.y * SS
-    const lw = Math.max(1, Math.round(o.w * SS))
-    const lh = Math.max(1, Math.round(o.h * SS))
-    const radius = Math.max(0, Number(o.radius) || 0) * SS
-    const fl = o.feather ? Number(o.feather.left) || 0 : 0
+/* 模式的锁定值（界面上不可编辑 / 不显示）：主标题、胶囊标签、副标题字号。
+   切换模式和清空配置都用它，保证锁定内容不会被清掉；自定义模式下这些照常可编辑 / 可清空。 */
+export function applyModeLocks(s, type) {
+  if (type === 'character' || type === 'boss' || type === 'weekly') {
+    s.mainText = MODE_MAIN_TEXTS[type]
+    s.capText = MODE_CAP_TEXT[type]
+  } else {
+    s.mainText = ''
+    s.capText = ''
+  }
 
-    if (fl > 0) {
-      /* 先在一张临时画布上抠圆角 + 左缘羽化，再叠到基底 */
-      const tmp = document.createElement('canvas')
-      tmp.width = lw
-      tmp.height = lh
-      const tctx = tmp.getContext('2d')
-      tctx.save()
-      roundRectPath(tctx, 0, 0, lw, lh, radius)
-      tctx.clip()
-      tctx.drawImage(o.img, 0, 0, lw, lh)
-      tctx.restore()
+  if (type === 'character' || type === 'custom') {
+    s.sub1Size = 200
+    s.sub2Size = 250
+  } else {
+    s.sub1Size = 250
+    s.sub2Size = 200
+  }
+}
 
-      tctx.globalCompositeOperation = 'destination-in'
-      const grad = tctx.createLinearGradient(0, 0, lw, 0)
-      addFeatherStops(grad, lw, fl * SS)
-      tctx.fillStyle = grad
-      tctx.fillRect(0, 0, lw, lh)
-      bctx.drawImage(tmp, lx, ly)
-    } else {
-      bctx.save()
-      roundRectPath(bctx, lx, ly, lw, lh, radius)
-      bctx.clip()
-      bctx.drawImage(o.img, lx, ly, lw, lh)
-      bctx.restore()
-    }
+/* 切换模式：清掉旧模式专属的文本与图片资源，只留新模式的锁定值 */
+export function applyMode(s, type) {
+  s.guideType = type
+  applyModeLocks(s, type)
+
+  s.sub1 = ''
+  s.sub2 = ''
+  s.bg = ''
+  s.characterArt = null
+  s.bossAvatar = null
+  s.floatImg = []
+}
+
+/* 切模式会连带清掉的东西，用来写确认框文案 */
+export function lostOnSwitch(s) {
+  const lost = []
+  if (s.bg) lost.push('背景图')
+  if (s.characterArt) lost.push('角色立绘')
+  if (s.bossAvatar) lost.push('Boss 头像')
+  if (s.floatImg?.length) lost.push('浮动素材')
+  return lost
+}
 >>>>
 
 ### src/views/VideoCover.vue
 <<<<
-    .map((f) => ({
-      img: f.img,
-      x: f.geo.x,
-      y: f.geo.y,
-      w: f.geo.w,
-      h: f.geo.h,
-      radius: f.radius,
-    }))
+async function clearAll() {
+  Object.assign(s, cover.fresh())
+  fonts.dropFont()
 >>>>
 <<<<
-    .map((f) => {
-      const fg = cover.featherFor(f.geo)
-      return {
-        img: f.img,
-        x: f.geo.x,
-        y: f.geo.y,
-        w: f.geo.w,
-        h: f.geo.h,
-        radius: f.radius,
-        feather: fg ? { left: fg.left } : null,
-      }
-    })
->>>>
-
-### src/views/VideoCover.vue
-<<<<
-const upper = computed(() => placed.value.filter((f) => !f.underMiddle))
-
->>>>
-<<<<
-const upper = computed(() => placed.value.filter((f) => !f.underMiddle))
-
-/* 立绘左边缘与背景1 的过渡：所有中层以下图层统一羽化左缘 */
-const featherLayers = computed(() =>
-  lower.value
-    .map((f) => {
-      const fg = cover.featherFor(f.geo)
-      return fg ? { id: f.id, ...fg } : null
-    })
-    .filter(Boolean),
-)
-const featherMaskById = computed(() =>
-  Object.fromEntries(featherLayers.value.map((g) => [g.id, `url(#fmasks-${g.id})`])),
-)
-
->>>>
-
-### src/views/VideoCover.vue
-<<<<
-              <stop offset="0%" stop-color="#fff" />
-              <stop offset="40%" stop-color="#fff" />
-              <stop offset="60%" stop-color="#000" />
-              <stop offset="100%" stop-color="#000" />
->>>>
-<<<<
-              <stop offset="0%" stop-color="#ffffff" />
-              <stop offset="40%" stop-color="#ffffff" />
-              <stop offset="42.5%" stop-color="#f4f4f4" />
-              <stop offset="45%" stop-color="#d7d7d7" />
-              <stop offset="47.5%" stop-color="#aeaeae" />
-              <stop offset="50%" stop-color="#808080" />
-              <stop offset="52.5%" stop-color="#515151" />
-              <stop offset="55%" stop-color="#282828" />
-              <stop offset="57.5%" stop-color="#0b0b0b" />
-              <stop offset="60%" stop-color="#000000" />
-              <stop offset="100%" stop-color="#000000" />
->>>>
-
-### src/views/VideoCover.vue
-<<<<
-              <rect x="0" y="0" :width="W" :height="H" fill="url(#midMask)" />
-            </mask>
->>>>
-<<<<
-              <rect x="0" y="0" :width="W" :height="H" fill="url(#midMask)" />
-            </mask>
-
-            <!-- 立绘左缘羽化：从左缘向右渐显 -->
-            <linearGradient
-              v-for="g in featherLayers"
-              :key="`fg-${g.id}`"
-              :id="`ffeather-${g.id}`"
-              gradientUnits="userSpaceOnUse"
-              :x1="g.x1"
-              y1="0"
-              :x2="g.x2"
-              y2="0"
-            >
-              <stop v-for="(st, i) in g.stops" :key="i" :offset="st.offset" :stop-color="st.color" />
-            </linearGradient>
-            <mask
-              v-for="g in featherLayers"
-              :key="`fm-${g.id}`"
-              :id="`fmasks-${g.id}`"
-              maskUnits="userSpaceOnUse"
-              x="0"
-              y="0"
-              :width="W"
-              :height="H"
-            >
-              <rect x="0" y="0" :width="W" :height="H" :fill="`url(#ffeather-${g.id})`" />
-            </mask>
->>>>
-
-### src/views/VideoCover.vue
-<<<<
-            :height="f.geo.h"
-            preserveAspectRatio="xMidYMid meet"
-            :clip-path="`url(#fclip-${f.id})`"
-          />
-
-          <!-- 模糊条：右半张盖住，供文字压在上面 -->
->>>>
-<<<<
-            :height="f.geo.h"
-            preserveAspectRatio="xMidYMid meet"
-            :clip-path="`url(#fclip-${f.id})`"
-            :mask="featherMaskById[f.id]"
-          />
-
-          <!-- 模糊条：右半张盖住，供文字压在上面 -->
+async function clearAll() {
+  const type = s.guideType
+  Object.assign(s, cover.fresh(), { guideType: type })
+  /* 清空配置只清可编辑项；当前模式与锁定文本 / 字号保留 */
+  cover.applyModeLocks(s, type)
+  fonts.dropFont()
 >>>>
 
 ### CHANGELOG.md
-<<<<
-### 2026-12-17 · 视频封面过渡改为整画面模糊
->>>>
 <<<<
 ### 2026-12-17 · 视频封面过渡改为整画面模糊并加立绘左缘羽化
->>>>
 
-### CHANGELOG.md
-<<<<
-- **起因**：视频封面的过渡条只把背景图模糊后叠在「背景 + 右侧图」上，背景和右侧图不是同一张或不透明时（如周刷 Boss）会出现两图叠影、过渡不自然。
-- **经过**：`videoCover.js` 把 `blurStrip` 升级为 `blurScene`，按实际几何把「背景 + 中层以下所有元素」先合成到半分辨率 canvas 再模糊压暗；`VideoCover.vue` 改为防抖异步生成过渡条，导出前等它算完，跨域 / 加载失败时退回只模糊背景。
-- **结果**：所有模式共用同一套过渡——同图、透明立绘、不透明大立绘都变成同一画面从模糊到清晰，不再有叠影或硬边；预览与导出保持一致。
->>>>
-<<<<
 - **起因**：视频封面的过渡条只把背景图模糊后叠在「背景 + 右侧图」上，背景和右侧图不是同一张或不透明时（如周刷 Boss）会出现两图叠影；统一模糊后，矩形立绘仍会在过渡区留下截断的边界。
 - **经过**：`videoCover.js` 把 `blurStrip` 升级为 `blurScene`，按真实几何把「背景 + 中层以下所有元素」先合成再模糊压暗；所有中层以下图层统一对左边缘做 20% 宽的 smoothstep 羽化（SVG 遮罩与 canvas 合成同步应用）；`VideoCover.vue` 改为防抖异步生成过渡条，导出前等它算完，过渡遮罩渐变改 smoothstep。
 - **结果**：所有模式共用同一套过渡——先把立绘左缘融进背景，再由模糊压暗层覆盖，不再有叠影、硬边界或折线感；无立绘时与原来一致；预览与导出保持一致。
 >>>>
+<<<<
+### 2026-12-17 · 视频封面过渡 / 羽化；模式切换清理残留；清空保留锁定项
+
+- **起因**：视频封面过渡只把背景图模糊后叠在「背景 + 右侧图」上，异图或矩形立绘会叠影、留硬边；切换攻略模式时旧模式立绘 / 素材残留；清空配置会把不可编辑的模式固定文本一起清空。
+- **经过**：`videoCover.js` 把 `blurStrip` 升级为 `blurScene`（「背景 + 中层以下所有元素」合成后再模糊压暗）并对所有中层以下图层左边缘做 20% smoothstep 羽化，SVG 遮罩与 canvas 合成同步；`VideoCover.vue` 防抖异步生成过渡条、导出前等它算完，过渡遮罩改 smoothstep；`applyMode` 切换时清空 `characterArt` / `bossAvatar` / `bg` / `floatImg`，抽出 `applyModeLocks` 供切模式与清空共用，清空配置保留当前模式与锁定文本 / 字号。
+- **结果**：封面过渡不再叠影、硬边或折线；切模式无残留图片 / 文本；清空配置只清可编辑项，锁定内容不被清掉；无立绘时保持原样，预览与导出一致。
+>>>>
 
 ### AGENTS.md
 <<<<
-- 视频封面的过渡模糊条 = 「背景 + 中层以下所有元素」按真实几何合成后再模糊压暗（`blurScene`），不是单张背景图；任何背景 / 立绘组合都是同一画面从虚到实，不会两图叠影；导出前先 `ensureStrip()` + `nextTick()`。
+- 视频封面的过渡模糊条 = 「背景 + 中层以下所有元素」按真实几何合成后再模糊压暗（`blurScene`）；所有中层以下图层先对左边缘做 smoothstep 羽化（`featherFor`）融进背景1，再交给背景2 压暗模糊；无立绘时只模糊背景；导出前先 `ensureStrip()` + `nextTick()`。
 >>>>
 <<<<
 - 视频封面的过渡模糊条 = 「背景 + 中层以下所有元素」按真实几何合成后再模糊压暗（`blurScene`）；所有中层以下图层先对左边缘做 smoothstep 羽化（`featherFor`）融进背景1，再交给背景2 压暗模糊；无立绘时只模糊背景；导出前先 `ensureStrip()` + `nextTick()`。
+- 视频封面切模式（`applyMode`）一律清掉模式专属资源（`characterArt` / `bossAvatar` / `bg` / `floatImg`）并按新模式 `applyModeLocks`；清空配置保留当前模式和锁定文本 / 字号，只有自定义模式的可编辑项会被清空。
 >>>>
 
 == NEWS ==
@@ -268,8 +142,9 @@ const featherMaskById = computed(() =>
 == CHECKS ==
 
 node --check src/lib/videoCover.js
-grep -q "export function featherFor" src/lib/videoCover.js
-grep -q "featherLayers" src/views/VideoCover.vue
-grep -q "fmasks-" src/views/VideoCover.vue
+grep -q "export function applyModeLocks" src/lib/videoCover.js
+grep -q "s.characterArt = null" src/lib/videoCover.js
+grep -qF "s.floatImg = []" src/lib/videoCover.js
+grep -q "cover.applyModeLocks(s, type)" src/views/VideoCover.vue
 grep -q "2026-12-17" CHANGELOG.md
-grep -q "featherFor" AGENTS.md
+grep -q "applyModeLocks" AGENTS.md
