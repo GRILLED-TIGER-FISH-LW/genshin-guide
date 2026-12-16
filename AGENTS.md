@@ -125,6 +125,7 @@
 - **进 IndexedDB 前必须深拷贝**：`reactive` 直接 `put()` 会 `DataCloneError`，用 `JSON.parse(JSON.stringify(toRaw(data)))`。
 - **草稿只存「怎么找回来」**：字体字节 / 大图 base64 不进草稿，只存名字 / 文件名，进页按名重取；读写字段要对上。
 - 动态资源走 `?t=`，路径用 `import.meta.env.BASE_URL + 'shared/…'`；**字体 URL 不挂时间戳**，只在手动重试时加 `bust`。
+- `loadGlobalScript()` 给运行时脚本 URL 自动追加 `?t=Date.now()`（已有 `t=` 不重复）；字典 / 图片加载器 / 图标 / 共享脚本都走它，不要另建 `<script>` 绕过（否则旧缓存会和新数据不匹配）。
 - 图标走构建期虚拟模块：`virtual:gg-icons` ← `ui-icons.js`（只收 `<svg` 开头，键 `组.名字`）；`virtual:gg-image-lib` ← `image-loader.js`（只取 `STAR_COLORS`）。`element` / `artifact` 是 1024 视框，`Icon.vue` 装不下，用时要自己套 `viewBox`。
 - **运行时全局**：`window.IMAGE_DICT` / `window.IMAGE_LIB` 只经 `useData.js` 载入，`window` 不外溢。`useIconLib.js` 故意不带 `image` 字样。
 - **IDB 名字不能改**：`video_cover_db` / `video_state`、`collection_state`、`icon_dict_editor_v4`、`genshin_card_db_v5` / `card_store` / `current_state`。
@@ -222,6 +223,7 @@
 
 ## 七、经验
 
+- 数据 / 字典更新后刷新页面仍是旧版，先查加载 URL 是否带 `?t=`；统一走 `loadGlobalScript()`。
 - 文字按墨迹定位；字体装 / 卸后 `clearInk()` + 自增 `fontRev`；多行共用 asc。
 - 导出前洗 dataURL、字体内嵌 `<defs>`、先小图预热；预览防抖；后台回来重绘（`visibilitychange`）。
 - 武器 / 圣遗物键是编号，真实代号在 `key`；拼地址与匹配按 `name` 和 `key`；角色键是中文名，别拿键当代号。

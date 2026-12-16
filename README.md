@@ -71,6 +71,7 @@ SITE_BASE=/ npm run build
 
 - `public/shared/image-dict.js`：图片字典，是两个仓库共用的唯一真源；修改后导出并跑 `node scripts/dict-audit.mjs`。
 - `public/shared/image-loader.js`、`ui-icons.js`：图片加载器与图标数据，构建时会打进主包做离线兜底。
+- 运行时加载的共享脚本与字典 URL 统一带 `?t=时间戳`，更新文件后刷新页面即可生效，无需手动清缓存。
 - 角色一图流的在线存档在 `public/saves/characters/`，文件名格式为 `NNN.角色名.json`。
 
 ## 文档
