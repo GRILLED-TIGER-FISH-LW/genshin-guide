@@ -418,6 +418,40 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath()
 }
 
+const alphaHex = (a) => {
+  const v = Math.max(0, Math.min(255, Math.round(a * 255)))
+  const h = v.toString(16).padStart(2, '0')
+  return `#${h}${h}${h}`
+}
+
+/* 立绘左边缘与背景1 之间的过渡：只羽化立绘的左缘（左缘在画布外时不用处理）。
+   宽度 = 画布 20%，且不超过立绘宽度的 45%；smoothstep 曲线两头无折角。 */
+export function featherFor(geo) {
+  if (!geo || geo.x <= 0) return null
+  const left = Math.min(W * 0.2, geo.w * 0.45)
+  if (!left) return null
+
+  const total = Math.max(1, geo.w)
+  const steps = 6
+  const stops = []
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps
+    stops.push({ offset: (left * t) / total, color: alphaHex(t * t * (3 - 2 * t)) })
+  }
+  stops.push({ offset: 1, color: '#ffffff' })
+  return { left, x1: geo.x, x2: geo.x + geo.w, stops }
+}
+
+function addFeatherStops(grad, total, left) {
+  const steps = 6
+  const add = (pos, a) => grad.addColorStop(Math.max(0, Math.min(1, pos)), `rgba(0,0,0,${a})`)
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps
+    add((left * t) / total, t * t * (3 - 2 * t))
+  }
+  add(1, 1)
+}
+
 export function blurScene(scene, blur, brightness) {
   const bg = scene?.bg || null
   const layers = (scene?.layers || []).filter((o) => o?.img)
@@ -426,7 +460,10 @@ export function blurScene(scene, blur, brightness) {
   const key = [
     bg ? bg.src : '',
     layers
-      .map((o) => `${o.img.src}|${o.x.toFixed(1)},${o.y.toFixed(1)},${o.w.toFixed(1)},${o.h.toFixed(1)},${(Number(o.radius) || 0).toFixed(1)}`)
+      .map((o) => {
+        const fl = o.feather ? (Number(o.feather.left) || 0).toFixed(1) : '-'
+        return `${o.img.src}|${o.x.toFixed(1)},${o.y.toFixed(1)},${o.w.toFixed(1)},${o.h.toFixed(1)},${(Number(o.radius) || 0).toFixed(1)}|${fl}`
+      })
       .join(';'),
     blur,
     brightness,
@@ -457,11 +494,38 @@ export function blurScene(scene, blur, brightness) {
   }
 
   for (const o of layers) {
-    bctx.save()
-    roundRectPath(bctx, o.x * SS, o.y * SS, o.w * SS, o.h * SS, (Number(o.radius) || 0) * SS)
-    bctx.clip()
-    bctx.drawImage(o.img, o.x * SS, o.y * SS, o.w * SS, o.h * SS)
-    bctx.restore()
+    const lx = o.x * SS
+    const ly = o.y * SS
+    const lw = Math.max(1, Math.round(o.w * SS))
+    const lh = Math.max(1, Math.round(o.h * SS))
+    const radius = Math.max(0, Number(o.radius) || 0) * SS
+    const fl = o.feather ? Number(o.feather.left) || 0 : 0
+
+    if (fl > 0) {
+      /* 先在一张临时画布上抠圆角 + 左缘羽化，再叠到基底 */
+      const tmp = document.createElement('canvas')
+      tmp.width = lw
+      tmp.height = lh
+      const tctx = tmp.getContext('2d')
+      tctx.save()
+      roundRectPath(tctx, 0, 0, lw, lh, radius)
+      tctx.clip()
+      tctx.drawImage(o.img, 0, 0, lw, lh)
+      tctx.restore()
+
+      tctx.globalCompositeOperation = 'destination-in'
+      const grad = tctx.createLinearGradient(0, 0, lw, 0)
+      addFeatherStops(grad, lw, fl * SS)
+      tctx.fillStyle = grad
+      tctx.fillRect(0, 0, lw, lh)
+      bctx.drawImage(tmp, lx, ly)
+    } else {
+      bctx.save()
+      roundRectPath(bctx, lx, ly, lw, lh, radius)
+      bctx.clip()
+      bctx.drawImage(o.img, lx, ly, lw, lh)
+      bctx.restore()
+    }
   }
 
   const out = document.createElement('canvas')
