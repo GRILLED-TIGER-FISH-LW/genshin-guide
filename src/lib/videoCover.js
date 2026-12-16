@@ -385,15 +385,52 @@ export const stamp = () => {
 /* =========================================================================
  * 5. 模糊背景条
  * ------------------------------------------------------------------------
+ * 过渡层 = 「背景 + 中层以下所有图」按真实几何合成后的模糊压暗版，
+ * 不是单张背景图：无论背景和右侧图是不是同一张、立绘透不透明，
+ * 过渡带都是同一画面从虚到实，不会出现两图叠影。
  * 只在半分辨率上算：3840×2160 连开三层 canvas 加高斯模糊，
- * 手机上每动一次滑块就卡一下。结果按「图 + 模糊 + 亮度」缓存。
+ * 手机上每动一次滑块就卡一下。结果按「场景 + 模糊 + 亮度」缓存。
  * ========================================================================= */
 let blurCacheKey = ''
 let blurCacheUrl = ''
 
-export function blurStrip(img, blur, brightness) {
-  if (!img) return ''
-  const key = `${img.src}|${blur}|${brightness}`
+const imageCache = new Map()
+
+/* 合成过渡条要反复取同一张图：按 src 缓存解码结果，避免重复加载 */
+export function loadImageCached(src) {
+  if (!src) return Promise.resolve(null)
+  if (!imageCache.has(src)) imageCache.set(src, loadImage(src))
+  return imageCache.get(src)
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2))
+  ctx.beginPath()
+  if (radius > 0) {
+    ctx.moveTo(x + radius, y)
+    ctx.arcTo(x + w, y, x + w, y + h, radius)
+    ctx.arcTo(x + w, y + h, x, y + h, radius)
+    ctx.arcTo(x, y + h, x, y, radius)
+    ctx.arcTo(x, y, x + w, y, radius)
+  } else {
+    ctx.rect(x, y, w, h)
+  }
+  ctx.closePath()
+}
+
+export function blurScene(scene, blur, brightness) {
+  const bg = scene?.bg || null
+  const layers = (scene?.layers || []).filter((o) => o?.img)
+  if (!bg && !layers.length) return ''
+
+  const key = [
+    bg ? bg.src : '',
+    layers
+      .map((o) => `${o.img.src}|${o.x.toFixed(1)},${o.y.toFixed(1)},${o.w.toFixed(1)},${o.h.toFixed(1)},${(Number(o.radius) || 0).toFixed(1)}`)
+      .join(';'),
+    blur,
+    brightness,
+  ].join('~')
   if (blurCacheKey === key) return blurCacheUrl
 
   const SS = BLUR_RENDER_SCALE
@@ -403,11 +440,29 @@ export function blurStrip(img, blur, brightness) {
   const blurPx = blurNorm * BLUR_MAX_PX * SS
   const slope = 1 + Number(brightness || 0) / 100
 
-  const coverScale = Math.max(w / img.width, h / img.height)
-  const coverW = img.width * coverScale
-  const coverH = img.height * coverScale
-  const coverX = (w - coverW) / 2
-  const coverY = (h - coverH) / 2
+  const base = document.createElement('canvas')
+  base.width = w
+  base.height = h
+  const bctx = base.getContext('2d')
+
+  /* 没有背景图时 SVG 兜底色是 #1c1c22，合成底也用它 */
+  bctx.fillStyle = '#1c1c22'
+  bctx.fillRect(0, 0, w, h)
+
+  if (bg) {
+    const coverScale = Math.max(w / bg.width, h / bg.height)
+    const coverW = bg.width * coverScale
+    const coverH = bg.height * coverScale
+    bctx.drawImage(bg, (w - coverW) / 2, (h - coverH) / 2, coverW, coverH)
+  }
+
+  for (const o of layers) {
+    bctx.save()
+    roundRectPath(bctx, o.x * SS, o.y * SS, o.w * SS, o.h * SS, (Number(o.radius) || 0) * SS)
+    bctx.clip()
+    bctx.drawImage(o.img, o.x * SS, o.y * SS, o.w * SS, o.h * SS)
+    bctx.restore()
+  }
 
   const out = document.createElement('canvas')
   out.width = w
@@ -415,11 +470,6 @@ export function blurStrip(img, blur, brightness) {
   const ctx = out.getContext('2d')
 
   if (blurPx > 0) {
-    const base = document.createElement('canvas')
-    base.width = w
-    base.height = h
-    base.getContext('2d').drawImage(img, coverX, coverY, coverW, coverH)
-
     /* 模糊会把边缘透空，所以先垫一圈拉伸出来的边，再看不出接缝 */
     const pad = Math.ceil(blurPx * 3) + 10
     const bw = w + pad * 2
@@ -442,7 +492,7 @@ export function blurStrip(img, blur, brightness) {
     ctx.drawImage(pad2, -pad, -pad)
     ctx.filter = 'none'
   } else {
-    ctx.drawImage(img, coverX, coverY, coverW, coverH)
+    ctx.drawImage(base, 0, 0)
   }
 
   if (slope < 1) {
@@ -453,8 +503,13 @@ export function blurStrip(img, blur, brightness) {
     ctx.fillRect(0, 0, w, h)
   }
 
-  blurCacheUrl = out.toDataURL('image/jpeg', 0.92)
-  blurCacheKey = key
+  try {
+    blurCacheUrl = out.toDataURL('image/jpeg', 0.92)
+    blurCacheKey = key
+  } catch {
+    /* 画布被跨域图污染时拿不到 data URL：返回空串，由调用方退回只模糊背景 */
+    return ''
+  }
   return blurCacheUrl
 }
 

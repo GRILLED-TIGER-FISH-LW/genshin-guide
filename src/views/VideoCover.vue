@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   Aim,
   ArrowDown,
@@ -25,28 +25,62 @@ const dicts = reactive({ orders: {}, art: {}, namecards: {}, logos: [] })
 const svgEl = ref(null)
 const bgImg = ref(null)
 
-/* 模糊/亮度滑杆带动 3840×2160 的模糊运算，预览等 80ms 再跟 */
-const heavy = ref({ blur: s.midBlur, brightness: s.midBrightness })
-let heavyTimer = 0
+/* 过渡模糊条 = 「背景 + 中层以下所有图」按真实几何合成后再模糊压暗，不是单张背景图：
+   这样无论背景和右侧图是不是同一张、立绘透不透明，过渡带都是同一画面从虚到实 */
+const strip = ref('')
+let stripTimer = 0
+let stripSeq = 0
 
-watch(
-  () => [s.midBlur, s.midBrightness],
-  () => {
-    clearTimeout(heavyTimer)
-    heavyTimer = setTimeout(() => {
-      heavy.value = { blur: s.midBlur, brightness: s.midBrightness }
-    }, 80)
-  },
-)
+function scheduleStrip() {
+  clearTimeout(stripTimer)
+  stripTimer = setTimeout(() => {
+    buildStrip()
+  }, 80)
+}
 
-const strip = computed(() =>
-  bgImg.value ? cover.blurStrip(bgImg.value, heavy.value.blur, heavy.value.brightness) : '',
-)
+async function buildStrip() {
+  const seq = ++stripSeq
+  const bg = bgImg.value
+  const layers = lower.value
+  if (!bg && !layers.length) {
+    strip.value = ''
+    return
+  }
+
+  const imgs = await Promise.all(
+    layers.map(async (f) => ({ ...f, img: await cover.loadImageCached(f.url) })),
+  )
+  if (seq !== stripSeq) return
+
+  const drawn = imgs
+    .filter((f) => f.img)
+    .map((f) => ({
+      img: f.img,
+      x: f.geo.x,
+      y: f.geo.y,
+      w: f.geo.w,
+      h: f.geo.h,
+      radius: f.radius,
+    }))
+
+  let url = cover.blurScene({ bg, layers: drawn }, s.midBlur, s.midBrightness)
+  /* 合成失败（跨域污染等）时退回「只有背景」的老办法，保证不空白 */
+  if (!url && bg) url = cover.blurScene({ bg, layers: [] }, s.midBlur, s.midBrightness)
+  if (seq !== stripSeq) return
+  strip.value = url
+}
+
+/* 导出前把还没算完的过渡条补上，免得拿旧图 */
+async function ensureStrip() {
+  clearTimeout(stripTimer)
+  await buildStrip()
+}
 
 /* 换背景图 / 换配置都要重新读一次图，几何全靠它的原始宽高 */
 async function reloadBg() {
   cover.resetBlurCache()
   bgImg.value = s.bg ? await cover.loadImage(s.bg) : null
+  scheduleStrip()
 }
 
 /* ------------------------------------------------------------------ 几何 */
@@ -68,6 +102,17 @@ const placed = computed(() =>
 )
 const lower = computed(() => placed.value.filter((f) => f.underMiddle))
 const upper = computed(() => placed.value.filter((f) => !f.underMiddle))
+
+/* 场景（背景 / 下层图 / 位置尺寸）或模糊亮度变了就重算过渡条，80ms 防抖 */
+watch(
+  () => [
+    bgImg.value,
+    lower.value.map((f) => `${f.id}|${f.url}|${f.geo.x}|${f.geo.y}|${f.geo.w}|${f.geo.h}|${f.radius}`).join('||'),
+    s.midBlur,
+    s.midBrightness,
+  ],
+  scheduleStrip,
+)
 
 const mainPlaced = computed(() =>
   cover.mainLines(s).map((text, i) => ({ text, y: s.mainY + i * s.mainLineGap })),
@@ -458,11 +503,13 @@ const exporting = ref(false)
 const importInput = ref(null)
 
 async function exportPng() {
-  const svg = svgEl.value
-  if (!svg || exporting.value) return
+  if (!svgEl.value || exporting.value) return
   exporting.value = true
 
   try {
+    await ensureStrip()
+    await nextTick()
+    const svg = svgEl.value
     await document.fonts?.ready
     /* 字体字节不进草稿，进页面时可能没取成功 —— 导出前再确认一次，
        拿不到就明说，别静默给一张默认字体的图 */
