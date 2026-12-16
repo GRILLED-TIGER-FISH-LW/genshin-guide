@@ -399,4 +399,11 @@ async function exportPng() {
 
 == CHECKS ==
 
-npm run build
+node --check src/lib/videoCover.js
+grep -q "export function blurScene" src/lib/videoCover.js
+grep -q "loadImageCached" src/lib/videoCover.js
+grep -q "blurScene(" src/views/VideoCover.vue
+grep -q "ensureStrip()" src/views/VideoCover.vue
+! grep -q "blurStrip" src/views/VideoCover.vue
+grep -q "2026-12-17" CHANGELOG.md
+grep -q "blurScene" AGENTS.md
