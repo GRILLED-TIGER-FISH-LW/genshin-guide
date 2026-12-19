@@ -511,7 +511,7 @@ window.IMAGE_DICT = {
   /* ============ 周刷 Boss ============ */
   weekly: {
     "Dvalin": { name: "裂空的魔龙", order: 1, sub: "往日的天空之王", title: "暴风般\n狂啸之龙", art: { file: "裂空的魔龙.webp" }, bg: { file: "深入风龙废墟.webp" } },
-    "LupiBoreas": { name: "安德留斯", order: 2, sub: "奔狼的领主", title: "北风的王狼，\n奔狼的领主", art: { file: "安德留斯.webp" } },
+    "LupiBoreas": { name: "安德留斯", order: 2, sub: "奔狼的领主", title: "北风的王狼，\n奔狼的领主", art: { file: "安德留斯.webp" }, bg: { file: "奔狼领.webp" } },
     "Tartaglia": { name: "「公子」", order: 3, sub: "愚人众执行官末席", title: "黄金\n与孤影", art: { file: "「公子」.webp" }, bg: { file: "进入「黄金屋」.webp" } },
     "Dahaka": { name: "若陀龙王", order: 4, sub: "被封印的岩龙之王", title: "摇撼山岳\n之龙", art: { file: "若陀龙王.webp" }, bg: { file: "「伏龙树」之底.webp" } },
     "LaSignora": { name: "「女士」", order: 5, sub: "愚人众执行官第八席", title: "红莲的\n真剑试合", art: { file: "「女士」.webp" }, bg: { file: "鸣神岛・天守.webp" } },
