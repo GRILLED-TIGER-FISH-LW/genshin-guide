@@ -505,7 +505,8 @@ window.IMAGE_DICT = {
     "Leshy_Mature_Disaster": { name: "厄生古树种", order: 25, sub: "为厄难所吞噬的远古意志", bg: { file: "厄生古树种.webp" } },
     "Volkodlak_LocalLegendCombine": { name: "喧闹兽众", order: 26, sub: "截晶骚乱者", bg: { file: "喧闹兽众.webp" } },
     "Litolestes_01": { name: "太古硬猬兽", order: 27, sub: "由远古而来的变幻者", bg: { file: "太古硬猬兽.webp" } },
-    "Chimera_Starlutra": { name: "嵌合海盘兽", order: 28, sub: "霜寒与炽烈之星" }
+    "Chimera_Starlutra": { name: "嵌合海盘兽", order: 28, sub: "霜寒与炽烈之星", bg: { file: "嵌合海盘兽.webp" } },
+    "HaemalBeast_Gourmand": { name: "淋蚀噬灭兽", order: 29, sub: "层侵兽血的意志体" }
   },
 
   /* ============ 周刷 Boss ============ */
