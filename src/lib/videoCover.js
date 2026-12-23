@@ -661,11 +661,13 @@ export function floatRadius(o, geom) {
   return (Math.min(geom.w, geom.h) / 2) * (r / 100)
 }
 
-/* 三个模式各画什么浮层 —— 与旧 collectFloats 一字不差 */
+/* 三个模式各画什么浮层 —— 与旧 collectFloats 一字不差。
+   Boss 攻略的底座与怪物头像要浮在背景和过渡条之上，不能像立绘那样
+   参与 blurScene 合成或加左缘羽化（否则它们的左侧会变成渐变）。 */
 export function collectFloats(s) {
   if (s.guideType === 'boss') {
     const out = [
-      { id: 'boss-base', url: BOSS_BASE, w: 1000, h: 1000, x: 2650, scale: 0.7, rounded: 0, underMiddle: true },
+      { id: 'boss-base', url: BOSS_BASE, w: 1000, h: 1000, x: 2650, scale: 0.7, rounded: 0, underMiddle: false },
     ]
     if (s.bossAvatar?.url) {
       out.push({
@@ -676,7 +678,7 @@ export function collectFloats(s) {
         x: 2650,
         scale: 0.56,
         rounded: 100,
-        underMiddle: true,
+        underMiddle: false,
       })
     }
     return out
