@@ -1,138 +1,252 @@
 # 清单文件：给 .github/workflows/reorg.yml 读的。五段，每段开头一行 == 段名 ==。
 #
 # 仓库：genshin-guide
-# 清单名：video-cover-mode-clean   → 分支 reorg-video-cover-mode-clean
-# 基准：main @ 59f4535
+# 清单名：image-cache-retry   → 分支 reorg-image-cache-retry
+# 基准：main @ 88015c1
 #
-# 本轮：切换攻略模式清掉旧模式残留资源；清空配置只清可编辑项，保留当前模式与锁定文本 / 字号。
+# 本轮：图片加载失败重试带时间戳绕过缓存坏响应；图源自检探测带时间戳；文档同步。
 
 == MOVES ==
 
 == EDITS ==
 
-### src/lib/videoCover.js
+### public/shared/image-loader.js
 <<<<
-/* 切换模式：旧 setGuideType 里「能带走的都不带」那一段，逐条照搬 */
-export function applyMode(s, type) {
-  s.guideType = type
+    /* 只用主源：字典条目自己标了 alt 才走备用源 —— 那条规则在 getPath 里，
+       这里不额外做「失败换源」。换源等于悄悄换一张图，宁可报错。
+       超时则把同一个地址再试一次：卡住时重开一条连接往往就通了（就是用户现在
+       手动「删一个字重输」在做的事），地址没变，画出来还是同一张图。 */
+    var path = getPath(type, k);
+    if (!path) throw new Error("无法解析路径：" + type + "/" + key);
 
-  if (type === 'character' || type === 'boss' || type === 'weekly') {
-    s.mainText = MODE_MAIN_TEXTS[type]
-    s.capText = MODE_CAP_TEXT[type]
-  } else {
-    s.mainText = ''
-    s.capText = ''
-  }
-
-  s.sub1 = ''
-  s.sub2 = ''
-
-  if (type === 'character') {
-    s.sub1Size = 200
-    s.sub2Size = 250
-  } else if (type === 'boss' || type === 'weekly') {
-    s.sub1Size = 250
-    s.sub2Size = 200
-  }
-
-  s.bg = ''
-
-  if (type !== 'character' && type !== 'weekly') s.characterArt = null
-  if (type !== 'boss') s.bossAvatar = null
-}
-
-/* 切模式会连带清掉的东西，用来写确认框文案 */
-export function lostOnSwitch(s) {
-  const lost = []
-  if (s.bg) lost.push('背景图')
-  if (s.characterArt) lost.push('角色立绘')
-  if (s.bossAvatar) lost.push('Boss 头像')
-  return lost
-}
+    pending[c] = (async function () {
 >>>>
 <<<<
-/* 模式的锁定值（界面上不可编辑 / 不显示）：主标题、胶囊标签、副标题字号。
-   切换模式和清空配置都用它，保证锁定内容不会被清掉；自定义模式下这些照常可编辑 / 可清空。 */
-export function applyModeLocks(s, type) {
-  if (type === 'character' || type === 'boss' || type === 'weekly') {
-    s.mainText = MODE_MAIN_TEXTS[type]
-    s.capText = MODE_CAP_TEXT[type]
-  } else {
-    s.mainText = ''
-    s.capText = ''
-  }
+    /* 只用主源：字典条目自己标了 alt 才走备用源 —— 那条规则在 getPath 里，
+       这里不额外做「失败换源」。换源等于悄悄换一张图，宁可报错。
+       失败则再试一次：第二次在地址后带 t= 时间戳，绕过浏览器里缓存的坏响应
+       （VPN / 代理拦截页会被按图源的长缓存存下来）；还是同一张图，只是不走旧缓存。 */
+    var path = getPath(type, k);
+    if (!path) throw new Error("无法解析路径：" + type + "/" + key);
+    /* data: / blob: 地址不能拼查询串 */
+    var retryPath = /^(data|blob):/i.test(path)
+      ? path
+      : path + (path.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
 
-  if (type === 'character' || type === 'custom') {
-    s.sub1Size = 200
-    s.sub2Size = 250
-  } else {
-    s.sub1Size = 250
-    s.sub2Size = 200
-  }
-}
-
-/* 切换模式：清掉旧模式专属的文本与图片资源，只留新模式的锁定值 */
-export function applyMode(s, type) {
-  s.guideType = type
-  applyModeLocks(s, type)
-
-  s.sub1 = ''
-  s.sub2 = ''
-  s.bg = ''
-  s.characterArt = null
-  s.bossAvatar = null
-  s.floatImg = []
-}
-
-/* 切模式会连带清掉的东西，用来写确认框文案 */
-export function lostOnSwitch(s) {
-  const lost = []
-  if (s.bg) lost.push('背景图')
-  if (s.characterArt) lost.push('角色立绘')
-  if (s.bossAvatar) lost.push('Boss 头像')
-  if (s.floatImg?.length) lost.push('浮动素材')
-  return lost
-}
+    pending[c] = (async function () {
 >>>>
 
-### src/views/VideoCover.vue
+### public/shared/image-loader.js
 <<<<
-async function clearAll() {
-  Object.assign(s, cover.fresh())
-  fonts.dropFont()
+      for (var i = 0; i < 2; i++) {
+        try {
+          var img = await loadImage(path);
+          var dataURL = applyBackground(img, dict[type][k].star, opts);
+          cache[c] = dataURL;
 >>>>
 <<<<
-async function clearAll() {
-  const type = s.guideType
-  Object.assign(s, cover.fresh(), { guideType: type })
-  /* 清空配置只清可编辑项；当前模式与锁定文本 / 字号保留 */
-  cover.applyModeLocks(s, type)
-  fonts.dropFont()
+      for (var i = 0; i < 2; i++) {
+        try {
+          var img = await loadImage(i ? retryPath : path);
+          var dataURL = applyBackground(img, dict[type][k].star, opts);
+          cache[c] = dataURL;
+>>>>
+
+### src/composables/useImageDict.js
+<<<<
+      }
+      const timer = setTimeout(() => finish('net'), 8000)
+      /* 统一转成绝对 URL：中文文件名 / 相对路径不会在 fetch 里直接抛错 */
+      const abs = new URL(url, location.href).href
+      const img = new Image()
+      img.onload = () => {
+>>>>
+<<<<
+      }
+      const timer = setTimeout(() => finish('net'), 8000)
+      /* 统一转成绝对 URL：中文文件名 / 相对路径不会在 fetch 里直接抛错。
+         探测地址带时间戳绕过浏览器缓存：图源缓存期很长，VPN / 代理返回的
+         拦截页会被存下来，复用缓存会把「能取到」误判成「取不到」。 */
+      const abs = new URL(url, location.href)
+      abs.searchParams.set('t', String(Date.now()))
+      const probeAbs = abs.href
+      const img = new Image()
+      img.onload = () => {
+>>>>
+
+### src/composables/useImageDict.js
+<<<<
+        clearTimeout(timer)
+        try {
+          await fetch(abs, { mode: 'no-cors', cache: 'no-store' })
+          finish('http')
+        } catch {
+>>>>
+<<<<
+        clearTimeout(timer)
+        try {
+          await fetch(probeAbs, { mode: 'no-cors', cache: 'no-store' })
+          finish('http')
+        } catch {
+>>>>
+
+### src/composables/useImageDict.js
+<<<<
+        }
+      }
+      img.src = abs
+    })
+  }
+>>>>
+<<<<
+        }
+      }
+      img.src = probeAbs
+    })
+  }
+>>>>
+
+### src/views/ImageDict.vue
+<<<<
+<script setup>
+import { computed, onMounted, ref, watch } from 'vue'
+import {
+  ArrowLeft,
+>>>>
+<<<<
+<script setup>
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import {
+  ArrowLeft,
+>>>>
+
+### src/views/ImageDict.vue
+<<<<
+
+const reportOpen = ref(false)
+/* 图源自检默认收起：点开才跑检测，关日志时复位。
+   以前一打开日志就自动探测（3 个源 + 每个页签 4 条 × 槽位），一屏全是结果。 */
+>>>>
+<<<<
+
+const reportOpen = ref(false)
+/* 缩略图加载失败：同一个地址带 ?t= 重试一次，绕过浏览器里缓存的坏响应
+   （VPN / 代理的拦截页可能被按图源长缓存保存）。每个地址只重试一次。 */
+const imgRetry = reactive({})
+function thumbSrc(src) {
+  if (!src || /^(data|blob):/i.test(src)) return src
+  const t = imgRetry[src]
+  return t ? `${src}${src.includes('?') ? '&' : '?'}t=${t}` : src
+}
+function retryThumb(src) {
+  if (!src || /^(data|blob):/i.test(src) || imgRetry[src]) return
+  imgRetry[src] = Date.now()
+}
+/* 图源自检默认收起：点开才跑检测，关日志时复位。
+   以前一打开日志就自动探测（3 个源 + 每个页签 4 条 × 槽位），一屏全是结果。 */
+>>>>
+
+### src/views/ImageDict.vue
+<<<<
+            <el-image
+              v-if="slotSrc(tab, row, '').src"
+              :src="slotSrc(tab, row, '').src"
+              fit="contain"
+              class="size-full"
+              :preview-src-list="[slotSrc(tab, row, '').src]"
+              :preview-teleported="true"
+              hide-on-click-modal
+              @click.stop
+            >
+>>>>
+<<<<
+            <el-image
+              v-if="slotSrc(tab, row, '').src"
+              :src="thumbSrc(slotSrc(tab, row, '').src)"
+              fit="contain"
+              class="size-full"
+              :preview-src-list="[thumbSrc(slotSrc(tab, row, '').src)]"
+              :preview-teleported="true"
+              hide-on-click-modal
+              @error="retryThumb(slotSrc(tab, row, '').src)"
+              @click.stop
+            >
+>>>>
+
+### src/views/ImageDict.vue
+<<<<
+                <el-image
+                  v-if="slotSrc(tab, activeRow, meta.slot).src"
+                  :src="slotSrc(tab, activeRow, meta.slot).src"
+                  :fit="meta.slot ? 'cover' : 'contain'"
+                  class="size-full"
+                  :preview-src-list="[slotSrc(tab, activeRow, meta.slot).src]"
+                  :preview-teleported="true"
+                  hide-on-click-modal
+                >
+                  <template #error>
+>>>>
+<<<<
+                <el-image
+                  v-if="slotSrc(tab, activeRow, meta.slot).src"
+                  :src="thumbSrc(slotSrc(tab, activeRow, meta.slot).src)"
+                  :fit="meta.slot ? 'cover' : 'contain'"
+                  class="size-full"
+                  :preview-src-list="[thumbSrc(slotSrc(tab, activeRow, meta.slot).src)]"
+                  :preview-teleported="true"
+                  hide-on-click-modal
+                  @error="retryThumb(slotSrc(tab, activeRow, meta.slot).src)"
+                >
+                  <template #error>
 >>>>
 
 ### CHANGELOG.md
 <<<<
-### 2026-12-17 · 视频封面过渡改为整画面模糊并加立绘左缘羽化
 
-- **起因**：视频封面的过渡条只把背景图模糊后叠在「背景 + 右侧图」上，背景和右侧图不是同一张或不透明时（如周刷 Boss）会出现两图叠影；统一模糊后，矩形立绘仍会在过渡区留下截断的边界。
-- **经过**：`videoCover.js` 把 `blurStrip` 升级为 `blurScene`，按真实几何把「背景 + 中层以下所有元素」先合成再模糊压暗；所有中层以下图层统一对左边缘做 20% 宽的 smoothstep 羽化（SVG 遮罩与 canvas 合成同步应用）；`VideoCover.vue` 改为防抖异步生成过渡条，导出前等它算完，过渡遮罩渐变改 smoothstep。
-- **结果**：所有模式共用同一套过渡——先把立绘左缘融进背景，再由模糊压暗层覆盖，不再有叠影、硬边界或折线感；无立绘时与原来一致；预览与导出保持一致。
+## 2026 年 12 月
+
+### 2026-12-17 · 视频封面过渡 / 羽化；模式切换清理残留；清空保留锁定项
 >>>>
 <<<<
-### 2026-12-17 · 视频封面过渡 / 羽化；模式切换清理残留；清空保留锁定项
 
-- **起因**：视频封面过渡只把背景图模糊后叠在「背景 + 右侧图」上，异图或矩形立绘会叠影、留硬边；切换攻略模式时旧模式立绘 / 素材残留；清空配置会把不可编辑的模式固定文本一起清空。
-- **经过**：`videoCover.js` 把 `blurStrip` 升级为 `blurScene`（「背景 + 中层以下所有元素」合成后再模糊压暗）并对所有中层以下图层左边缘做 20% smoothstep 羽化，SVG 遮罩与 canvas 合成同步；`VideoCover.vue` 防抖异步生成过渡条、导出前等它算完，过渡遮罩改 smoothstep；`applyMode` 切换时清空 `characterArt` / `bossAvatar` / `bg` / `floatImg`，抽出 `applyModeLocks` 供切模式与清空共用，清空配置保留当前模式与锁定文本 / 字号。
-- **结果**：封面过渡不再叠影、硬边或折线；切模式无残留图片 / 文本；清空配置只清可编辑项，锁定内容不被清掉；无立绘时保持原样，预览与导出一致。
+## 2026 年 12 月
+
+### 2026-12-24 · 图片失败重试绕过缓存坏响应
+
+- **起因**：VPN / 代理返回的拦截页或跳转响应会被浏览器按图源的长缓存保存下来，即使网络恢复，图片仍会一直显示无图，必须手动清缓存；图源自检的图片探测同样会命中旧缓存，可能误报。
+- **经过**：`image-loader.js` 取图重试的第二次在地址后带 `?t=时间戳`；图片字典缩略图 `@error` 时同地址带 `?t=` 最多重试一次；`useImageDict.js` 的 `probeImg` 探测地址统一带时间戳绕过缓存。
+- **结果**：一次坏缓存不再导致页面持续无图，加载失败会自动重新取一次；图源自检反映当前网络是否真能取到图，不会再被旧缓存骗到。
+
+### 2026-12-17 · 视频封面过渡 / 羽化；模式切换清理残留；清空保留锁定项
+>>>>
+
+### README.md
+<<<<
+- `public/shared/image-dict.js`：图片字典，是两个仓库共用的唯一真源；修改后导出并跑 `node scripts/dict-audit.mjs`。
+- `public/shared/image-loader.js`、`ui-icons.js`：图片加载器与图标数据，构建时会打进主包做离线兜底。
+- 运行时加载的共享脚本与字典 URL 统一带 `?t=时间戳`，更新文件后刷新页面即可生效，无需手动清缓存。
+- 角色一图流的在线存档在 `public/saves/characters/`，文件名格式为 `NNN.角色名.json`。
+>>>>
+<<<<
+- `public/shared/image-dict.js`：图片字典，是两个仓库共用的唯一真源；修改后导出并跑 `node scripts/dict-audit.mjs`。
+- `public/shared/image-loader.js`、`ui-icons.js`：图片加载器与图标数据，构建时会打进主包做离线兜底。
+- 运行时加载的共享脚本与字典 URL 统一带 `?t=时间戳`，更新文件后刷新页面即可生效；图片加载失败会自动带时间戳重试一次，图源自检探测也带时间戳，避免复用浏览器缓存的坏响应。
+- 角色一图流的在线存档在 `public/saves/characters/`，文件名格式为 `NNN.角色名.json`。
 >>>>
 
 ### AGENTS.md
 <<<<
-- 视频封面的过渡模糊条 = 「背景 + 中层以下所有元素」按真实几何合成后再模糊压暗（`blurScene`）；所有中层以下图层先对左边缘做 smoothstep 羽化（`featherFor`）融进背景1，再交给背景2 压暗模糊；无立绘时只模糊背景；导出前先 `ensureStrip()` + `nextTick()`。
+- 合集封面草稿仍把字体几兆 base64 写进 IDB，动 `CollectionCover.vue` 时改成只存文件名 + 重取。
+- `ToastHost` 的 `role="status"` + `aria-live="assertive"` 两仓库一致（故意保留）；`tokens.css` 必须逐字节相同；`adventurer-handbook` 的 `Btn.vue` 缺 `lg` / `float` / `float-danger`（用到再同步）。
+
+## 八、待办
 >>>>
 <<<<
-- 视频封面的过渡模糊条 = 「背景 + 中层以下所有元素」按真实几何合成后再模糊压暗（`blurScene`）；所有中层以下图层先对左边缘做 smoothstep 羽化（`featherFor`）融进背景1，再交给背景2 压暗模糊；无立绘时只模糊背景；导出前先 `ensureStrip()` + `nextTick()`。
-- 视频封面切模式（`applyMode`）一律清掉模式专属资源（`characterArt` / `bossAvatar` / `bg` / `floatImg`）并按新模式 `applyModeLocks`；清空配置保留当前模式和锁定文本 / 字号，只有自定义模式的可编辑项会被清空。
+- 合集封面草稿仍把字体几兆 base64 写进 IDB，动 `CollectionCover.vue` 时改成只存文件名 + 重取。
+- `ToastHost` 的 `role="status"` + `aria-live="assertive"` 两仓库一致（故意保留）；`tokens.css` 必须逐字节相同；`adventurer-handbook` 的 `Btn.vue` 缺 `lg` / `float` / `float-danger`（用到再同步）。
+- 图片响应会被图源按长缓存保存（yatta 约半年、hoyoverse 一年），VPN / 代理拦截页一旦进缓存就会持续无图：`image-loader.js` 失败重试第二次、字典缩略图 `@error` 重试、自检 `probeImg` 都要带 `?t=`；`data:` / `blob:` 地址不能拼查询串。
+
+## 八、待办
 >>>>
 
 == NEWS ==
@@ -141,10 +255,7 @@ async function clearAll() {
 
 == CHECKS ==
 
-node --check src/lib/videoCover.js
-grep -q "export function applyModeLocks" src/lib/videoCover.js
-grep -q "s.characterArt = null" src/lib/videoCover.js
-grep -qF "s.floatImg = []" src/lib/videoCover.js
-grep -q "cover.applyModeLocks(s, type)" src/views/VideoCover.vue
-grep -q "2026-12-17" CHANGELOG.md
-grep -q "applyModeLocks" AGENTS.md
+node --check public/shared/image-loader.js
+node --check src/composables/useImageDict.js
+node scripts/dict-audit.mjs
+node -e 'const fs=require("fs"),src=fs.readFileSync("public/shared/image-loader.js","utf8");const win={};const doc={getElementsByTagName:()=>[{src:"https://x/shared/image-loader.js"}],createElement:()=>({getContext:()=>({drawImage(){},fillRect(){},createRadialGradient:()=>({addColorStop(){}})}),toDataURL:()=>"data:image/png;base64,OK"}),head:{appendChild(){}},body:{appendChild(){}},addEventListener(){},removeEventListener(){},getElementById:()=>null};const a=[];class I{set src(v){a.push(v);const n=a.length;setTimeout(()=>n===1?(this.onerror&&this.onerror()):(this.onload&&this.onload()),0)}}win.IMAGE_DICT={config:{characters:{prefix:"https://x/UI_",ext:".webp"}},characters:{T:{name:"T",star:5}}};new Function("window","document","Image",src)(win,doc,I);win.IMAGE_LIB.load("characters","T").then(()=>{if(a.length!==2||a[0].includes("t=")||!a[1].includes("?t="))process.exit(1);console.log("retry ok")}).catch(()=>process.exit(1))'
