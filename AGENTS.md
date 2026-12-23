@@ -240,6 +240,7 @@
 - `assets.js` 是资源层正本；`videoCover.js` / `collectionCover.js` 仍各留旧 `loadImage` / `urlToDataURL` / `download`，动时删掉改引。
 - 合集封面草稿仍把字体几兆 base64 写进 IDB，动 `CollectionCover.vue` 时改成只存文件名 + 重取。
 - `ToastHost` 的 `role="status"` + `aria-live="assertive"` 两仓库一致（故意保留）；`tokens.css` 必须逐字节相同；`adventurer-handbook` 的 `Btn.vue` 缺 `lg` / `float` / `float-danger`（用到再同步）。
+- 图片响应会被图源按长缓存保存（yatta 约半年、hoyoverse 一年），VPN / 代理拦截页一旦进缓存就会持续无图：`image-loader.js` 失败重试第二次、字典缩略图 `@error` 重试、自检 `probeImg` 都要带 `?t=`；`data:` / `blob:` 地址不能拼查询串。
 
 ## 八、待办
 

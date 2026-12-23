@@ -997,8 +997,12 @@ export function useImageDict() {
         done(v)
       }
       const timer = setTimeout(() => finish('net'), 8000)
-      /* 统一转成绝对 URL：中文文件名 / 相对路径不会在 fetch 里直接抛错 */
-      const abs = new URL(url, location.href).href
+      /* 统一转成绝对 URL：中文文件名 / 相对路径不会在 fetch 里直接抛错。
+         探测地址带时间戳绕过浏览器缓存：图源缓存期很长，VPN / 代理返回的
+         拦截页会被存下来，复用缓存会把「能取到」误判成「取不到」。 */
+      const abs = new URL(url, location.href)
+      abs.searchParams.set('t', String(Date.now()))
+      const probeAbs = abs.href
       const img = new Image()
       img.onload = () => {
         clearTimeout(timer)
@@ -1007,13 +1011,13 @@ export function useImageDict() {
       img.onerror = async () => {
         clearTimeout(timer)
         try {
-          await fetch(abs, { mode: 'no-cors', cache: 'no-store' })
+          await fetch(probeAbs, { mode: 'no-cors', cache: 'no-store' })
           finish('http')
         } catch {
           finish('net')
         }
       }
-      img.src = abs
+      img.src = probeAbs
     })
   }
 

@@ -253,16 +253,20 @@
 
     /* 只用主源：字典条目自己标了 alt 才走备用源 —— 那条规则在 getPath 里，
        这里不额外做「失败换源」。换源等于悄悄换一张图，宁可报错。
-       超时则把同一个地址再试一次：卡住时重开一条连接往往就通了（就是用户现在
-       手动「删一个字重输」在做的事），地址没变，画出来还是同一张图。 */
+       失败则再试一次：第二次在地址后带 t= 时间戳，绕过浏览器里缓存的坏响应
+       （VPN / 代理拦截页会被按图源的长缓存存下来）；还是同一张图，只是不走旧缓存。 */
     var path = getPath(type, k);
     if (!path) throw new Error("无法解析路径：" + type + "/" + key);
+    /* data: / blob: 地址不能拼查询串 */
+    var retryPath = /^(data|blob):/i.test(path)
+      ? path
+      : path + (path.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
 
     pending[c] = (async function () {
       var lastErr = null;
       for (var i = 0; i < 2; i++) {
         try {
-          var img = await loadImage(path);
+          var img = await loadImage(i ? retryPath : path);
           var dataURL = applyBackground(img, dict[type][k].star, opts);
           cache[c] = dataURL;
           return dataURL;

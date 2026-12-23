@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
   ArrowLeft,
   ArrowRight,
@@ -118,6 +118,18 @@ const SLOT_HINT = {
 }
 
 const reportOpen = ref(false)
+/* 缩略图加载失败：同一个地址带 ?t= 重试一次，绕过浏览器里缓存的坏响应
+   （VPN / 代理的拦截页可能被按图源长缓存保存）。每个地址只重试一次。 */
+const imgRetry = reactive({})
+function thumbSrc(src) {
+  if (!src || /^(data|blob):/i.test(src)) return src
+  const t = imgRetry[src]
+  return t ? `${src}${src.includes('?') ? '&' : '?'}t=${t}` : src
+}
+function retryThumb(src) {
+  if (!src || /^(data|blob):/i.test(src) || imgRetry[src]) return
+  imgRetry[src] = Date.now()
+}
 /* 图源自检默认收起：点开才跑检测，关日志时复位。
    以前一打开日志就自动探测（3 个源 + 每个页签 4 条 × 槽位），一屏全是结果。 */
 const checkOpen = ref(false)
@@ -380,12 +392,13 @@ onMounted(init)
           <span class="thumb grid size-9 shrink-0 place-items-center rounded-ctl" :style="starStyle(row)">
             <el-image
               v-if="slotSrc(tab, row, '').src"
-              :src="slotSrc(tab, row, '').src"
+              :src="thumbSrc(slotSrc(tab, row, '').src)"
               fit="contain"
               class="size-full"
-              :preview-src-list="[slotSrc(tab, row, '').src]"
+              :preview-src-list="[thumbSrc(slotSrc(tab, row, '').src)]"
               :preview-teleported="true"
               hide-on-click-modal
+              @error="retryThumb(slotSrc(tab, row, '').src)"
               @click.stop
             >
               <template #error>
@@ -547,12 +560,13 @@ onMounted(init)
               >
                 <el-image
                   v-if="slotSrc(tab, activeRow, meta.slot).src"
-                  :src="slotSrc(tab, activeRow, meta.slot).src"
+                  :src="thumbSrc(slotSrc(tab, activeRow, meta.slot).src)"
                   :fit="meta.slot ? 'cover' : 'contain'"
                   class="size-full"
-                  :preview-src-list="[slotSrc(tab, activeRow, meta.slot).src]"
+                  :preview-src-list="[thumbSrc(slotSrc(tab, activeRow, meta.slot).src)]"
                   :preview-teleported="true"
                   hide-on-click-modal
+                  @error="retryThumb(slotSrc(tab, activeRow, meta.slot).src)"
                 >
                   <template #error>
                     <span class="grid size-full place-items-center text-[10px] text-faint">无图</span>
